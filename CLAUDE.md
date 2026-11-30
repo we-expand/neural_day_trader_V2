@@ -15,6 +15,8 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-11-30, noite] Ollama travou (timeouts de 5 min) → motor na NVIDIA: `nemotron-3-ultra-550b`, reserva `3.5-super-vl`, timeout 60s; reiniciado 20:37, 1ª entrada no modelo novo ainda não vista.** Detalhe: [SESSAO_2026-11-30_NOITE_LLM_SEM_ENTRADAS_E_TROCA_PARA_NVIDIA.md](SESSAO_2026-11-30_NOITE_LLM_SEM_ENTRADAS_E_TROCA_PARA_NVIDIA.md).
+
 **[2026-11-30] Auditoria das travas e simulação do MACD: virada do MACD sem vantagem comprovada; ouro pesou nas perdas. `.env` voltou ao estado de 12–16/11, trava MACD perdendo força e pausa de 3 perdas OFF, limite diário só no real (`tools.ts`, commit pendente). Cesta voltou com XAUUSD/UK100 pelo Setup (conferir).** Detalhe: [SESSAO_2026-11-30_AUDITORIA_TRAVAS_SIMULACAO_MACD_E_RESTAURACAO.md](SESSAO_2026-11-30_AUDITORIA_TRAVAS_SIMULACAO_MACD_E_RESTAURACAO.md).
 
 **[2026-11-11] Réplica do 02/09 rodando (DEMO, config congelada): lote 2,7, vetos MACD-5m/estocástico-extremo off, cesta de 6, limite diário 0. Parcial: 6 fechadas, 4 acertos, +US$13,75; falta fechar a rodada de 10 (acerto 60–80% E líquido positivo). Teto duro `MT5_HARD_RISK_USD` escrito mas desligado; commit pendente do Cleber.** Detalhe: [SESSAO_2026-11-11_REPLICA_02-09_VETOS_LOTE_2-7_E_TETO_DE_RISCO.md](SESSAO_2026-11-11_REPLICA_02-09_VETOS_LOTE_2-7_E_TETO_DE_RISCO.md).
