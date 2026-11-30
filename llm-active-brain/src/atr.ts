@@ -1,5 +1,6 @@
 import { config } from "./config.js";
 import { analyzeSmc, type SmcZoneType } from "./smc.js";
+import { detectSweeps, fourHourOpen, dailyBias } from "./lessonContext.js";
 import { classifyRegimeHmm, type HmmRegimeResult, HMM_STATE_TREND } from "./hmmRegime.js";
 import { getTickTrend, getTickVolatility, getMomentumAcceleration } from "./tickHistory.js";
 import { isWeekendMode } from "./assetBasket.js";
@@ -2071,4 +2072,21 @@ export async function getMovingAverageState(symbol: string, timeframe: Supported
     if (diffPrev >= 0 && diffNow < 0) { cross = { direction: "CRUZOU_PARA_BAIXO", candlesAgo: ago }; break; }
   }
   return { ema9: ema[n], sma20: sma[n], ema9Slope: slope(ema), sma20Slope: slope(sma), order: ema[n] >= sma[n] ? "ALTA" : "BAIXA", cross };
+}
+
+/**
+ * 2026-11-30 (videoaulas do Cleber): contexto das licoes (ver lessonContext.ts). Cada parte vem null
+ * quando nao ha vela real suficiente. A ultima vela (em formacao) fica fora da busca de varredura.
+ */
+export async function getLessonContext(symbol: string, price: number) {
+  const m5 = await fetchRecentCandles(symbol, "5m");
+  const h1 = await fetchRecentCandles(symbol, "1H");
+  const h4 = await fetchRecentCandles(symbol, "4H");
+  const h1Deep = await getDeepCandles(symbol, "1H", 200);
+  return {
+    varredura5m: m5 ? detectSweeps(m5.slice(0, -1)) : null,
+    varredura1H: h1 ? detectSweeps(h1.slice(0, -1)) : null,
+    vela4H: h4 ? fourHourOpen(h4, price) : null,
+    viesDiario: h1Deep ? dailyBias(h1Deep) : null,
+  };
 }

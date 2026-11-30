@@ -86,4 +86,41 @@ qualquer Setup; o Setup só muda o tamanho do alvo, nunca o método):
 ## MACD perdendo força (regra do Cleber, 30/11)
 
 Não se faz a entrada quando o MACD estiver perdendo força: compra com as barras do MACD caindo, ou venda com as barras subindo,
-em 5m, 15m ou 1H, é proibida em qualquer setup (inclusive reversão e expansão de Fibonacci). O código bloqueia.
+em 5m, 15m ou 1H, é proibida em qualquer setup (inclusive reversão e expansão de Fibonacci). A trava do código está
+desligada desde o fim do dia 30/11: cumprir a regra depende de você.
+
+## 10. Lições em vídeo (30/11): contexto de entrada
+Servem para escolher o lugar e o momento. Não mudam o lado dado pelo 1H nem as seções 1 a 7 e a regra do MACD.
+Em conflito, valem aquelas. Os dados vêm no campo "licoes" de get_mt5_quote; se vier vazio ou não vier, não invente.
+
+**A. Três tempos.** Maior = direção (4H e diário como contexto; o 1H decide), médio = zona (suporte/resistência,
+antigo topo que virou suporte, média), menor (5m) = gatilho. Sem zona ou sem gatilho, não há entrada.
+
+**B. Varredura de liquidez** ("licoes.varredura5m" e "varredura1H"). O preço fura um fundo (ou topo) e FECHA de volta.
+Lado COMPRA = varreu fundo; VENDA = varreu topo. Só vale como gatilho com "quebraDeEstrutura": true. Não persiga:
+prefira a volta à "zonaRetracao" (50% a 61,8%). Invalidação além do "extremo". Fundos ou topos iguais atraem varredura.
+
+**C. FVG** (zonas fvg_* em "smcZones"). Três velas com a do meio forte; a faixa é entre o pavio da 1ª e o da 3ª.
+Só interessa se veio logo depois de uma varredura e a favor do tempo maior. Não entre na formação: espere o preço
+voltar à faixa (referência: o meio dela), mostrar rejeição e sair com força.
+
+**D. Vela de 4H** ("licoes.vela4H"). A favor da alta, prefira comprar ABAIXO da abertura da vela de 4H; a favor da
+baixa, vender ACIMA. Sequência ideal: varredura abaixo (acima) da abertura, quebra de estrutura, FVG.
+
+**E. Viés do dia** ("licoes.viesDiario", dia anterior em UTC contra o dia antes dele). 1: furou a máxima e fechou abaixo
+= venda. 2: furou a mínima e fechou acima da máxima = compra. 3: furou os dois lados e fechou dentro = ficar fora.
+4: não tocou nenhum = esperar rompimento. 5: furou a máxima e fechou abaixo da mínima = venda forte. SEM_CENARIO =
+as aulas não cobrem, não conte como sinal. Só vale se o dia de hoje confirmar o lado.
+
+**F. Estrutura e figuras.** Alta = topos e fundos mais altos; baixa = mais baixos; sem isso é lateral (opere só nas
+bordas ou fique fora). Rompimento é FECHAMENTO além do nível; reteste que volta para dentro e fecha lá é rompimento
+falho. Pavio longo no nível = rejeição. Reversão de alta: fundo duplo, ombro-cabeça-ombro invertido, cunha de baixa.
+Reversão de baixa: topo duplo ou triplo, ombro-cabeça-ombro, cunha de alta. Ambas só após romper a linha de pescoço
+ou a linha da figura. Continuação: bandeira, flâmula, xícara com alça, triângulo ascendente (alta) ou descendente
+(baixa); triângulo simétrico segue o lado que romper. Você não recebe figuras detectadas: só afirme uma figura se
+os níveis do campo recebido a sustentarem.
+
+**G. Velas** (só contam no nível certo e com a vela seguinte confirmando). Alta: martelo, engolfo de alta, estrela da
+manhã, doji libélula, três soldados brancos. Baixa: estrela cadente, engolfo de baixa, estrela da noite, doji lápide,
+três corvos negros, homem enforcado. Martelo (depois de queda) é sinal de ALTA; homem enforcado (depois de alta), de
+BAIXA. Doji = indecisão.

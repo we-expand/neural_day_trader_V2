@@ -8,7 +8,7 @@ import { mirrorBuy, mirrorSell, openMt5Position, closeMt5Position, increaseMt5Po
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
 import { evaluateMtfConfluence } from "./mtfConfluence.js";
 import { macdLosingForce } from "./macdForce.js";
-import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getMovingAverageState, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow, isVolumeFreeWindow } from "./atr.js";
+import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getMovingAverageState, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow, isVolumeFreeWindow, getLessonContext } from "./atr.js";
 import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from "./hmmRegime.js";
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
 import { MT5_ASSET_BASKET, LOT_SIZE, MIN_LOTS, isSymbolTradable, getCorrelatedGroup, isWeekendMode } from "./assetBasket.js";
@@ -988,6 +988,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // regime/candlePatterns acima. null quando não há histórico real
       // suficiente (ver getMovingAverageDistance/atr.ts), nunca fabrica valor.
       const movingAverages = await getMovingAverageDistance(symbol, timeframe);
+      // 2026-11-30 (videoaulas do Cleber): so contexto; falha aqui nunca derruba a cotacao.
+      const licoes = await getLessonContext(symbol, quote.price).catch(() => null);
       lastQuoteSnapshotBySymbol.set(symbol, {
         trendLabel: trend?.label ?? null,
         volumeElevated: volume?.elevated ?? null,
@@ -1011,7 +1013,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         marketDirectionAgreement: marketDirection.agreement,
       });
       if (!isSymbolTradable(symbol)) {
-        return { ...quote, marketOpen: false, trend, trendLongTerm, volume, extension, supportResistance, macd, stochastic, stochasticLongTerm, candlePatterns, regime, movingAverages, smcZones, hmmRegime, aviso: "Mercado fechado (fim de semana) -- preco congelado, nao abrir posicao aqui." };
+        return { ...quote, marketOpen: false, trend, trendLongTerm, volume, extension, supportResistance, macd, stochastic, stochasticLongTerm, candlePatterns, regime, movingAverages, smcZones, hmmRegime, licoes, aviso: "Mercado fechado (fim de semana) -- preco congelado, nao abrir posicao aqui." };
       }
       // 🔴 2026-08-30 (investigacao de feed travado / spread anormal): dois
       // avisos REAIS que antes o agente nao tinha como enxergar -- ambos
@@ -1118,6 +1120,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         regime,
         movingAverages,
         smcZones,
+        licoes,
         fibonacci: await getFibState(symbol).catch(() => ({ estado: "SEM_DADO" })),
         hmmRegime: hmmRegimeSlim,
         ...(avisos.length > 0 ? { aviso: avisos.join(" | ") } : {}),
