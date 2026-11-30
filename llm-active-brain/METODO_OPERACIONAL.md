@@ -82,3 +82,8 @@ qualquer Setup; o Setup só muda o tamanho do alvo, nunca o método):
 3. Só aumente o tamanho depois da confirmação (1H a favor e posição já no lucro), nunca para recuperar perda.
 4. Muitas perdas pequenas são o custo normal. Não afrouxe o critério para "operar mais" e não saia de uma boa
    posição por sinal contrário só do 5m/15m.
+
+## MACD perdendo força (regra do Cleber, 30/11)
+
+Não se faz a entrada quando o MACD estiver perdendo força: compra com as barras do MACD caindo, ou venda com as barras subindo,
+em 5m, 15m ou 1H, é proibida em qualquer setup (inclusive reversão e expansão de Fibonacci). O código bloqueia.

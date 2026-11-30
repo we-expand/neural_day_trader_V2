@@ -890,6 +890,8 @@ export interface MacdResult {
   turning: "VIRANDO_PARA_CIMA" | "VIRANDO_PARA_BAIXO" | null;
   /** Últimos 3 valores do histograma (mais antigo → mais recente), pra auditoria/leitura do LLM. */
   histogramRecent: number[];
+  /** Ultimas 3 barras do MACD como o MT5 desenha (a linha EMA12-EMA26). */
+  lineRecent: number[];
 }
 
 const MACD_FAST_PERIOD = 12;
@@ -994,6 +996,7 @@ export async function getMacd(symbol: string, timeframe: SupportedTimeframe = "5
     crossing,
     turning,
     histogramRecent: histogramRecent.map((h) => Number(h.toFixed(6))),
+    lineRecent: macdSeries.slice(-3).map((v) => Number(v.toFixed(6))),
   };
 }
 

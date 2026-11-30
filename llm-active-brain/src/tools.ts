@@ -7,6 +7,7 @@ import { getAccount, getQuote as getBinanceQuote, placeMarketOrder } from "./bro
 import { mirrorBuy, mirrorSell, openMt5Position, closeMt5Position, increaseMt5Position, listMt5OpenPositions, getRecentClosedTrades, getMt5AccountBalance, getTodayRealizedPnl, getTrialAbortReason, getEntriesCountLast24h, getEntriesTodayBySymbol, enforceMt5StopsAndTargets, type UserTradingConfig } from "./neuralBridge.js";
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
 import { evaluateMtfConfluence } from "./mtfConfluence.js";
+import { macdLosingForce } from "./macdForce.js";
 import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getMovingAverageState, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow, isVolumeFreeWindow } from "./atr.js";
 import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from "./hmmRegime.js";
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
@@ -31,6 +32,15 @@ function measurementTimeframe(userConfig: { timeframe?: string | null; targetPoi
   if (setupType === "PMI_REACAO" && process.env.MT5_BIG_TARGET_MEASURE_1H !== "false") return "1H"; // PMI: stop/alvo de pontos medios/grandes, medidos na 1H
   if (userConfig?.targetPoints === "MUITOS" && process.env.MT5_BIG_TARGET_MEASURE_1H !== "false") return "1H";
   return (userConfig?.timeframe ?? "5m") as import("./atr.js").SupportedTimeframe;
+}
+
+async function checkMacdForce(symbol: string, side: "LONG" | "SHORT"): Promise<string | null> {
+  if (process.env.MT5_MACD_FORCE_GATE === "false") return null;
+  const tfs = (process.env.MT5_MACD_FORCE_TFS ?? "5m,15m,1H").split(",").map((t) => t.trim()) as import("./atr.js").SupportedTimeframe[];
+  const readings = await Promise.all(tfs.map(async (tf) => ({ tf, bars: (await getMacd(symbol, tf).catch(() => null))?.lineRecent ?? null })));
+  const lost = macdLosingForce(side, readings);
+  console.log(`[MACD-FORCA] ${symbol} ${side} ${lost ? `BLOQUEADO -- ${lost}` : "ok"}`);
+  return lost;
 }
 
 const EXHAUSTION_VETO_SYMBOLS = new Set(["BTCUSD", "BTCXBN", "ETHUSD", "XETUSD"]);
@@ -1503,8 +1513,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // prejuizo realizado do dia (00:00 America/Sao_Paulo) ja bateu o teto
       // configurado. Nao fecha posicao existente, so impede abrir mais uma
       // no dia ruim.
+      // 2026-11-30 (Cleber): na DEMO o limite diario NAO existe (conta de treino, o robo tem que correr); so vale com dinheiro real.
       const dailyLossLimitPct = session.userConfig?.dailyLossLimitPct;
-      if (dailyLossLimitPct != null) {
+      if (liveExecActive && dailyLossLimitPct != null) {
         const todayNetPnl = await getTodayRealizedPnl(session.sessionId);
         const balanceForLimit = await getMt5AccountBalance(session.sessionId);
         const lossPct = todayNetPnl < 0 ? (-todayNetPnl / balanceForLimit) * 100 : 0;
@@ -2283,6 +2294,12 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 🔴 2026-11-18 (Cleber, NAS100 LONG com estocastico 1H SOBRECOMPRADO e MACD virando pra baixo): confluencia MULTI-TIMEFRAME
       // (15m + 1H + 4H, estocastico e MACD) como trava MECANICA. Volta sem passar por gateResult de proposito: nao sai nem no
       // teste so-LLM nem na expansao (protecao contra entrada contra o tempo maior). Rollback: MT5_MTF_CONFLUENCE_GATE=false.
+      // 2026-11-30 (Cleber): MACD perdendo forca = sem entrada, em qualquer setup. Fora do gateResult de proposito (nao sai no
+      // teste so-LLM nem na expansao). Rollback: MT5_MACD_FORCE_GATE=false. Tempos: MT5_MACD_FORCE_TFS.
+      {
+        const lost = await checkMacdForce(symbol, side as "LONG" | "SHORT");
+        if (lost) return { error: `${symbol}: MACD PERDENDO FORCA contra ${side} -- ${lost}. Nao se faz entrada com o MACD perdendo forca. Posicao NAO aberta.` };
+      }
       if (process.env.MT5_MTF_CONFLUENCE_GATE !== "false" && !isFomcBtcPlay && !isPmiReacao) {
         const [s5, s15, s1h, s4h, m5, m15, m1h, m4h, ma15, ma1h, mst5, mst15, mst1h] = await Promise.all([
           getSlowStochastic(symbol, "5m").catch(() => null),
@@ -3979,6 +3996,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       if (Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
         return { error: `Spread de ${position.symbol} esta em ${quote.spreadPct.toFixed(2)}%, acima do teto de ${SPREAD_BLOCK_PCT}%. Reforco NAO aplicado.` };
       }
+
+      const lost = await checkMacdForce(position.symbol, position.side as "LONG" | "SHORT");
+      if (lost) return { error: `${position.symbol}: MACD PERDENDO FORCA contra ${position.side} -- ${lost}. Reforco NAO aplicado.` };
 
       const fillPrice = position.side === "LONG" ? quote.ask : quote.bid;
       const spreadAbs = Math.abs(quote.ask - quote.bid);

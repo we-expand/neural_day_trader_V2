@@ -15,6 +15,12 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-11-30] Auditoria das travas e simulação do MACD: virada do MACD sem vantagem comprovada; ouro pesou nas perdas. `.env` voltou ao estado de 12–16/11, trava MACD perdendo força e pausa de 3 perdas OFF, limite diário só no real (`tools.ts`, commit pendente). Cesta voltou com XAUUSD/UK100 pelo Setup (conferir).** Detalhe: [SESSAO_2026-11-30_AUDITORIA_TRAVAS_SIMULACAO_MACD_E_RESTAURACAO.md](SESSAO_2026-11-30_AUDITORIA_TRAVAS_SIMULACAO_MACD_E_RESTAURACAO.md).
+
+**[2026-11-11] Réplica do 02/09 rodando (DEMO, config congelada): lote 2,7, vetos MACD-5m/estocástico-extremo off, cesta de 6, limite diário 0. Parcial: 6 fechadas, 4 acertos, +US$13,75; falta fechar a rodada de 10 (acerto 60–80% E líquido positivo). Teto duro `MT5_HARD_RISK_USD` escrito mas desligado; commit pendente do Cleber.** Detalhe: [SESSAO_2026-11-11_REPLICA_02-09_VETOS_LOTE_2-7_E_TETO_DE_RISCO.md](SESSAO_2026-11-11_REPLICA_02-09_VETOS_LOTE_2-7_E_TETO_DE_RISCO.md).
+
+**[2026-11-08] LLM sem entradas = rede/NVIDIA intermitente + vetos de método (sem bug); posições congeladas NAS100/SPX500 não bloqueiam cripto; cronômetro do 1H está matematicamente certo (pendente dado do Cleber); gráfico: arrastar a linha de entrada cria stop/alvo; ✕ pequeno nas linhas de stop/alvo remove o nível (só DEMO; real pede remover no MT5) — `ChartView.tsx`/`useApexLogic.ts`, só frontend, commit pendente do Cleber, não testado na tela.** Detalhe: [SESSAO_2026-11-08_LLM_SEM_ENTRADAS_CRONOMETRO_E_ARRASTE_STOP_ALVO.md](SESSAO_2026-11-08_LLM_SEM_ENTRADAS_CRONOMETRO_E_ARRASTE_STOP_ALVO.md).
+
 **[2026-11-03, tarde] Cleber passou a operar em LIVE (Infinox real): 5 bugs reais corrigidos e commitados — boleta caía no DEMO
 (`executionMode` legado; agora usa `broker_credentials`), mover stop/alvo agora altera no MT5 (`POSITION_MODIFY`), posição importada
 do MT5 com tamanho errado (`volume*100`), fechou no MT5 e não fechou na plataforma (reconciliação do motor só ligava com o
