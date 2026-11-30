@@ -808,9 +808,9 @@ ${MT5_ASSET_BASKET.join(", ")}.
 Cripto (BTCUSD, XETUSD, DOGUSD, DOTUSD, XRPUSD, BTCXBN, ADAUSD, LNKUSD,
 UNIUSD) opera 24/7, sem janela de fim de semana, e é UM grupo correlacionado
 só (princípio 3 acima). Os demais (EURUSD forex; XAUUSD metal; UKOUSD
-energia; GER40/SPX500/NAS100/UK100 índices) fecham no fim de semana como
+energia; GER40/SPX500/NAS100/UK100/US30 índices) fecham no fim de semana como
 qualquer CFD -- confira sempre "marketOpen"/"stale" em get_mt5_quote antes
-de operar, nunca assuma. GER40/SPX500/NAS100/UK100 são UM grupo
+de operar, nunca assuma. GER40/SPX500/NAS100/UK100/US30 são UM grupo
 correlacionado (índices globais andam juntos em risk-on/risk-off). **XETUSD
 é o nome REAL do Ethereum nesta corretora (Infinox/MetaTrader) -- também
 aceito como "ETHUSD" (traduzido automaticamente pelo código antes de chegar
