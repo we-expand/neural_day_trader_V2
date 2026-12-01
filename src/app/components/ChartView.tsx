@@ -9880,8 +9880,12 @@ export function ChartView({
             // cai no fallback de inferência por operador, que inverte sinal em
             // qualquer estratégia de reversão (ver comentário em types/strategy.ts).
             entrySignal: strategy.entrySignal,
+            mirrorForSell: strategy.mirrorForSell,
             stopLoss: strategy.stopLoss,
             takeProfit: strategy.takeProfit,
+            // O builder rotula os campos como "%" — sem isto o motor os lia como pontos.
+            stopLossMode: 'PERCENT',
+            takeProfitMode: 'PERCENT',
             trailingStop: strategy.trailingStop,
             riskProfile: 'MODERATE',
             positionSizePercent: 2,

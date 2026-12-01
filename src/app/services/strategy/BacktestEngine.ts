@@ -137,7 +137,7 @@ export function runBacktest(
 
       const hitTp = openPosition.tp !== null && (openPosition.side === 'LONG' ? candle.high >= openPosition.tp : candle.low <= openPosition.tp);
       const hitSl = openPosition.side === 'LONG' ? candle.low <= openPosition.sl : candle.high >= openPosition.sl;
-      const ruleExit = evaluateExitAt(strategy, candles, i, cache);
+      const ruleExit = evaluateExitAt(strategy, candles, i, cache, openPosition.side);
 
       if (hitTp || hitSl || ruleExit) {
         // 2026-07-30: FIX DE BUG (viés otimista) — quando TP e SL são

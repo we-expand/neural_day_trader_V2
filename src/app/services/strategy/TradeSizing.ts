@@ -321,13 +321,17 @@ export function resolveTpSl(
   const useAtrForSl = strategy.stopLossMode === 'ATR' && atrValueAtEntry !== null && atrValueAtEntry > 0;
   const slDistance = useAtrForSl
     ? atrValueAtEntry! * (strategy.atrStopMultiplier ?? 2)
-    : strategy.stopLoss * pointValue;
+    : strategy.stopLossMode === 'PERCENT'
+      ? entryPrice * strategy.stopLoss / 100
+      : strategy.stopLoss * pointValue;
 
   let tpDistance: number | null;
   if (strategy.takeProfitMode === 'TRAILING_ONLY') {
     tpDistance = null;
   } else if (strategy.takeProfitMode === 'ATR' && atrValueAtEntry !== null && atrValueAtEntry > 0) {
     tpDistance = atrValueAtEntry * (strategy.atrTakeProfitMultiplier ?? 4);
+  } else if (strategy.takeProfitMode === 'PERCENT') {
+    tpDistance = entryPrice * strategy.takeProfit / 100;
   } else {
     tpDistance = strategy.takeProfit * pointValue;
   }

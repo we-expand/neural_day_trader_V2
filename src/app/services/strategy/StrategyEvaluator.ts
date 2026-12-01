@@ -129,6 +129,12 @@ function crossedBelow(series: (number | null)[], ref: (number | null)[], i: numb
   return prevA >= prevB && currA < currB;
 }
 
+/** Nível de referência de ABOVE/BELOW: outro indicador (ex.: SMA30 acima da SMA200) ou número fixo. */
+function levelFor(block: StrategyBlock, cache: IndicatorCache, i: number): number | null {
+  if (block.compareIndicator) return cache.get(block.compareIndicator, block.comparePeriod)[i];
+  return block.value ?? null;
+}
+
 /**
  * Avalia um único bloco no índice `i` (candle "atual" fechado).
  * Retorna true se a condição do bloco está satisfeita naquele candle.
@@ -143,10 +149,14 @@ function evaluateBlock(block: StrategyBlock, cache: IndicatorCache, i: number, c
   if (curr === null) return false;
 
   switch (block.operator) {
-    case 'ABOVE':
-      return block.value !== undefined && curr > block.value;
-    case 'BELOW':
-      return block.value !== undefined && curr < block.value;
+    case 'ABOVE': {
+      const ref = levelFor(block, cache, i);
+      return ref !== null && curr > ref;
+    }
+    case 'BELOW': {
+      const ref = levelFor(block, cache, i);
+      return ref !== null && curr < ref;
+    }
     case 'BETWEEN':
       return (
         block.value !== undefined &&
@@ -221,10 +231,14 @@ export function scoreBlock(block: StrategyBlock, cache: IndicatorCache, i: numbe
   if (curr === null) return 0;
 
   switch (block.operator) {
-    case 'ABOVE':
-      return block.value !== undefined && curr > block.value ? 100 : 0;
-    case 'BELOW':
-      return block.value !== undefined && curr < block.value ? 100 : 0;
+    case 'ABOVE': {
+      const ref = levelFor(block, cache, i);
+      return ref !== null && curr > ref ? 100 : 0;
+    }
+    case 'BELOW': {
+      const ref = levelFor(block, cache, i);
+      return ref !== null && curr < ref ? 100 : 0;
+    }
     case 'BETWEEN':
       return block.value !== undefined &&
         block.value2 !== undefined &&
@@ -410,6 +424,26 @@ export function evaluateStrategyScoreBothSides(
   };
 }
 
+const MIRRORED_OPERATOR: Record<OperatorType, OperatorType> = {
+  CROSS_ABOVE: 'CROSS_BELOW', CROSS_BELOW: 'CROSS_ABOVE',
+  ABOVE: 'BELOW', BELOW: 'ABOVE',
+  RISING: 'FALLING', FALLING: 'RISING',
+  BETWEEN: 'BETWEEN',
+};
+
+/** Versão vendida da estratégia, usada quando o usuário escolhe "Ambos". */
+function mirrorStrategy(strategy: Strategy): Strategy {
+  const flip = (blocks: StrategyBlock[]) => blocks.map(b => ({ ...b, operator: MIRRORED_OPERATOR[b.operator] }));
+  return {
+    ...strategy,
+    mirrorForSell: false,
+    entrySignal: 'SELL',
+    entryBlocks: flip(strategy.entryBlocks),
+    exitBlocks: flip(strategy.exitBlocks),
+    filterBlocks: flip(strategy.filterBlocks),
+  };
+}
+
 /**
  * Avalia uma estratégia completa no índice `i` do array de candles (candle fechado
  * mais recente disponível no momento da decisão — nunca olha candles futuros).
@@ -426,6 +460,10 @@ export function evaluateStrategyAt(
   cache?: IndicatorCache
 ): StrategySignal {
   const indicatorCache = cache ?? new IndicatorCache(candles);
+  if (strategy.mirrorForSell) {
+    const buy = evaluateStrategyAt({ ...strategy, mirrorForSell: false }, candles, i, indicatorCache);
+    return buy.signal ? buy : evaluateStrategyAt(mirrorStrategy(strategy), candles, i, indicatorCache);
+  }
   const reasons: string[] = [];
 
   const activeFilters = strategy.filterBlocks.filter(b => b.enabled);
@@ -490,9 +528,10 @@ export function evaluateStrategySeries(strategy: Strategy, candles: Candle[]): S
 }
 
 /** Checa se algum bloco de saída da estratégia está satisfeito no candle `i` (uso do backtest/live para fechar posição por regra, além de TP/SL). */
-export function evaluateExitAt(strategy: Strategy, candles: Candle[], i: number, cache?: IndicatorCache): boolean {
+export function evaluateExitAt(strategy: Strategy, candles: Candle[], i: number, cache?: IndicatorCache, side?: 'LONG' | 'SHORT'): boolean {
   const indicatorCache = cache ?? new IndicatorCache(candles);
-  const activeExit = strategy.exitBlocks.filter(b => b.enabled);
+  const effective = strategy.mirrorForSell && side === 'SHORT' ? mirrorStrategy(strategy) : strategy;
+  const activeExit = effective.exitBlocks.filter(b => b.enabled);
   if (activeExit.length === 0) return false;
   return activeExit.some(block => evaluateBlock(block, indicatorCache, i, candles.length));
 }
