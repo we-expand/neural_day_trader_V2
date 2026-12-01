@@ -11,3 +11,9 @@ OmniRoute/
 # de ferramenta, nao codigo-fonte do projeto.
 graphify-out/
 *.env.bak*
+
+# Segredos/estado local que nunca devem ir pro repo
+.env.figma
+.env
+streaming-relay/.metaapi/
+llm-active-brain/reports/
