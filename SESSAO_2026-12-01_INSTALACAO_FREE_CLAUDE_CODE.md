@@ -31,7 +31,8 @@ Instalar a "Skill" Free Claude Code do GitHub, com passo a passo para executar n
 | Chave do OpenRouter | salva em `~/.fcc/.env` |
 | Modelo | salvo, o gratuito |
 | Teste do modelo pelo servidor | **funcionou** (respondeu em cerca de 2 s) |
-| Chat completo no Terminal (ler e editar arquivos) | **não confirmado** |
+| Chat no Terminal (modo limpo) | **abre**; resposta a "ok" testada por comando |
+| Criar e editar arquivos pelo agente | **não confirmado** (`ola.txt` ainda não existe) |
 | Proxy Authentication | **não ativada** (o teste passou sem credencial) |
 
 O `claude` normal não foi afetado: não há `ANTHROPIC_BASE_URL` em `~/.claude/settings.json` nem em `~/.zshrc`.
@@ -79,7 +80,7 @@ Outros comandos: `fcc-doctor` (diagnóstico) e `fcc-update` (atualização).
 
 O teste foi com `mcp list` na pasta `teste-fcc`. O que o modelo carregar ou consultar é enviado ao provedor.
 
-### Modo limpo (recomendado, ainda não testado)
+### Modo limpo (recomendado, testado: abre e responde)
 
 Abre sem as skills, plugins e memórias do Claude normal:
 
@@ -117,9 +118,35 @@ Alternativa se houver erro de limite: `open_router/openrouter/free`.
 
 ## Pendências
 
-1. Testar o chat no Terminal: pedir "Crie um arquivo ola.txt com a palavra oi".
-2. Testar o modo limpo.
-3. Ativar a Proxy Authentication.
+1. No chat do Terminal, pedir "Crie um arquivo ola.txt com a palavra oi" e conferir o arquivo.
+2. Ativar a Proxy Authentication.
+
+## Perguntas e respostas da conversa
+
+| Pergunta ou situação | Resposta |
+|---|---|
+| Onde se abre a página de administração? | http://127.0.0.1:8082/admin |
+| "OpenRouter Proxy" | deixar em branco |
+| Chave recusada | valor incompleto; criar chave nova e usar o ícone de copiar |
+| Lista de modelos só mostrava NVIDIA | apagar o campo antes de buscar |
+| Qual modelo escolher? | o terminado em `:free` (acima) |
+| Qual é a pasta separada? | `~/Projects/teste-fcc`, só para teste |
+| Rodei o comando e o chat fechou | a opção marcada era "No, exit" |
+| Preciso desligar o servidor? | não é obrigatório; recomendado por estar sem senha |
+| Posso usar o Claude e o gratuito juntos? | sim, em pastas diferentes |
+| Skills e memória vão para o Terminal? | no modo normal, em parte; usar o modo limpo |
+| Conectores da conta vão para o Terminal? | não (testado) |
+| Lendo este `.md`, ele terá memória de tudo? | não, só do que está escrito |
+| Como sair do chat? | `/exit` (ou Control + C duas vezes) |
+| Como entrar no chat? | comando do modo limpo (acima) |
+
+## Erro encontrado e resolvido
+
+`API Error: 400 ... sent a system message inside messages`: o chat aberto estava na versão antiga do Claude Code (2.1.283). A atualização (2.1.333) já estava instalada; bastou sair e abrir de novo.
+
+No chat gratuito:
+- o topo mostra "Opus 5.5" e "API Usage Billing", mas a configuração salva envia para o Nemotron gratuito do OpenRouter;
+- o "auto mode" vem ligado e executa ações sem perguntar; usar **Shift + Tab** para voltar a pedir permissão.
 
 ## Outro item tratado na mesma sessão
 
