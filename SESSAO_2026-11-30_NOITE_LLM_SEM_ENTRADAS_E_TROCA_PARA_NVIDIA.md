@@ -92,3 +92,22 @@ Ciclo 1 em andamento na NVIDIA, sem erro, timeout, 429 ou failover; sem tentativ
 
 ### Mudanças por outras sessões no período
 Validador, US30, limite 1 por ativo (ver `SESSAO_2026-11-30_NOITE_2_MONITORAMENTO_US30_E_LIMITE_POR_ATIVO.md`) e restart das 06:15 (commit `da73f2a1c`). Esta sessão só alterou o modelo/`.env` às 20:37 de 30/11.
+
+## Encerramento (01/12, 09:57 às ~10:25)
+
+- 09:57 a 10:17: sem entrada nova e sem posição aberta. Bloqueios: BTCUSD e XAUUSD (alvo além da resistência; XAUUSD também rompimento sem candle fechado). Ultra seguiu com 429 e timeouts, com failover.
+- Pedido: "desarme qualquer tipo de monitoramento". Cancelado o cron `1c6fdea2` (a pendência 3 acima deixa de valer). Não há tarefa agendada no app. Motor não alterado.
+- Pedido: desativar o relatório diário. `com.neuralday.error-report` (20:00) descarregado e desativado via `launchctl`; `streaming-relay` segue ativo. Reativar:
+  `launchctl enable gui/$(id -u)/com.neuralday.error-report && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.neuralday.error-report.plist`
+- Continua fora desta sessão: cron semanal de pesquisa de concorrentes (segunda 8h) e, possivelmente, o monitoramento `a22f9187` de outra sessão (cancelar lá; não verificado).
+- Perguntas sem decisão: desligar `FOMC_BTC_PLAY`; Super VL como modelo principal; fechar a brecha do rótulo de `ROMPIMENTO`.
+
+## Pedidos do Cleber nesta conversa, em ordem
+1. Monitorar de 10 em 10 min por que a LLM não abria posições.
+2. Por que não NVIDIA; testar; pedir o modelo mais rápido e inteligente, com desempenho igual ou superior (avisado que desempenho financeiro não se garante).
+3. Trocar e reiniciar.
+4. Salvar a sessão em .md (20:39 e 09:51).
+5. Desarmar o monitoramento e o relatório diário.
+6. Salvar toda a conversa.
+
+Este arquivo é um resumo, não a transcrição literal.
