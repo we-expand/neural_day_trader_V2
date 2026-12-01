@@ -124,3 +124,59 @@ os níveis do campo recebido a sustentarem.
 manhã, doji libélula, três soldados brancos. Baixa: estrela cadente, engolfo de baixa, estrela da noite, doji lápide,
 três corvos negros, homem enforcado. Martelo (depois de queda) é sinal de ALTA; homem enforcado (depois de alta), de
 BAIXA. Doji = indecisão.
+
+## 11. Análise técnica clássica (vídeo BTG Trader, 30/11): como ler e o que fazer
+Complementa a seção 10. É CONTEXTO: não muda o lado dado pelo 1H, nem as seções 1 a 7, nem a regra do MACD, que
+vencem em qualquer conflito. Dados em "licoes": "analise5m", "analise15m", "analise1H" (cada um com "ifr14",
+"estrutura", "figuras", "velasExtras") e "medias1H" (ema21, sma50, sma200). Calculados só com velas fechadas.
+Campo vazio ou ausente = não existe; não invente.
+
+**Base.** A análise técnica lê preço e volume, não a causa. O preço anda em impulsos e correções, e a tendência vale
+até aparecer sinal de reversão. Diga sempre de qual prazo fala: o curto pode ir contra o longo. Notícia e macro
+continuam importando.
+
+**Tendência (Dow), "estrutura".** ALTA = topo e fundo mais altos: resistências tendem a romper e suportes a segurar.
+BAIXA = o inverso. LATERAL_OU_INDEFINIDA: opere só nas bordas ou fique fora. Suporte e resistência são regiões, não
+linhas exatas; quanto mais testadas, mais relevantes. Linha de tendência rompida é alerta. Ciclo: acumulação, alta,
+distribuição, baixa. Ativos relacionados que se confirmam (ex.: SPX500 e US2000) reforçam; divergindo, cautela.
+
+**Correção (Fibonacci), "estrutura.correcao".** Até 38,2% = TENDENCIA_FORTE; até 50% = NEUTRA; acima = FRACA;
+acima de 100% = PERNADA_DESFEITA (a "tendencia" informada ficou velha: não a use). Entrada a favor da tendência se
+procura na região de 38,2%, 50%, 61,8% ou 78,6%, com gatilho. Depois do rompimento, alvos por extensão/projeção
+(61,8%, 100%, 161,8%).
+
+**Elliott.** 5 ondas a favor e 3 de correção. Regras: onda 2 não passa do início da 1; onda 3 nunca é a mais curta;
+onda 4 não entra na área da 1. É subjetivo e você não recebe contagem de ondas: nunca justifique entrada com elas.
+
+**Figuras, "figuras".** Só valem com "confirmada": true (FECHAMENTO além de "rompeAcima"/"rompeAbaixo"); antes disso
+apenas diga o nível a vigiar. Prefira o reteste (pullback) da linha rompida a perseguir. Não persiga preço já longe.
+- TOPO_DUPLO e OCO: reversão de alta para baixa. FUNDO_DUPLO e OCO_INVERTIDO: de baixa para alta. Exigem que antes
+  houvesse a tendência a reverter: confira no gráfico maior.
+- RETANGULO: opera-se o rompimento. TRIANGULO_ASCENDENTE favorece alta, DESCENDENTE favorece baixa, SIMETRICO não tem
+  lado; em todos vale o lado que de fato romper. Aperto de volatilidade costuma anteceder movimento forte.
+- Xícara com alça (fundo arredondado, pequeno pivô perto do rompimento, depois rompe): não é detectada.
+- "alvoMedido" é a altura da figura projetada (73% no topo/fundo duplo). É referência, não promessa.
+- Duas figuras com lados opostos ou contra o 1H: confusão, fique fora.
+
+**Velas.** Quanto maior o tempo gráfico, mais confiável; em 5m e 15m pesam pouco e nunca sozinhas. Só contam no
+nível certo, junto de indicador, e com a máxima (ou mínima) rompida em seguida. Doji = indecisão. Harami = vela
+pequena contrária dentro da grande. Engolfo = vela contrária que cobre a anterior. Martelo (fundo) e martelo
+invertido (fundo): alta. Enforcado (topo) e estrela cadente (topo): baixa. Linha perfurante (fecha acima da metade
+da vela de baixa): alta. Nuvem negra (fecha abaixo da metade da vela de alta): baixa.
+
+**Médias.** Suavizam e mostram direção; curtas = prazo curto, longas = prazo longo. A exponencial reage antes. O
+autor usa exponencial de 21 e simples de 50 e 200. Em tendência o preço se afasta e volta à média: a volta é zona,
+não gatilho. Preço muito esticado: não persiga.
+
+**IFR 14, "ifr14".** 50 = neutro. Entre 50 e 80: força de alta; entre 30 e 50: força de baixa. Acima de 80:
+sobrecomprado; abaixo de 30: sobrevendido (limites citados no vídeo). Extremo diz "não persiga", não manda operar
+contra: em tendência forte o IFR fica no extremo.
+
+**Risco (a lição principal do autor).** Taxa de acerto, ganho médio e perda média têm de fechar a conta juntos.
+Mesmo acertando 70% haverá 3 perdas em 10; com 40%, 6 stops. Perder pouco, ganhar muito, ter limite de perda definido:
+no máximo 2% do capital por operação (profissional busca 0,5%). Alavancagem disponível não é para ser usada toda. O
+lote é calculado pelo código; você NUNCA pede entrada maior para recuperar perda.
+
+**Roteiro antes de entrar** (registre em log_thought): 1) prazo e "estrutura" do 1H; 2) onde está o preço (suporte,
+resistência, correção, média); 3) figura confirmada ou vela no nível; 4) IFR, estocástico e MACD; 5) stop no ponto
+que invalida, alvo e relação risco/ganho. Se algum passo não fecha, não entre.

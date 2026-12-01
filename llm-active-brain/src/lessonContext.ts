@@ -148,3 +148,199 @@ export function dailyBias(candles1h: LessonCandle[], now = Date.now()): DailyBia
   else if (!tookHigh && !tookLow) [cenario, vies] = [4, "ESPERAR_ROMPIMENTO"];
   return { cenario, vies, diaAvaliado: evaluated, maximaDiaAvaliado: d.high, minimaDiaAvaliado: d.low };
 }
+
+// ---------------------------------------------------------------------------
+// 2026-11-30 (video BTG Trader "guia de analise tecnica", pedido do Cleber): IFR 14, medias 21/50/200,
+// topos/fundos (Dow), profundidade da correcao, figuras e velas que faltavam. SO CONTEXTO, nenhuma trava.
+// Todas as funcoes esperam SO velas fechadas. Ondas de Elliott e xicara com alca ficam fora (subjetivas).
+// ---------------------------------------------------------------------------
+
+const r6 = (v: number) => Number(v.toFixed(6));
+
+/** IFR de Wilder. */
+export function rsi(closes: number[], period = 14): number | null {
+  if (closes.length < period + 1) return null;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    const w = i <= period ? 1 / period : null;
+    if (w !== null) {
+      gain += Math.max(d, 0) * w;
+      loss += Math.max(-d, 0) * w;
+    } else {
+      gain = (gain * (period - 1) + Math.max(d, 0)) / period;
+      loss = (loss * (period - 1) + Math.max(-d, 0)) / period;
+    }
+  }
+  if (loss === 0) return gain === 0 ? 50 : 100;
+  return Number((100 - 100 / (1 + gain / loss)).toFixed(1));
+}
+
+export function movingAverageSet(closes: number[]) {
+  const sma = (n: number) => (closes.length < n ? null : r6(closes.slice(-n).reduce((a, b) => a + b, 0) / n));
+  let ema21: number | null = null;
+  if (closes.length >= 21) {
+    let e = closes.slice(0, 21).reduce((a, b) => a + b, 0) / 21;
+    for (const c of closes.slice(21)) e += (c - e) * (2 / 22);
+    ema21 = r6(e);
+  }
+  return { ema21, sma50: sma(50), sma200: sma(200) };
+}
+
+interface Pivot { tipo: "TOPO" | "FUNDO"; preco: number; i: number }
+
+/** Topos e fundos alternados (dois seguidos do mesmo tipo: fica o mais extremo). */
+export function pivots(c: LessonCandle[]): Pivot[] {
+  const out: Pivot[] = [];
+  for (let i = SWING; i < c.length - SWING; i++) {
+    for (const tipo of ["TOPO", "FUNDO"] as const) {
+      if (!isSwing(c, i, tipo === "TOPO" ? "high" : "low")) continue;
+      const preco = tipo === "TOPO" ? c[i].high : c[i].low;
+      const prev = out[out.length - 1];
+      if (prev?.tipo !== tipo) out.push({ tipo, preco, i });
+      else if (tipo === "TOPO" ? preco > prev.preco : preco < prev.preco) out[out.length - 1] = { tipo, preco, i };
+    }
+  }
+  return out;
+}
+
+function averageRange(c: LessonCandle[], n = 14): number {
+  const s = c.slice(-n);
+  return s.reduce((a, x) => a + (x.high - x.low), 0) / (s.length || 1);
+}
+
+export function structure(c: LessonCandle[]) {
+  const p = pivots(c);
+  const tops = p.filter((x) => x.tipo === "TOPO").slice(-2);
+  const lows = p.filter((x) => x.tipo === "FUNDO").slice(-2);
+  if (tops.length < 2 || lows.length < 2) return null;
+  const up = tops[1].preco > tops[0].preco && lows[1].preco > lows[0].preco;
+  const down = tops[1].preco < tops[0].preco && lows[1].preco < lows[0].preco;
+  const tendencia = up ? "ALTA" : down ? "BAIXA" : "LATERAL_OU_INDEFINIDA";
+  // Correcao da ultima pernada a favor da tendencia (fundo->topo na alta, topo->fundo na baixa).
+  let correcao: { pct: number; leitura: "TENDENCIA_FORTE" | "NEUTRA" | "FRACA" | "PERNADA_DESFEITA" } | null = null;
+  if (up || down) {
+    const endType = up ? "TOPO" : "FUNDO";
+    let k = p.length - 1;
+    while (k > 0 && p[k].tipo !== endType) k--;
+    if (k > 0) {
+      const start = p[k - 1].preco;
+      const after = c.slice(p[k].i);
+      const end = p[k].preco;
+      const worst = up ? Math.min(...after.map((x) => x.low)) : Math.max(...after.map((x) => x.high));
+      const leg = Math.abs(end - start);
+      if (leg > 0) {
+        const pct = Number(((Math.abs(end - worst) / leg) * 100).toFixed(1));
+        correcao = { pct, leitura: pct <= 38.2 ? "TENDENCIA_FORTE" : pct <= 50 ? "NEUTRA" : pct <= 100 ? "FRACA" : "PERNADA_DESFEITA" };
+      }
+    }
+  }
+  return { tendencia, ultimoTopo: tops[1].preco, topoAnterior: tops[0].preco, ultimoFundo: lows[1].preco, fundoAnterior: lows[0].preco, correcao };
+}
+
+export interface Figure {
+  figura: "TOPO_DUPLO" | "FUNDO_DUPLO" | "OCO" | "OCO_INVERTIDO" | "RETANGULO" | "TRIANGULO_ASCENDENTE" | "TRIANGULO_DESCENDENTE" | "TRIANGULO_SIMETRICO";
+  confirmada: boolean;
+  lado: "COMPRA" | "VENDA" | null;
+  rompeAcima: number | null;
+  rompeAbaixo: number | null;
+  alvoMedido: number | null;
+}
+
+/** Figuras nos ultimos pivos. Confirmada = o ULTIMO FECHAMENTO esta alem da linha (pavio nao vale). */
+export function figures(c: LessonCandle[]): Figure[] {
+  const p = pivots(c);
+  if (p.length < 3) return [];
+  const tol = averageRange(c) * 0.5;
+  const close = c[c.length - 1].close;
+  const near = (a: number, b: number) => Math.abs(a - b) <= tol;
+  const out: Figure[] = [];
+  const reversal = (figura: Figure["figura"], lado: "COMPRA" | "VENDA", line: number, height: number, fromIdx: number) => {
+    const sell = lado === "VENDA";
+    const beyond = sell ? close < line : close > line;
+    const target = r6(sell ? line - height : line + height);
+    const hit = c.slice(fromIdx).some((x) => (sell ? x.low <= target : x.high >= target));
+    if (!hit) out.push({ figura, confirmada: beyond, lado, rompeAcima: sell ? null : r6(line), rompeAbaixo: sell ? r6(line) : null, alvoMedido: target });
+  };
+
+  const [a, b, d] = p.slice(-3);
+  if (a.tipo === d.tipo && near(a.preco, d.preco) && Math.abs(a.preco - b.preco) > tol * 3) {
+    const top = a.tipo === "TOPO";
+    const extreme = top ? Math.max(a.preco, d.preco) : Math.min(a.preco, d.preco);
+    // Regra medida do video para topo/fundo duplo: 73% da altura.
+    reversal(top ? "TOPO_DUPLO" : "FUNDO_DUPLO", top ? "VENDA" : "COMPRA", b.preco, Math.abs(extreme - b.preco) * 0.73, d.i);
+  }
+
+  if (p.length >= 5) {
+    const [l, n1, h, n2, rs] = p.slice(-5);
+    const top = l.tipo === "TOPO";
+    const higher = top ? h.preco > Math.max(l.preco, rs.preco) + tol : h.preco < Math.min(l.preco, rs.preco) - tol;
+    if (higher && near(l.preco, rs.preco) && near(n1.preco, n2.preco)) {
+      const neck = (n1.preco + n2.preco) / 2;
+      reversal(top ? "OCO" : "OCO_INVERTIDO", top ? "VENDA" : "COMPRA", neck, Math.abs(h.preco - neck), rs.i);
+    }
+  }
+
+  const tops = p.filter((x) => x.tipo === "TOPO").slice(-2);
+  const lows = p.filter((x) => x.tipo === "FUNDO").slice(-2);
+  if (tops.length === 2 && lows.length === 2) {
+    const flatTop = near(tops[0].preco, tops[1].preco);
+    const flatLow = near(lows[0].preco, lows[1].preco);
+    const fallingTop = tops[1].preco < tops[0].preco - tol;
+    const risingLow = lows[1].preco > lows[0].preco + tol;
+    const figura: Figure["figura"] | null =
+      flatTop && flatLow ? "RETANGULO"
+      : flatTop && risingLow ? "TRIANGULO_ASCENDENTE"
+      : flatLow && fallingTop ? "TRIANGULO_DESCENDENTE"
+      : fallingTop && risingLow ? "TRIANGULO_SIMETRICO"
+      : null;
+    const upper = tops[1].preco;
+    const lower = lows[1].preco;
+    const height = Math.max(tops[0].preco, tops[1].preco) - Math.min(lows[0].preco, lows[1].preco);
+    if (figura && height > tol * 3) {
+      const lado = close > upper ? "COMPRA" : close < lower ? "VENDA" : null;
+      out.push({
+        figura,
+        confirmada: lado !== null,
+        lado,
+        rompeAcima: r6(upper),
+        rompeAbaixo: r6(lower),
+        alvoMedido: lado === "COMPRA" ? r6(upper + height) : lado === "VENDA" ? r6(lower - height) : null,
+      });
+    }
+  }
+  return out;
+}
+
+/** Velas do video que o detector antigo nao tem. Avalia a ultima vela fechada. */
+export function extraCandlePatterns(c: LessonCandle[]): ("ENFORCADO" | "MARTELO_INVERTIDO" | "NUVEM_NEGRA" | "LINHA_PERFURANTE")[] {
+  if (c.length < 7) return [];
+  const cur = c[c.length - 1];
+  const prev = c[c.length - 2];
+  const before = prev.close - c[c.length - 7].close; // direcao antes da ultima vela
+  const range = cur.high - cur.low;
+  const body = Math.abs(cur.close - cur.open);
+  const upper = cur.high - Math.max(cur.open, cur.close);
+  const lower = Math.min(cur.open, cur.close) - cur.low;
+  const out: ReturnType<typeof extraCandlePatterns> = [];
+  if (range > 0 && body > 0 && body <= range * 0.35) {
+    if (before > 0 && lower >= body * 2 && upper <= range * 0.15) out.push("ENFORCADO");
+    if (before < 0 && upper >= body * 2 && lower <= range * 0.15) out.push("MARTELO_INVERTIDO");
+  }
+  const mid = (prev.open + prev.close) / 2;
+  // Mercado 24h quase nao tem gap: abertura no fechamento anterior (ou alem) ja vale.
+  if (before > 0 && prev.close > prev.open && cur.open >= prev.close && cur.close < mid && cur.close > prev.open) out.push("NUVEM_NEGRA");
+  if (before < 0 && prev.close < prev.open && cur.open <= prev.close && cur.close > mid && cur.close < prev.open) out.push("LINHA_PERFURANTE");
+  return out;
+}
+
+export function videoReadings(candles: LessonCandle[]) {
+  const closes = candles.map((x) => x.close);
+  return {
+    ifr14: rsi(closes),
+    estrutura: structure(candles),
+    figuras: figures(candles),
+    velasExtras: extraCandlePatterns(candles),
+  };
+}
