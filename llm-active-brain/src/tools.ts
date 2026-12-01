@@ -1700,8 +1700,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // o circuito de perda consecutiva (abaixo) tenta impedir depois do
       // fato. Uma posicao por simbolo de cada vez forca o agente a fechar
       // (ganhando ou perdendo) antes de reentrar, nunca empilhar.
-      // 🔴 2026-08-31 (teste): afrouxado de 1 para 5 pra permitir múltiplas posições
-      const MAX_POSITIONS_PER_SYMBOL = 5;
+      // 🔴 2026-08-31 (teste): afrouxado de 1 para 5 pra permitir múltiplas posições.
+      // 2026-11-30 (decisao do Cleber): de volta a 1 -- 2 LONG em US2000 somaram ~US$16 de risco numa conta de US$100.
+      const MAX_POSITIONS_PER_SYMBOL = 1;
       let openPositions;
       try {
         openPositions = await listMt5OpenPositions(session.sessionId);
