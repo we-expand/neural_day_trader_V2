@@ -15,7 +15,7 @@
 
 ## ▶ COMECE AQUI
 
-**[2026-11-30, noite] Ollama travou (timeouts de 5 min) → motor na NVIDIA: `nemotron-3-ultra-550b`, reserva `3.5-super-vl`, timeout 60s; reiniciado 20:37, 1ª entrada no modelo novo ainda não vista.** Detalhe: [SESSAO_2026-11-30_NOITE_LLM_SEM_ENTRADAS_E_TROCA_PARA_NVIDIA.md](SESSAO_2026-11-30_NOITE_LLM_SEM_ENTRADAS_E_TROCA_PARA_NVIDIA.md).
+**[2026-11-30, noite] Ollama travou (timeouts de 5 min) → motor na NVIDIA: `nemotron-3-ultra-550b`, reserva `3.5-super-vl`, timeout 60s; reiniciado 20:37, Até 01/12 09:51: 7 fechadas, líquido -US$3,91; `FOMC_BTC_PLAY` ainda ligada (arriscou ~US$45 de 100, decidir); NVIDIA Ultra instável.** Detalhe: [SESSAO_2026-11-30_NOITE_LLM_SEM_ENTRADAS_E_TROCA_PARA_NVIDIA.md](SESSAO_2026-11-30_NOITE_LLM_SEM_ENTRADAS_E_TROCA_PARA_NVIDIA.md).
 
 **[2026-11-30] Auditoria das travas e simulação do MACD: virada do MACD sem vantagem comprovada; ouro pesou nas perdas. `.env` voltou ao estado de 12–16/11, trava MACD perdendo força e pausa de 3 perdas OFF, limite diário só no real (`tools.ts`, commit pendente). Cesta voltou com XAUUSD/UK100 pelo Setup (conferir).** Detalhe: [SESSAO_2026-11-30_AUDITORIA_TRAVAS_SIMULACAO_MACD_E_RESTAURACAO.md](SESSAO_2026-11-30_AUDITORIA_TRAVAS_SIMULACAO_MACD_E_RESTAURACAO.md).
 

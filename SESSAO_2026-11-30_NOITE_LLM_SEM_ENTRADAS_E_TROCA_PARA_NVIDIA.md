@@ -60,3 +60,35 @@ Ciclo 1 em andamento na NVIDIA, sem erro, timeout, 429 ou failover; sem tentativ
 1. Confirmar o primeiro ciclo completo e a primeira entrada no modelo novo; vigiar 429 e `finish_reason=length`.
 2. Julgar pelas próximas 10 entradas (líquido e acerto). Não comparar direto com 12-16/11 (era Ollama).
 3. Monitoramento de 10 em 10 min (cron `1c6fdea2`) vive só na sessão do Claude e some quando ela fechar.
+
+## Leitura das 20:47
+- **1ª entrada pós-troca:** US2000 LONG às 20:43, entrada 2756,45, stop 2746,04, alvo 2767,71 (DEMO, aberta).
+- Ultra falhou 2x seguidas (conexão/timeout) no ciclo 1 e o motor passou para o Super VL (failover, volta a tentar o Ultra em 10 min).
+- A IA teve a compra de US2000 recusada como `ROMPIMENTO` (candle não fechado, 20:42) e reenviou como `OUTRO`, que passou. A trava de rompimento é contornável trocando o rótulo. Não corrigido.
+
+## Continuação: 20:57 de 30/11 às 09:51 de 01/12 (monitoramento a cada 10 min)
+
+### Operações desde a troca para a NVIDIA (DEMO)
+| Entrada | Operação | Saída | Líquido (US$) |
+|---|---|---|---|
+| 20:43 | US2000 compra | 06:23 | +1,91 |
+| 20:51 | US2000 compra (2ª no mesmo ativo) | 06:23 | +1,52 |
+| 22:51 | BTCUSD venda | 23:15 | -16,83 |
+| 04:34 | BTCUSD compra (`FOMC_BTC_PLAY`) | 08:12 | +21,60 |
+| 05:18 | UK100 compra | 05:31 | -8,33 |
+| 05:40 | EURUSD venda | 07:06 | -4,88 |
+| 08:26 | SPX500 compra | 08:53 | +1,10 |
+
+7 fechadas, 4 com ganho, líquido **-US$ 3,91**, todas encerradas por stop (inclusive ganhos, com stop movido). Sem a `FOMC_BTC_PLAY`: -US$ 25,50. Amostra insuficiente (combinado: 10 entradas). Às 09:51 não havia posição aberta.
+
+### Achados
+- **`FOMC_BTC_PLAY` ainda ligada** (criada para o FOMC de 16/09, ligada por padrão): stop/alvo fixos de 1.500 pontos, ignora a cesta. Arriscou ~US$ 45 sobre capital de US$ 100; risco aberto somado chegou a ~US$ 69. A intenção no código era 10% de exposição, o que não bate com a posição de ~US$ 1.817 (cálculo não investigado). Desligar: `FOMC_BTC_PLAY_ENABLED=false` + restart. **Perguntado, sem resposta; não alterado.**
+- BTCUSD venda arriscou ~US$ 16, acima dos ~US$ 8 das outras. Causa do teto não ter cortado: não investigada.
+- Trava de `ROMPIMENTO` (candle fechado) contornável reenviando com outro rótulo (US2000 20:43; provável no EURUSD 05:40, rótulo não conferido).
+- Validador de contradições devolvendo resposta vazia várias vezes (fail-open). Estado após o restart de 06:15 não reavaliado.
+- Fechamento pela IA (`AI_SIGNAL`) está suspenso desde 11/09; ela insistiu várias vezes.
+- Limite de 1 posição por ativo: trava vista funcionando às 01:34.
+- NVIDIA instável: Ultra com timeouts e 429 repetidos, failover para o Super VL; o Super VL também falhou (até tentativa 4/6). Colocar o Super VL como principal foi perguntado, sem resposta; não alterado.
+
+### Mudanças por outras sessões no período
+Validador, US30, limite 1 por ativo (ver `SESSAO_2026-11-30_NOITE_2_MONITORAMENTO_US30_E_LIMITE_POR_ATIVO.md`) e restart das 06:15 (commit `da73f2a1c`). Esta sessão só alterou o modelo/`.env` às 20:37 de 30/11.
