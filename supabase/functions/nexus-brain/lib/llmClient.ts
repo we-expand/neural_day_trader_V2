@@ -53,7 +53,10 @@ const GROQ_MODEL_DEFAULT = 'openai/gpt-oss-120b';
 // (12B ativos / 120B total) fica como meio-termo se a Nano decepcionar em
 // qualidade — trocável via secret NVIDIA_MODEL sem novo deploy.
 const NVIDIA_API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-const NVIDIA_MODEL_DEFAULT = 'nvidia/nemotron-3-nano-30b-a3b';
+// 2026-10-26: a NVIDIA aposentou o Nemotron 3 Nano em 01/09 (HTTP 410 "end of life") -- o NEXUS
+// ficou mudo desde então. Substituto testado ao vivo: Nemotron 3.5 Lightning (30B/3B ativos, mesma
+// classe do Nano): 0,9s de resposta de texto e tool-calling OK com enable_thinking desligado.
+const NVIDIA_MODEL_DEFAULT = 'nvidia/nemotron-3.5-lightning-30b-a3b';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
