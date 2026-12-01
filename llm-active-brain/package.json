@@ -8,7 +8,9 @@
     "setup-wallet": "tsx scripts/setup-wallet.ts",
     "start": "tsx src/index.ts",
     "ledger": "tsx scripts/print-ledger.ts",
-    "economy": "tsx scripts/print-economy.ts"
+    "economy": "tsx scripts/print-economy.ts",
+    "preflight": "tsx scripts/preflight-agent.ts",
+    "preflight:observar": "tsx scripts/preflight-live.ts --observar"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.1",
