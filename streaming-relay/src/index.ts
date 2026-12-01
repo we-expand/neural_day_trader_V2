@@ -146,6 +146,8 @@ function scheduleLiveStateFlush(kind: 'position' | 'account') {
   liveStateTimer = setTimeout(() => { void flushLiveState(); }, wait);
 }
 
+let lastMetaApiTickAt = Date.now();
+
 class RelaySynchronizationListener extends SynchronizationListener {
   // Mudanças de posição (abrir/fechar/alterar stop-alvo/volume) -- direto do terminal MT5.
   async onPositionsReplaced() { scheduleLiveStateFlush('position'); }
@@ -158,6 +160,7 @@ class RelaySynchronizationListener extends SynchronizationListener {
   async onSymbolPriceUpdated(_instanceIndex: string, price: MetatraderSymbolPrice) {
     const unified = brokerSymbolByUnified.get(price.symbol);
     if (!unified) return; // símbolo fora do catálogo real, ignora
+    lastMetaApiTickAt = Date.now();
 
     const prevClose = previousCloseBySymbol.get(price.symbol);
     const change = typeof prevClose === 'number' ? price.bid - prevClose : 0;
@@ -251,6 +254,30 @@ async function main() {
   }
   console.log(`[streaming-relay] 🚀 Streaming ativo pra ${symbols.length} símbolos.`);
 
+  // 2026-12-01: a assinatura só rodava na partida; após reconexões/"Failed to subscribe" sobravam 7 de 35 símbolos
+  // (processo vivo 18 dias). Reassina todos a cada 3 min (idempotente) e, se ficar 90s sem tick, reassina na hora.
+  // Sem nenhum tick por 10 min = estado quebrado: sai (launchd religa, ThrottleInterval 15s) em vez de ficar mudo.
+  let resubscribing = false;
+  const resubscribeAll = async (motivo: string) => {
+    if (resubscribing) return;
+    resubscribing = true;
+    try {
+      for (let i = 0; i < symbols.length; i += CHUNK_SIZE) {
+        await Promise.allSettled(symbols.slice(i, i + CHUNK_SIZE).map((sym) => connection.subscribeToMarketData(sym, [{ type: 'quotes' }])));
+      }
+      console.log(`[streaming-relay] 🔁 Reassinatura de ${symbols.length} símbolos (${motivo}).`);
+    } finally { resubscribing = false; }
+  };
+  setInterval(() => { void resubscribeAll('periódica'); }, 3 * 60_000);
+  setInterval(() => {
+    const quietMs = Date.now() - lastMetaApiTickAt;
+    if (quietMs > 10 * 60_000) {
+      console.error('[streaming-relay] ❌ 10 min sem nenhum tick da MetaAPI — saindo pro launchd religar.');
+      process.exit(1);
+    }
+    if (quietMs > 90_000) void resubscribeAll('sem tick há 90s');
+  }, 30_000);
+
   const CANDLE_TIMEOUT_MS = 5000;
   function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
     return Promise.race([
@@ -294,12 +321,24 @@ let binanceWsReconnectAttempts = 0;
 function connectBinanceBtcTicker() {
   const ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@ticker');
 
+  // 2026-12-01: socket meio-aberto (rede/IP do Mac mudou, sleep) nunca dispara 'close' — BTCUSD ficava mudo
+  // pra sempre. O ticker da Binance manda ~1 msg/s; sem mensagem por 15s, derruba (terminate) e o close reconecta.
+  let lastBinanceMsgAt = Date.now();
+  const binanceWatchdog = setInterval(() => {
+    if (Date.now() - lastBinanceMsgAt > 15_000) {
+      console.warn('[streaming-relay] ⚠️ Binance sem mensagem há 15s — derrubando socket pra reconectar.');
+      ws.terminate();
+    }
+  }, 5_000);
+  ws.on('close', () => clearInterval(binanceWatchdog));
+
   ws.on('open', () => {
     binanceWsReconnectAttempts = 0;
     console.log('[streaming-relay] ✅ WebSocket Binance (BTCUSDT ticker) conectado.');
   });
 
   ws.on('message', (raw) => {
+    lastBinanceMsgAt = Date.now();
     try {
       const ticker = JSON.parse(raw.toString());
       const price = parseFloat(ticker.c);
