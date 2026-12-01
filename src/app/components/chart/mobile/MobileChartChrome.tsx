@@ -16,16 +16,15 @@ interface TopBarProps {
   onTimeframe: (tf: string) => void;
   onIndicators: () => void;
   onToggleDrawing: () => void;
-  onReplay: () => void;
-  onBacktest: () => void;
+  onMenu: () => void;
 }
 
 const iconButton = 'flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-gray-400 active:bg-white/10';
 const sheetItem = 'w-full px-4 py-3 text-left text-sm font-semibold text-gray-200 active:bg-white/10';
 
 export function MobileChartTopBar(p: TopBarProps) {
-  const [open, setOpen] = useState<'timeframe' | 'more' | null>(null);
-  const toggle = (panel: 'timeframe' | 'more') => setOpen((v) => (v === panel ? null : panel));
+  const [open, setOpen] = useState<'timeframe' | null>(null);
+  const toggle = (panel: 'timeframe') => setOpen((v) => (v === panel ? null : panel));
   const run = (action: () => void) => () => { setOpen(null); action(); };
   const up = p.changePercent >= 0;
 
@@ -63,7 +62,7 @@ export function MobileChartTopBar(p: TopBarProps) {
         <button type="button" onClick={run(p.onToggleDrawing)} className={`${iconButton} ${p.drawingOpen ? 'bg-blue-500/15 !text-blue-400' : ''}`} aria-label="Ferramentas de desenho" aria-pressed={p.drawingOpen}>
           <Pencil className="h-5 w-5" />
         </button>
-        <button type="button" onClick={() => toggle('more')} className={iconButton} aria-label="Mais opções">
+        <button type="button" onClick={p.onMenu} className={iconButton} aria-label={`Menu de ${p.symbol}`}>
           <MoreHorizontal className="h-5 w-5" />
         </button>
       </div>
@@ -76,12 +75,6 @@ export function MobileChartTopBar(p: TopBarProps) {
               {tf}
             </button>
           ))}
-        </div>
-      )}
-      {open === 'more' && (
-        <div className="absolute right-2 top-full mt-1 w-48 overflow-hidden rounded-xl border border-gray-800 bg-[#131313] shadow-2xl">
-          <button type="button" className={sheetItem} onClick={run(p.onReplay)}>Replay de mercado</button>
-          <button type="button" className={sheetItem} onClick={run(p.onBacktest)}>Backtest</button>
         </div>
       )}
     </div>

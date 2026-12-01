@@ -526,6 +526,7 @@ import { OrderTicket } from '@/app/components/trading/OrderTicket';
 import { useIsPhone } from '@/app/hooks/useIsPhone';
 import { useTouchAxes } from '@/app/components/chart/mobile/useTouchAxes';
 import { MobileChartTopBar, MobileChartTabBar } from '@/app/components/chart/mobile/MobileChartChrome';
+import { MobileChartMenu, type DrawingItem } from '@/app/components/chart/mobile/MobileChartMenu';
 import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
 
 // 🚀 PERF 2026-09-23 (Cleber: "gráfico demora demais pra entrar"): teto de
@@ -1274,6 +1275,14 @@ const CUSTOM_OVERLAY_NAMES = new Set([
 // do usuário dos overlays de sistema (linhas de S/R, sinais), permitindo travar/ocultar/
 // apagar só os desenhos sem afetar o resto do gráfico.
 const USER_DRAWINGS_GROUP = 'user_drawings';
+// Nomes em português para a lista de objetos do menu de celular.
+const DRAWING_LABELS: Record<string, string> = {
+  straightLine: 'Linha de tendência', segment: 'Segmento', rayLine: 'Raio',
+  horizontalStraightLine: 'Linha horizontal', horizontalRayLine: 'Raio horizontal', horizontalSegment: 'Segmento horizontal',
+  verticalStraightLine: 'Linha vertical', parallelStraightLine: 'Canal paralelo', priceChannelLine: 'Canal de preço',
+  fibonacciLine: 'Retração de Fibonacci', fibonacciExtension: 'Extensão de Fibonacci', rectShape: 'Retângulo',
+  circleShape: 'Círculo', triangleShape: 'Triângulo', measureRuler: 'Régua', textAnnotation: 'Texto', emojiMarker: 'Ícone',
+};
 
 // 🔴 2026-10-21 (Cleber: "desenho Fibonacci no 1H, troco pro 5m e ele some -- isso nao pode acontecer"): a klinecharts so preenche `timestamp` de um
 // ponto quando ele cai DENTRO dos candles carregados; ponto desenhado a direita do ultimo candle (futuro) ou antes do primeiro vem SEM timestamp,
@@ -2119,6 +2128,9 @@ export function ChartView({
   const isPhone = useIsPhone();
   const [mobileTicketOpen, setMobileTicketOpen] = useState(() => localStorage.getItem('chart.mobileTicketOpen') !== '0');
   const [mobileDrawingOpen, setMobileDrawingOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawingsHidden, setDrawingsHidden] = useState(false);
+  const [drawingsLocked, setDrawingsLocked] = useState(false);
   const toggleMobileTicket = () => setMobileTicketOpen((open) => {
     localStorage.setItem('chart.mobileTicketOpen', open ? '0' : '1');
     return !open;
@@ -3008,6 +3020,48 @@ export function ChartView({
   }, [selectedAsset]);
 
   useTouchAxes(chartContainerRef, chartInstanceRef);
+
+  // 📱 Toque simples no gráfico abre o menu do ativo (padrão do MT5). Não dispara em arraste,
+  // nas réguas, com ferramenta de desenho ativa ou quando o toque selecionou um desenho.
+  const tapMenuStateRef = useRef({ phone: false, tool: activeTool as any, drawing: false });
+  tapMenuStateRef.current = { phone: isPhone, tool: activeTool as any, drawing: mobileDrawingOpen };
+  useEffect(() => {
+    const container = chartContainerRef.current;
+    if (!container) return;
+    let start: { x: number; y: number; t: number } | null = null;
+    const onStart = (e: TouchEvent) => {
+      start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+    };
+    const onEnd = (e: TouchEvent) => {
+      const s0 = start; start = null;
+      const st = tapMenuStateRef.current;
+      const touch = e.changedTouches[0];
+      const chart = chartInstanceRef.current;
+      if (!s0 || !touch || !chart || !st.phone || st.drawing) return;
+      if (!['crosshair', 'point', 'arrow', null, undefined].includes(st.tool)) return;
+      if (Date.now() - s0.t > 350 || Math.hypot(touch.clientX - s0.x, touch.clientY - s0.y) > 8) return;
+      const inside = (el: Element | null | undefined) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return touch.clientX >= r.left && touch.clientX <= r.right && touch.clientY >= r.top && touch.clientY <= r.bottom;
+      };
+      // Só no corpo do gráfico: ignora réguas de preço e de tempo.
+      if (inside(chart.getDom('x_axis_pane'))) return;
+      if (chart.getAllDrawPanes().some((p: any) => inside(chart.getDom(p.getId(), 'yAxis')))) return;
+      // Se o toque selecionou um desenho, o menu de desenho cuida dele.
+      const before = selectedDrawingIdRef.current;
+      setTimeout(() => {
+        if (selectedDrawingIdRef.current !== before) return;
+        setMobileMenuOpen(true);
+      }, 60);
+    };
+    container.addEventListener('touchstart', onStart, { passive: true });
+    container.addEventListener('touchend', onEnd, { passive: true });
+    return () => {
+      container.removeEventListener('touchstart', onStart);
+      container.removeEventListener('touchend', onEnd);
+    };
+  }, []);
 
   // 🆕 EFFECT: Gerenciar cursor dot no modo ponto
   // 🔧 FIX: estava desligado de propósito ("DESABILITADO para evitar IframeMessageAbortError")
@@ -8358,8 +8412,7 @@ export function ChartView({
             onTimeframe={(tf) => selectTimeframe(tf as Timeframe)}
             onIndicators={() => setShowIndicators(true)}
             onToggleDrawing={() => setMobileDrawingOpen((v) => !v)}
-            onReplay={() => setShowBacktestReplay((v) => !v)}
-            onBacktest={() => setShowBacktestConfig(true)}
+            onMenu={() => setMobileMenuOpen(true)}
           />
         ) : (
           <>
@@ -9171,6 +9224,41 @@ export function ChartView({
           </div>
 
         </div>
+
+        {isPhone && mobileMenuOpen && (
+          <MobileChartMenu
+            symbol={selectedSymbol}
+            ticketOpen={mobileTicketOpen}
+            drawingToolsOpen={mobileDrawingOpen}
+            drawingsHidden={drawingsHidden}
+            drawingsLocked={drawingsLocked}
+            gridOn={showGridOverlay}
+            srOn={showSrOverlay}
+            getDrawings={(): DrawingItem[] => {
+              const chart = chartInstanceRef.current;
+              if (!chart) return [];
+              return userDrawingOverlayIdsRef.current
+                .map((id) => ({ id, overlay: chart.getOverlayById(id) }))
+                .filter((x) => x.overlay)
+                .map((x, i) => ({ id: x.id, label: `${i + 1}. ${DRAWING_LABELS[x.overlay.name] ?? x.overlay.name}` }));
+            }}
+            onClose={() => setMobileMenuOpen(false)}
+            onToggleTicket={toggleMobileTicket}
+            onIndicators={() => setShowIndicators(true)}
+            onToggleDrawingTools={() => setMobileDrawingOpen((v) => !v)}
+            onDeleteDrawing={(id) => {
+              try { chartInstanceRef.current?.removeOverlay(id); } catch { /* já removido */ }
+              userDrawingOverlayIdsRef.current = userDrawingOverlayIdsRef.current.filter((x) => x !== id);
+            }}
+            onDeleteAll={handleDeleteAllDrawings}
+            onToggleHidden={() => { const next = !drawingsHidden; setDrawingsHidden(next); handleToggleHideDrawings(next); }}
+            onToggleLocked={() => { const next = !drawingsLocked; setDrawingsLocked(next); handleToggleLockDrawings(next); }}
+            onToggleGrid={() => setShowGridOverlay((v) => !v)}
+            onToggleSr={() => setShowSrOverlay(!showSrOverlay)}
+            onReplay={() => setShowBacktestReplay((v) => !v)}
+            onBacktest={() => setShowBacktestConfig(true)}
+          />
+        )}
 
         {/* 📱 Boleta e navegação no fluxo da página: empurram o gráfico, nunca cobrem. */}
         {isPhone && (
