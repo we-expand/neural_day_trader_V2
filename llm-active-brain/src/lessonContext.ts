@@ -335,11 +335,51 @@ export function extraCandlePatterns(c: LessonCandle[]): ("ENFORCADO" | "MARTELO_
   return out;
 }
 
+/**
+ * 2026-12-01 (video Academia Alta Renda, pedido do Cleber): um fundo so e VALIDO se o movimento que saiu dele
+ * rompeu (FECHOU acima) o topo anterior; a alta so acaba se fechar abaixo desse fundo. Espelhado na baixa.
+ * Fundos menores perdidos no meio do caminho nao mudam a tendencia. `c` deve conter SO velas fechadas.
+ */
+export function validStructure(c: LessonCandle[]): { tendencia: "ALTA" | "BAIXA"; nivelDeInversao: number; velasDesdeValidacao: number } | null {
+  let trend: "ALTA" | "BAIXA" | null = null;
+  let level = 0;
+  let since = 0; // vela do ultimo rompimento que validou o nivel
+  let top: { price: number; i: number } | null = null;
+  let bottom: { price: number; i: number } | null = null;
+  for (let i = 0; i < c.length; i++) {
+    // Topo/fundo so existe SWING velas depois: sem olhar o futuro.
+    const j = i - SWING;
+    if (j >= SWING && j >= since) {
+      if (isSwing(c, j, "high") && (!top || c[j].high > top.price)) top = { price: c[j].high, i: j };
+      if (isSwing(c, j, "low") && (!bottom || c[j].low < bottom.price)) bottom = { price: c[j].low, i: j };
+    }
+    const close = c[i].close;
+    const flipDown: boolean = trend === "ALTA" && close < level;
+    const flipUp: boolean = trend === "BAIXA" && close > level;
+    if (flipDown || flipUp) {
+      const leg = c.slice(since, i + 1);
+      level = flipDown ? Math.max(...leg.map((x) => x.high)) : Math.min(...leg.map((x) => x.low));
+      trend = flipDown ? "BAIXA" : "ALTA";
+    } else if (trend !== "BAIXA" && top && close > top.price) {
+      level = Math.min(...c.slice(top.i, i + 1).map((x) => x.low));
+      trend = "ALTA";
+    } else if (trend !== "ALTA" && bottom && close < bottom.price) {
+      level = Math.max(...c.slice(bottom.i, i + 1).map((x) => x.high));
+      trend = "BAIXA";
+    } else continue;
+    since = i;
+    top = null;
+    bottom = null;
+  }
+  return trend ? { tendencia: trend, nivelDeInversao: r6(level), velasDesdeValidacao: c.length - 1 - since } : null;
+}
+
 export function videoReadings(candles: LessonCandle[]) {
   const closes = candles.map((x) => x.close);
   return {
     ifr14: rsi(closes),
     estrutura: structure(candles),
+    estruturaValida: validStructure(candles),
     figuras: figures(candles),
     velasExtras: extraCandlePatterns(candles),
   };

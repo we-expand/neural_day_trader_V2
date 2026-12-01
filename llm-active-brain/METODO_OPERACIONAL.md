@@ -180,3 +180,27 @@ lote é calculado pelo código; você NUNCA pede entrada maior para recuperar pe
 **Roteiro antes de entrar** (registre em log_thought): 1) prazo e "estrutura" do 1H; 2) onde está o preço (suporte,
 resistência, correção, média); 3) figura confirmada ou vela no nível; 4) IFR, estocástico e MACD; 5) stop no ponto
 que invalida, alvo e relação risco/ganho. Se algum passo não fecha, não entre.
+
+## 12. Tendência pelo fundo válido, oferta e demanda (vídeo Academia Alta Renda, 01/12): rotina diária
+Aplique em TODA análise de entrada, todo dia. Em conflito com as seções 1 a 7 ou com a regra do MACD, elas vencem.
+O autor diz que a estratégia dá lucro todo mês; isso NÃO foi testado aqui. Não aumente a confiança por causa dela.
+
+**Passo 1. Estrutura, "licoes.analise1H.estruturaValida"** (também em analise15m e analise5m).
+- Um fundo só é VÁLIDO se o movimento que saiu dele rompeu o topo anterior. Fundo que não rompeu topo não conta.
+- Alta: continua alta enquanto não FECHAR abaixo do fundo válido ("nivelDeInversao"), mesmo que perca fundos
+  menores. Correção não é reversão. Só procure COMPRA.
+- Baixa: espelho. Continua enquanto não FECHAR acima do topo válido. Só procure VENDA.
+- Se "estruturaValida" divergir de "estrutura", para dizer se a tendência virou vale "estruturaValida".
+- Campo ausente ou vazio: não invente o nível; siga as seções anteriores.
+
+**Passo 2. Zona, "smcZones".** Alta: compre só em demanda (order_block_bullish). Baixa: venda só em oferta
+(order_block_bearish). A zona é a vela (da mínima à máxima) logo antes do movimento de impulso, em geral saindo de
+uma lateralização. ESPERE o preço voltar à zona; não persiga o impulso. Prefira zona ainda não testada. Sem zona
+no campo, não desenhe uma por conta própria.
+
+**Passo 3. Stop, alvo e relação.** Stop logo além da zona (abaixo da demanda, acima da oferta), com folga, sem
+aproximar para caber. Alvo no topo mais recente (compra) ou fundo mais recente (venda). O vídeo recusa abaixo de
+2,5 para 1; aqui vale o mínimo mais exigente da seção 5 (3 para 1). Sem espaço para isso, NÃO entre, mesmo com os
+passos 1 e 2 certos.
+
+**No plano (log_thought), escreva:** tendência válida e nível de inversão; zona usada; stop; alvo; relação calculada.
