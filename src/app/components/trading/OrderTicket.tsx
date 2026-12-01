@@ -786,7 +786,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
     const stepper = 'flex h-7 w-7 items-center justify-center rounded bg-white/5 text-slate-300 active:bg-white/15';
     return (
       <div className="shrink-0 select-none border-t border-gray-800 bg-[#0a0a0a]" data-testid="order-ticket-dock">
-        <button type="button" onClick={onCollapse} className="flex h-6 w-full items-center justify-center gap-2 text-slate-500" aria-label="Recolher boleta">
+        <button type="button" onClick={onCollapse} className="flex h-10 w-full items-center justify-center gap-2 text-slate-400 active:bg-white/10" aria-label="Recolher boleta">
           <ChevronDown className="h-4 w-4" />
           <span className={`text-[9px] font-bold tracking-widest ${executionMode === 'LIVE' ? 'text-red-300' : 'text-blue-300'}`}>{executionMode}</span>
         </button>

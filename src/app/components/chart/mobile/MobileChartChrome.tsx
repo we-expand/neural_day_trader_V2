@@ -30,7 +30,7 @@ export function MobileChartTopBar(p: TopBarProps) {
   const up = p.changePercent >= 0;
 
   return (
-    <div className="relative z-[80] shrink-0 border-b border-gray-800 bg-black pt-[env(safe-area-inset-top)]">
+    <div className="relative z-[80] shrink-0 border-b border-gray-800 bg-black pt-[calc(env(safe-area-inset-top)+10px)]">
       <div className="flex h-12 items-center gap-0.5 px-1">
         {p.onOpenMenu && (
           <button type="button" onClick={p.onOpenMenu} className={iconButton} aria-label="Menu">

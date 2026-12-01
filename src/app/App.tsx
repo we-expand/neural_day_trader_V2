@@ -434,7 +434,7 @@ function AppContent() {
           )}
         </>
       ) : (
-        <div className="flex h-screen overflow-hidden">
+        <div className={`flex overflow-hidden ${immersiveChart ? 'h-[100dvh]' : 'h-screen'}`}>
 
           {/* Convite pra cadastrar biometria (Passkey/WebAuthn) — mostrado
               aqui, com o usuário já autenticado, porque o AuthOverlay é

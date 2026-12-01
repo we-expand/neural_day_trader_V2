@@ -2117,7 +2117,7 @@ export function ChartView({
 
   // 📱 Celular: gráfico em tela cheia, boleta recolhível e desenho sob demanda.
   const isPhone = useIsPhone();
-  const [mobileTicketOpen, setMobileTicketOpen] = useState(() => localStorage.getItem('chart.mobileTicketOpen') === '1');
+  const [mobileTicketOpen, setMobileTicketOpen] = useState(() => localStorage.getItem('chart.mobileTicketOpen') !== '0');
   const [mobileDrawingOpen, setMobileDrawingOpen] = useState(false);
   const toggleMobileTicket = () => setMobileTicketOpen((open) => {
     localStorage.setItem('chart.mobileTicketOpen', open ? '0' : '1');
@@ -9175,8 +9175,19 @@ export function ChartView({
         {/* 📱 Boleta e navegação no fluxo da página: empurram o gráfico, nunca cobrem. */}
         {isPhone && (
           <>
-            {mobileTicketOpen && (
+            {mobileTicketOpen ? (
               <OrderTicket variant="dock" symbol={selectedSymbol} currentPrice={currentPrice} onCollapse={toggleMobileTicket} />
+            ) : (
+              // Alça sempre visível: a boleta recolhida nunca some sem deixar como reabrir.
+              <button
+                type="button"
+                onClick={toggleMobileTicket}
+                aria-label="Abrir boleta"
+                className="flex h-10 shrink-0 items-center justify-center gap-2 border-t border-gray-800 bg-[#0a0a0a] text-[10px] font-bold tracking-widest text-slate-400 active:bg-white/10"
+              >
+                <ChevronDown className="h-4 w-4 rotate-180" />
+                BOLETA
+              </button>
             )}
             <MobileChartTabBar
               ticketOpen={mobileTicketOpen}
