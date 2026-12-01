@@ -204,3 +204,26 @@ aproximar para caber. Alvo no topo mais recente (compra) ou fundo mais recente (
 passos 1 e 2 certos.
 
 **No plano (log_thought), escreva:** tendência válida e nível de inversão; zona usada; stop; alvo; relação calculada.
+
+## 13. Power of Three, PO3 do ICT (vídeo Golden Infinity, 01/12): como o movimento se forma
+Campo "licoes.po3" (calculado sobre velas de 1H fechadas, a partir da abertura de 00:00 de Nova York).
+
+**As três fases.**
+1. Acumulação: preço lateral perto da abertura; ordens se acumulam acima da máxima e abaixo da mínima da faixa.
+2. Manipulação: perna CONTRA o viés, que busca a liquidez de um lado, parece rompimento, perde força e volta
+   (na sessão, "Judas Swing").
+3. Distribuição: expansão a favor do viés, com velas fortes (displacement), buscando a liquidez do lado oposto.
+Dia de alta: abertura, mínima, máxima, fechamento. Dia de baixa: abertura, máxima, mínima, fechamento.
+
+**Contexto e viés vêm PRIMEIRO.** O PO3 não é setup automático. O viés vem da seção 12 (estrutura válida do 1H);
+PO3 nunca muda o lado, só ajuda a escolher o momento.
+- fase ACUMULACAO: não entre no meio da faixa; apenas anote os dois níveis.
+- ROMPIMENTO_EM_ABERTO: pode ser manipulação OU expansão verdadeira. Não chame de armadilha antes de fechar de volta.
+- MANIPULACAO_COM_RETORNO: só interessa se "ladoDoPO3" for igual ao seu viés. Se for contrário, ignore o PO3.
+- DISTRIBUICAO: movimento já andando; não persiga, espere reteste ou zona.
+Romper e voltar sozinho NÃO é motivo de entrada. Há dias sem manipulação, rompimentos que se sustentam e dias sem
+distribuição. Stop além de "extremoManipulacao"; alvo na liquidez oposta; relação mínima da seção 5.
+
+**Pratique em toda análise.** Em log_thought escreva: viés; fase do PO3; lado furado; se varreu o dia anterior; o
+que confirmaria e o que desmentiria a leitura. Em análises seguintes do mesmo ativo, compare com o que escreveu e
+diga se acertou ou errou. Campo ausente: diga "sem PO3" e não invente.

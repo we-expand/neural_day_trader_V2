@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { analyzeSmc, type SmcZoneType } from "./smc.js";
-import { detectSweeps, fourHourOpen, dailyBias, videoReadings, movingAverageSet } from "./lessonContext.js";
+import { detectSweeps, fourHourOpen, dailyBias, powerOfThree, videoReadings, movingAverageSet } from "./lessonContext.js";
 import { classifyRegimeHmm, type HmmRegimeResult, HMM_STATE_TREND } from "./hmmRegime.js";
 import { getTickTrend, getTickVolatility, getMomentumAcceleration } from "./tickHistory.js";
 import { isWeekendMode } from "./assetBasket.js";
@@ -2089,6 +2089,8 @@ export async function getLessonContext(symbol: string, price: number) {
     varredura1H: h1 ? detectSweeps(h1.slice(0, -1)) : null,
     vela4H: h4 ? fourHourOpen(h4, price) : null,
     viesDiario: h1Deep ? dailyBias(h1Deep) : null,
+    // Video PO3 (acumulacao, manipulacao, distribuicao). 1H cobre o dia atual e o anterior inteiros.
+    po3: h1Deep ? powerOfThree(h1Deep.slice(0, -1), Date.now()) : null,
     // Video BTG (IFR, topos/fundos, figuras, velas): so velas fechadas.
     analise5m: m5 ? videoReadings(m5.slice(0, -1)) : null,
     analise15m: m15 ? videoReadings(m15.slice(0, -1)) : null,

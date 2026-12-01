@@ -384,3 +384,86 @@ export function videoReadings(candles: LessonCandle[]) {
     velasExtras: extraCandlePatterns(candles),
   };
 }
+
+// ---------------------------------------------------------------------------
+// 2026-12-01 (video Golden Infinity, "ICT Power of 3", pedido do Cleber): acumulacao -> manipulacao ->
+// distribuicao a partir da abertura do dia (00:00 de Nova York). SO CONTEXTO, nenhuma trava.
+// O video NAO define quanto dura a acumulacao: as 3 primeiras horas sao escolha nossa.
+// ---------------------------------------------------------------------------
+
+const PO3_ACCUMULATION_MS = 3 * 3600_000;
+
+const nyParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const ms = (t: number) => (t < 1e12 ? t * 1000 : t);
+
+export interface PowerOfThree {
+  aberturaDoDia: number;
+  faixaAcumulacao: { maxima: number; minima: number } | null;
+  fase: "ACUMULACAO" | "ROMPIMENTO_EM_ABERTO" | "MANIPULACAO_COM_RETORNO" | "DISTRIBUICAO";
+  /** Primeiro lado da faixa a ser furado no dia. */
+  ladoFurado: "ACIMA" | "ABAIXO" | null;
+  /** Direcao oposta ao lado furado; so existe depois do FECHAMENTO de volta na faixa. */
+  ladoDoPO3: "COMPRA" | "VENDA" | null;
+  /** Ponta da perna falsa: invalidacao da ideia. */
+  extremoManipulacao: number | null;
+  varreuDiaAnterior: boolean;
+}
+
+/** `candles` (15m ou 1H) deve conter SO velas fechadas. Null se o historico nao alcanca a abertura do dia. */
+export function powerOfThree(candles: readonly LessonCandle[], now?: number): PowerOfThree | null {
+  if (candles.length < 2) return null;
+  const dayOf = (c: LessonCandle) => nyParts.format(ms(c.timestamp));
+  const today = dayOf(candles[candles.length - 1]);
+  if (now !== undefined && nyParts.format(now) !== today) return null; // dia novo ainda sem vela fechada
+  let start = candles.length - 1;
+  while (start > 0 && dayOf(candles[start - 1]) === today) start--;
+  if (start === 0) return null; // abertura fora do historico: nao inventa
+  const day = candles.slice(start);
+  const prevKey = dayOf(candles[start - 1]);
+  const prev = candles.slice(0, start).filter((c) => dayOf(c) === prevKey);
+  const openMs = ms(day[0].timestamp);
+  const range = day.filter((c) => ms(c.timestamp) - openMs < PO3_ACCUMULATION_MS);
+  const after = day.slice(range.length);
+  const out: PowerOfThree = {
+    aberturaDoDia: day[0].open,
+    faixaAcumulacao: null,
+    fase: "ACUMULACAO",
+    ladoFurado: null,
+    ladoDoPO3: null,
+    extremoManipulacao: null,
+    varreuDiaAnterior: false,
+  };
+  const hi = Math.max(...range.map((c) => c.high));
+  const lo = Math.min(...range.map((c) => c.low));
+  out.faixaAcumulacao = { maxima: r6(hi), minima: r6(lo) };
+  const first = after.findIndex((c) => c.high > hi || c.low < lo);
+  if (first < 0) return out;
+  const f = after[first];
+  const up = f.high > hi && (f.low >= lo || f.close < f.open);
+  out.ladoFurado = up ? "ACIMA" : "ABAIXO";
+  out.fase = "ROMPIMENTO_EM_ABERTO";
+  let extreme = up ? f.high : f.low;
+  for (const c of after.slice(first)) {
+    if (out.fase === "ROMPIMENTO_EM_ABERTO") {
+      extreme = up ? Math.max(extreme, c.high) : Math.min(extreme, c.low);
+      if (up ? c.close < hi : c.close > lo) {
+        out.fase = "MANIPULACAO_COM_RETORNO";
+        out.ladoDoPO3 = up ? "VENDA" : "COMPRA";
+      }
+    } else if (up ? c.high > extreme : c.low < extreme) {
+      // perdeu a ponta da perna falsa: ideia invalidada, volta a ser rompimento
+      extreme = up ? c.high : c.low;
+      out.fase = "ROMPIMENTO_EM_ABERTO";
+      out.ladoDoPO3 = null;
+    }
+    if (out.fase === "MANIPULACAO_COM_RETORNO" && (up ? c.close < lo : c.close > hi)) out.fase = "DISTRIBUICAO";
+  }
+  out.extremoManipulacao = r6(extreme);
+  out.varreuDiaAnterior = prev.length > 0 && (up ? extreme > Math.max(...prev.map((c) => c.high)) : extreme < Math.min(...prev.map((c) => c.low)));
+  return out;
+}
