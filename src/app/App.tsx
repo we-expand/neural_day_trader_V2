@@ -21,6 +21,7 @@ import { Dashboard } from '@/app/components/Dashboard';
 import { Funds } from '@/app/components/Funds';
 import { Assets } from '@/app/components/Assets';
 import { ChartView } from '@/app/components/ChartView';
+import { useIsPhone } from '@/app/hooks/useIsPhone';
 import { AITrader } from '@/app/components/AITrader';
 import { Performance } from '@/app/components/Performance';
 import { Settings } from '@/app/components/Settings';
@@ -189,6 +190,7 @@ function getInitialViewFromUrl(): View {
 }
 
 function AppContent() {
+  const isPhone = useIsPhone();
   const [currentView, setCurrentView] = useState<View>(getInitialViewFromUrl);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showLanding, setShowLanding] = useState(true);
@@ -287,6 +289,9 @@ function AppContent() {
     }
   }, [signOut]);
 
+  // 📱 No celular o gráfico ocupa a tela toda: sem cabeçalho, rodapé nem botões flutuantes.
+  const immersiveChart = isPhone && currentView === 'chart';
+
   const renderContent = useMemo(() => {
     if (!currentView) {
       return <Dashboard />;
@@ -306,6 +311,8 @@ function AppContent() {
             <ChartView
               initialAction={chartInitialAction}
               onInitialActionConsumed={() => setChartInitialAction(undefined)}
+              onOpenMenu={() => setIsMobileMenuOpen(true)}
+              onNavigate={handleViewChange}
             />
           </ErrorBoundary>
         );
@@ -453,6 +460,7 @@ function AppContent() {
           />
 
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+            {!immersiveChart && (
             <Header
               currentView={currentView}
               isAdmin={isAdmin}
@@ -460,6 +468,7 @@ function AppContent() {
               user={user}
               onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
             />
+            )}
 
             <LiveSpeechPlayer />
 
@@ -478,6 +487,7 @@ function AppContent() {
               />
             )}
 
+            {!immersiveChart && (
             <footer className="shrink-0">
               <div className="h-12 border-t border-slate-700/50 flex items-center justify-center">
                 <p className="text-xs text-slate-600 text-center w-full">© 2026 Neural Day Trader</p>
@@ -485,11 +495,12 @@ function AppContent() {
               
               <MarketTicker />
             </footer>
+            )}
           </div>
 
-          <UnifiedDataTester />
+          {!immersiveChart && <UnifiedDataTester />}
           {/* <BinanceDirectComparison /> */}
-          <DebugToolbar />
+          {!immersiveChart && <DebugToolbar />}
         </div>
       )}
     </div>

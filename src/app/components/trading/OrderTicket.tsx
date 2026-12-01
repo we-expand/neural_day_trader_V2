@@ -28,6 +28,9 @@ type OrderType = 'MARKET' | 'LIMIT' | 'STOP' | 'STOP_LIMIT';
 interface OrderTicketProps {
   symbol: string;
   currentPrice: number | null;
+  /** 'dock' = faixa de celular abaixo do gráfico; a ficha completa abre como painel. */
+  variant?: 'floating' | 'dock';
+  onCollapse?: () => void;
 }
 
 // 🆕 P&L de posição aberta atualiza a cada 1s (loop em useApexLogic.ts), mas sem
@@ -71,7 +74,8 @@ const ORDER_TYPE_TABS: { type: OrderType; label: string; icon: typeof Zap }[] = 
  * LIVE: todos os 4 tipos são reais via BrokerClient/MetaAPI, mesma rota que
  * já valida risco fail-closed no servidor.
  */
-export function OrderTicket({ symbol, currentPrice }: OrderTicketProps) {
+export function OrderTicket({ symbol, currentPrice, variant = 'floating', onCollapse }: OrderTicketProps) {
+  const dock = variant === 'dock';
   const { isLiveConnected, isLiveStatusKnown, portfolio, activeOrders, orderHistory, aiConfig, openManualPosition, recordLiveManualPosition, openManualPendingOrder, closeManualPosition, setOpenPositionStop, setOpenPositionTarget, closeLiveManualPosition, setSelectedAsset, pendingOrders, cancelManualPendingOrder, updateManualPendingOrder } = useTradingContext();
   const [closingTradeId, setClosingTradeId] = useState<string | null>(null);
 
@@ -766,6 +770,90 @@ export function OrderTicket({ symbol, currentPrice }: OrderTicketProps) {
     </div>
   );
 
+  // ─────────────────────────── Faixa de celular ───────────────────────────
+  if (!expanded && dock) {
+    const dockSide = (side: Side) => (
+      <button
+        type="button"
+        disabled={submitting !== null}
+        onClick={() => executeOrder(side)}
+        className={`flex h-14 flex-1 flex-col items-center justify-center rounded-lg disabled:opacity-40 ${side === 'SELL' ? 'bg-red-600 active:bg-red-500' : 'bg-emerald-600 active:bg-emerald-500'}`}
+      >
+        <span className="text-[10px] font-bold tracking-widest text-white/80">{side}</span>
+        {submitting === side ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <span className="font-mono text-base font-black leading-tight text-white">{priceLabel}</span>}
+      </button>
+    );
+    const stepper = 'flex h-7 w-7 items-center justify-center rounded bg-white/5 text-slate-300 active:bg-white/15';
+    return (
+      <div className="shrink-0 select-none border-t border-gray-800 bg-[#0a0a0a]" data-testid="order-ticket-dock">
+        <button type="button" onClick={onCollapse} className="flex h-6 w-full items-center justify-center gap-2 text-slate-500" aria-label="Recolher boleta">
+          <ChevronDown className="h-4 w-4" />
+          <span className={`text-[9px] font-bold tracking-widest ${executionMode === 'LIVE' ? 'text-red-300' : 'text-blue-300'}`}>{executionMode}</span>
+        </button>
+
+        <div className="flex items-center gap-1.5 px-2 pb-2">
+          {dockSide('SELL')}
+          <div className="flex shrink-0 flex-col items-center">
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Volume em lotes"
+              value={volumeInputText}
+              onChange={(e) => handleVolumeInputChange(e.target.value)}
+              onBlur={() => setVolumeInputText(volume.toFixed(2))}
+              className="h-7 w-[88px] bg-transparent text-center font-mono text-base text-white outline-none"
+            />
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => adjustVolume(-step)} className={stepper} aria-label="Diminuir volume"><ChevronDown className="h-4 w-4" /></button>
+              <button type="button" onClick={() => setExpanded(true)} className={stepper} aria-label="Limit, Stop, perda e lucro máximos"><Settings2 className="h-3.5 w-3.5" /></button>
+              <button type="button" onClick={() => adjustVolume(step)} className={stepper} aria-label="Aumentar volume"><ChevronUp className="h-4 w-4" /></button>
+            </div>
+          </div>
+          {dockSide('BUY')}
+        </div>
+
+        {blockedReason && (
+          <div className="flex items-center gap-1.5 border-t border-amber-500/20 bg-amber-500/10 px-3 py-1 text-[10px] text-amber-300">
+            <Link2Off className="h-3 w-3 shrink-0" /> {blockedReason}
+          </div>
+        )}
+
+        <div className="max-h-28 overflow-y-auto">
+          {otherSymbolPositionsBySymbol.map(({ symbol: otherSymbol, count }) => (
+            <button key={otherSymbol} type="button" onClick={() => setSelectedAsset(otherSymbol)} className="flex w-full justify-between border-t border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-[10px] font-bold text-amber-200">
+              <span>⚠ {count > 1 ? `${count}x ` : ''}posição aberta em {otherSymbol}</span>
+              <span className="underline">ver</span>
+            </button>
+          ))}
+          {symbolPositions.map((pos) => {
+            const pnl = pos.currentProfit ?? 0;
+            return (
+              <div key={pos.id} className="flex items-center justify-between gap-2 border-t border-white/5 px-3 py-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className={`text-[10px] font-bold ${pos.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}`}>{pos.side === 'LONG' ? 'COMPRA' : 'VENDA'}</span>
+                  <AnimatedPnl value={pnl} className={`font-mono text-xs font-bold ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} />
+                </div>
+                <div className="flex items-center gap-1">
+                  {renderStopControl(pos)}
+                  {renderTargetControl(pos)}
+                  <button
+                    type="button"
+                    onClick={() => handleClosePosition(pos.id, pos.brokerPositionId)}
+                    disabled={(currentPrice == null && !pos.brokerPositionId) || closingTradeId === pos.id}
+                    className="rounded bg-white/5 px-2 py-1 text-[9px] font-bold text-slate-300 disabled:opacity-40"
+                  >
+                    {closingTradeId === pos.id ? 'Fechando...' : 'Fechar'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {guardPanel}
+      </div>
+    );
+  }
+
   // ─────────────────────────── Modo recolhido ───────────────────────────
   if (!expanded) {
     return (
@@ -904,7 +992,7 @@ export function OrderTicket({ symbol, currentPrice }: OrderTicketProps) {
   };
 
   return (
-    <div ref={ticketRef} className="rounded-xl overflow-hidden shadow-2xl border-2 border-white/10" data-testid="order-ticket-expanded">
+    <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : 'rounded-xl overflow-hidden shadow-2xl border-2 border-white/10'} data-testid="order-ticket-expanded">
       {otherSymbolPositionsBySymbol.map(({ symbol: otherSymbol, count }) => (
         <button
           key={otherSymbol}
@@ -917,9 +1005,9 @@ export function OrderTicket({ symbol, currentPrice }: OrderTicketProps) {
           <span className="underline shrink-0">ver</span>
         </button>
       ))}
-      <div className="flex bg-gradient-to-br from-neutral-950 to-black">
+      <div className={`flex bg-gradient-to-br from-neutral-950 to-black ${dock ? 'flex-col' : ''}`}>
       {/* Navegação de tipo de ordem — mesmo padrão da lista lateral do MT5 */}
-      <div className="w-[168px] border-r border-white/10 bg-black/40 py-2 shrink-0">
+      <div className={dock ? 'grid grid-cols-2 border-b border-white/10 bg-black/40' : 'w-[168px] border-r border-white/10 bg-black/40 py-2 shrink-0'}>
         {ORDER_TYPE_TABS.map(({ type, label, icon: Icon }) => (
           <button
             key={type}
@@ -936,7 +1024,7 @@ export function OrderTicket({ symbol, currentPrice }: OrderTicketProps) {
       </div>
 
       {/* Ficha */}
-      <div className="w-[300px] p-4 relative">
+      <div className={`p-4 relative ${dock ? 'w-full pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'w-[300px]'}`}>
         <div className="flex items-center justify-between mb-3 relative z-10">
           <div>
             <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">{ORDER_TYPE_TABS.find(t => t.type === orderType)?.label}</p>

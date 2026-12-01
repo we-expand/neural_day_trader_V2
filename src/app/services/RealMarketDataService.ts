@@ -380,7 +380,21 @@ export function subscribeToRealtimePrice(
 /**
  * 🎯 FUNÇÃO PRINCIPAL - Busca dados de mercado com roteamento inteligente
  */
-export async function getRealMarketData(symbol: string): Promise<RealMarketData> {
+// Quem pedir o mesmo símbolo enquanto há uma busca em andamento pega carona nela.
+// Sem isto o polling (1,5–2s) empilha pedidos quando a corretora demora 1–4s+.
+const inFlightPrice = new Map<string, Promise<RealMarketData>>();
+
+export function getRealMarketData(symbol: string): Promise<RealMarketData> {
+  const key = symbol.toUpperCase().replace('/', '').replace(' ', '');
+  let pending = inFlightPrice.get(key);
+  if (!pending) {
+    pending = loadRealMarketData(symbol).finally(() => inFlightPrice.delete(key));
+    inFlightPrice.set(key, pending);
+  }
+  return pending;
+}
+
+async function loadRealMarketData(symbol: string): Promise<RealMarketData> {
   const normalizedSymbol = symbol.toUpperCase().replace('/', '').replace(' ', '');
   
   // Verificar cache primeiro (reduz carga)

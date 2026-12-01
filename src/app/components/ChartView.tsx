@@ -476,7 +476,7 @@ import { type MarketAsset } from '@/app/data/market-assets';
 import { fetchCandles, fetchCandlesCacheOnly, type CandleData } from '@/app/services/market-service';
 import { lastCompletedSessionPivots, type SessionPivotsResult } from '@/app/services/analysis/sessionPivots';
 import { getPrecisionForSymbol, padIntegerPart } from '@/app/utils/priceFormatter';
-import { getRealMarketData, subscribeToSymbol, getBatchedMT5Data, type RealMarketData } from '@/app/services/RealMarketDataService';
+import { getRealMarketData, subscribeToSymbol, subscribeToRealtimePrice, getLastKnownRealPrice, getBatchedMT5Data, type RealMarketData } from '@/app/services/RealMarketDataService';
 import { isMarketOpen } from '@/app/utils/marketHours';
 
 // Preço ao vivo a mais de 10% da última vela real não é movimento de mercado
@@ -523,6 +523,9 @@ import { toast } from 'sonner';
 import { backtestDataService, BacktestDataUnavailableError } from '@/app/services/BacktestDataService';
 import { analyzeSmc, type SmcZone, type Candle } from '@/app/services/smc';
 import { OrderTicket } from '@/app/components/trading/OrderTicket';
+import { useIsPhone } from '@/app/hooks/useIsPhone';
+import { useTouchAxes } from '@/app/components/chart/mobile/useTouchAxes';
+import { MobileChartTopBar, MobileChartTabBar } from '@/app/components/chart/mobile/MobileChartChrome';
 import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
 
 // 🚀 PERF 2026-09-23 (Cleber: "gráfico demora demais pra entrar"): teto de
@@ -1629,13 +1632,18 @@ function formatBrazilianPrice(price: number, decimals: number = 2): string {
 export function ChartView({
   initialAction,
   onInitialActionConsumed,
+  onOpenMenu,
+  onNavigate,
 }: {
+  /** Navegação do layout de celular (o cabeçalho do app some no gráfico). */
+  onOpenMenu?: () => void;
+  onNavigate?: (view: 'dashboard' | 'performance' | 'settings') => void;
   /** Abre uma tela específica já ao montar — usado pelo botão "Criar personalizada" da tela de IA. */
   initialAction?: 'open-strategy-builder';
   onInitialActionConsumed?: () => void;
 } = {}) {
   // 🔥 NOVO: Sincronizar com contexto global
-  const { selectedAsset, setSelectedAsset, activeOrders, pendingOrders, checkPendingOrderTriggers, cancelManualPendingOrder, updateManualPendingOrderPrice, setOpenPositionStop, setOpenPositionTarget, clearOpenPositionLevel } = useTradingContext();
+  const { selectedAsset, setSelectedAsset, activeOrders, pendingOrders, checkPendingOrderTriggers, cancelManualPendingOrder, updateManualPendingOrderPrice, setOpenPositionStop, setOpenPositionTarget, clearOpenPositionLevel, isLiveConnected, isLiveStatusKnown } = useTradingContext();
   const { user } = useAuth();
 
   // ❌ REMOVIDO: useMarketData() - agora usamos apenas os candles do gráfico
@@ -2106,6 +2114,15 @@ export function ChartView({
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartIdRef = useRef<string>('chart-' + Math.random().toString(36).substring(7));
   const chartInstanceRef = useRef<any>(null);
+
+  // 📱 Celular: gráfico em tela cheia, boleta recolhível e desenho sob demanda.
+  const isPhone = useIsPhone();
+  const [mobileTicketOpen, setMobileTicketOpen] = useState(() => localStorage.getItem('chart.mobileTicketOpen') === '1');
+  const [mobileDrawingOpen, setMobileDrawingOpen] = useState(false);
+  const toggleMobileTicket = () => setMobileTicketOpen((open) => {
+    localStorage.setItem('chart.mobileTicketOpen', open ? '0' : '1');
+    return !open;
+  });
   // 🆕 Toggle de grade de fundo: reage sem recriar o gráfico inteiro (init já usa
   // showGridOverlay como valor inicial; este efeito cobre a mudança em tempo real
   // e persiste a preferência).
@@ -2989,6 +3006,8 @@ export function ChartView({
       setSelectedSymbol(selectedAsset);
     }
   }, [selectedAsset]);
+
+  useTouchAxes(chartContainerRef, chartInstanceRef);
 
   // 🆕 EFFECT: Gerenciar cursor dot no modo ponto
   // 🔧 FIX: estava desligado de propósito ("DESABILITADO para evitar IframeMessageAbortError")
@@ -4884,6 +4903,19 @@ export function ChartView({
     return () => clearInterval(timer);
   }, [timeframe, chartData]);
 
+  useEffect(() => {
+    // No celular a legenda OHLC fixa cobre os candles: aparece só ao segurar o dedo.
+    chartInstanceRef.current?.setStyles({ candle: { tooltip: { showRule: isPhone ? 'follow_cross' : 'always' } } });
+  }, [isPhone, timeframe, selectedSymbol, displayedPrice === null]);
+
+  const selectTimeframe = (tf: Timeframe) => {
+    // Template ativo é reaplicado com o timeframe novo (a troca faz dispose()+init()).
+    if (activeTemplateConfigRef.current) {
+      pendingTemplateApplyRef.current = { ...activeTemplateConfigRef.current, timeframe: tf };
+    }
+    setTimeframe(tf);
+  };
+
   const formatCountdown = (ms: number) => {
     const s = Math.floor(ms / 1000);
     const h = Math.floor(s / 3600);
@@ -6487,6 +6519,25 @@ export function ChartView({
           // vazio/esparso, a corrida só termina quando a busca ao vivo terminar (comportamento de antes). O cache não tem
           // a barra em formação: a busca ao vivo (já em andamento) corrige isso logo depois — ver o bloco de 2º plano
           // abaixo — e o auto-refresh de 30s segue anexando as barras novas.
+          // ⚡ O preço não espera os candles: entra na tela assim que a corretora responder.
+          // (A conferência contra o histórico é refeita abaixo, quando as velas chegam.)
+          if (isFastFirstPaint) {
+            // Preço que outra tela do app buscou há poucos segundos aparece na hora.
+            const known = getLastKnownRealPrice(selectedSymbol);
+            if (known && Date.now() - known.timestamp < 15000 && chartDataRef.current.length === 0) {
+              setCurrentPrice(known.price);
+            }
+            marketDataPromise.then((md) => {
+              if (cancelled || !md || !(md.price > 0) || !md.isRealData || chartDataRef.current.length > 0) return;
+              setCurrentPrice(md.price);
+              if (md.change || md.changePercent) {
+                setOpenPrice(md.price - (md.change || 0));
+                setDailyChange(md.change || 0);
+                setDailyChangePercent(md.changePercent || 0);
+                setIsPositive((md.changePercent || 0) >= 0);
+              }
+            });
+          }
           let paintedFromCache = false;
           let candles: CandleData[];
           const livePromiseSafe = livePromise.catch(() => [] as CandleData[]); // usado no 2º plano; nunca rejeita
@@ -6651,6 +6702,7 @@ export function ChartView({
             });
           }
           if (routedData && routedData.price > 0 && isOffFromHistory(routedData.price, lastCandle.close)) {
+            setCurrentPrice(null);
             console.warn('[ChartView] 🚨 Preço ao vivo descartado: desvia >10% da última vela real.', {
               symbol: selectedSymbol, price: routedData.price, lastClose: lastCandle.close, source: routedData.source
             });
@@ -7465,7 +7517,7 @@ export function ChartView({
     // aba da Binance sempre atualizando). Resto dos símbolos mantém os 2s de
     // sempre.
     const priceIntervalMs = selectedSymbol === 'BTCUSD' ? 1500 : 2000;
-    const unsubscribe = subscribeToSymbol(selectedSymbol, (marketData) => {
+    const handleTick = (marketData: RealMarketData) => {
       // 🛡️ GUARDA: getFallbackOrLastKnown pode devolver isRealData:false com
       // price:0 (nunca teve dado real ainda, ou falha transitória) — sem essa
       // checagem, esse valor zerado era aplicado direto no candle (close=0,
@@ -7631,7 +7683,11 @@ export function ChartView({
           console.error('[ChartView] ❌ ERROR ao processar candle:', err);
         }
       }
-    }, priceIntervalMs);
+    };
+    const stopPolling = subscribeToSymbol(selectedSymbol, handleTick, priceIntervalMs);
+    // ⚡ Canal em tempo real (streaming-relay): quando há tick, chega sem esperar o polling.
+    const stopRealtime = subscribeToRealtimePrice(selectedSymbol, handleTick);
+    const unsubscribe = () => { stopPolling(); stopRealtime(); };
 
     // Cleanup ao desmontar
     return () => {
@@ -8286,6 +8342,27 @@ export function ChartView({
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
+        {isPhone ? (
+          <MobileChartTopBar
+            symbol={selectedSymbol}
+            price={displayedPrice !== null ? formatBrazilianPrice(displayedPrice, getPrecisionForSymbol(selectedSymbol, displayedPrice)) : null}
+            changePercent={dailyChangePercent || 0}
+            isStale={isPriceStale}
+            mode={isLiveStatusKnown ? (isLiveConnected ? 'LIVE' : 'DEMO') : null}
+            timeframe={timeframe}
+            timeframes={timeframes}
+            countdown={formatCountdown(candleCountdown)}
+            drawingOpen={mobileDrawingOpen}
+            onOpenMenu={onOpenMenu}
+            onSymbol={() => setShowAssetList(true)}
+            onTimeframe={(tf) => selectTimeframe(tf as Timeframe)}
+            onIndicators={() => setShowIndicators(true)}
+            onToggleDrawing={() => setMobileDrawingOpen((v) => !v)}
+            onReplay={() => setShowBacktestReplay((v) => !v)}
+            onBacktest={() => setShowBacktestConfig(true)}
+          />
+        ) : (
+          <>
         {/* Header with Price - ALWAYS VISIBLE */}
         <div className="h-20 border-b border-gray-800 px-6 flex items-center justify-between bg-black shrink-0 z-30">
           <div className="flex items-center gap-6">
@@ -8386,15 +8463,7 @@ export function ChartView({
               {(timeframeExpanded ? timeframes : visibleTimeframes).map(tf => (
                 <button
                   key={tf}
-                  onClick={() => {
-                    // Se há um template nomeado ativo, reaplica ele (com o timeframe novo)
-                    // depois da troca -- sem isso o template "sumia" ao trocar de timeframe
-                    // manualmente, porque a troca faz dispose()+init() do chart.
-                    if (activeTemplateConfigRef.current) {
-                      pendingTemplateApplyRef.current = { ...activeTemplateConfigRef.current, timeframe: tf };
-                    }
-                    setTimeframe(tf);
-                  }}
+                  onClick={() => selectTimeframe(tf)}
                   className={`px-3 py-1.5 text-xs font-bold rounded transition-all ${
                     timeframe === tf 
                       ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30' 
@@ -8464,12 +8533,16 @@ export function ChartView({
           </button>
 
         </div>
+          </>
+        )}
 
         {/* Chart Area with Countdown Overlay + Replay Mode Effect */}
         <div className={`flex-1 flex bg-black min-h-0 relative gap-0 transition-all duration-300 ${
           isReplayMode ? 'ring-2 ring-orange-500/50 animate-pulse-slow' : ''
         }`}>
           {/* ✅ PROFESSIONAL DRAWING TOOLBAR - Barra vertical esquerda */}
+          {/* No celular fica sempre montada (estado interno), só escondida. */}
+          <div className={isPhone && !mobileDrawingOpen ? 'hidden' : 'contents'}>
           <DrawingToolbar
             onToolSelect={(tool) => {
               console.log('[ChartView] 🎨 Drawing tool category selected:', tool);
@@ -8496,8 +8569,11 @@ export function ChartView({
             onHideToggle={handleToggleHideDrawings}
             onEmojiSelect={handleEmojiSelect}
             onMagnetToggle={setMagnetActive}
-            className="shrink-0"
+            // Celular: a barra rola dentro da área do gráfico, sem invadir a boleta.
+            // (Os flyouts são `fixed`, então o overflow não os corta.)
+            className={isPhone ? 'shrink-0 overflow-y-auto overflow-x-hidden [&>*]:shrink-0' : 'shrink-0'}
           />
+          </div>
 
           {/* ✅ Wrapper NOVO, dedicado só ao chart+overlays React — a klinecharts manipula o
               DOM de dentro de #chartIdRef diretamente (fora do controle do React). Overlays
@@ -8508,14 +8584,15 @@ export function ChartView({
               árvore inteira via ErrorBoundary (era a causa real do "pisca e reinicia" ao
               adicionar indicador). Os chips agora são um IRMÃO do container da klinecharts,
               nunca um filho dele. */}
-          <div className="flex-1 relative">
+          <div className="flex-1 relative min-w-0 min-h-0">
             {/* Chart Container */}
             <div
               ref={chartContainerRef}
               id={chartIdRef.current}
               className="w-full h-full bg-black relative"
               style={{
-                minHeight: '600px',
+                minHeight: isPhone ? 0 : '600px',
+                touchAction: isPhone ? 'none' : undefined,
                 willChange: 'transform',
                 transform: 'translateZ(0)',
                 paddingLeft: '0px', // 🎯 Sem padding - deixamos o yAxis size controlar
@@ -9056,6 +9133,7 @@ export function ChartView({
                 suspeita forte de alguma camada do gráfico (canvas de crosshair/
                 desenho, gerenciada fora do React pela klinecharts) capturando o
                 clique por cima. Isto elimina essa hipótese de vez. */}
+            {!isPhone && (
             <div className="absolute top-[17px] right-[99px] z-[220] flex flex-col items-end gap-2">
               <div className="pointer-events-auto">
                 <OrderTicket symbol={selectedSymbol} currentPrice={currentPrice} />
@@ -9089,9 +9167,25 @@ export function ChartView({
                 </div>
               </div>
             </div>
+            )}
           </div>
 
         </div>
+
+        {/* 📱 Boleta e navegação no fluxo da página: empurram o gráfico, nunca cobrem. */}
+        {isPhone && (
+          <>
+            {mobileTicketOpen && (
+              <OrderTicket variant="dock" symbol={selectedSymbol} currentPrice={currentPrice} onCollapse={toggleMobileTicket} />
+            )}
+            <MobileChartTabBar
+              ticketOpen={mobileTicketOpen}
+              openPositions={activeOrders.length}
+              onToggleTicket={toggleMobileTicket}
+              onNavigate={onNavigate}
+            />
+          </>
+        )}
 
         {/* Indicators Modal — centralizado na tela, maior que a antiga sidebar de 320px */}
         {showIndicators && (
