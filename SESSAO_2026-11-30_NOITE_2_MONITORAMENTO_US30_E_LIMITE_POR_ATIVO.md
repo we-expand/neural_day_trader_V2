@@ -7,7 +7,7 @@ Registro da conversa (resumo fiel, não é transcrição literal). Horários de 
 - Antes da troca das 20:37: Ollama local estourava 5 min por chamada (20:09 a 20:37). De 18:04 a 19:46 eram travas legítimas (confluência, candle sem confirmação, veto de exaustão, virada do dia no MT5).
 - Depois da troca para NVIDIA, 1º ciclo abriu US2000 LONG (20:43). Recusas legítimas no ciclo: ROMPIMENTO sem candle fechado (NAS100, US2000) e NAS100 colado na resistência.
 - Ultra 550B falhou 2x por tempo; failover para `nemotron-3.5-super-vl-120b-a12b`.
-- **Anomalia:** o validador semântico usava o modelo principal e abortava em 20s (fail-open). Correção no `.env`: `MT5_REASONING_VALIDATOR_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b`. Confirmado funcionando depois: barrou citação falsa de cruzamento do estocástico.
+- **Anomalia:** o validador semântico usava o modelo principal e abortava em 20s (fail-open). Correção no `.env`: `MT5_REASONING_VALIDATOR_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b`. **Correção (21:27):** a barragem de citação falsa vista às 20:51 foi antes do reinício, portanto NÃO prova esta mudança. No modelo rápido o validador devolveu resposta vazia 3x (até 1405 de 1500 tokens gastos pensando). Subido para `max_tokens` 4000 e timeout 30s em `reasoningValidator.ts`; vale após reiniciar.
 - Monitoramento agendado a cada 10 min (job `a22f9187`), só vive enquanto a sessão estiver aberta.
 
 ## 2. US30 no cardápio
@@ -55,3 +55,9 @@ Na última leitura (após o reinício das 21:02): as duas abertas, -US$ 1,01 e -
 - Validador: apagar `MT5_REASONING_VALIDATOR_MODEL` do `.env`.
 - Limite: `MAX_POSITIONS_PER_SYMBOL` em `llm-active-brain/src/tools.ts`.
 - US30: reverter `5bcae76fd`.
+
+## 01/12: noite, jogada FOMC e encerramento
+
+- 04:34: a IA usou `FOMC_BTC_PLAY` (de 16/09, pula o teto de risco): BTCUSD 0,03 lote, US$ 45 em risco numa conta de US$ 100. Fechou no stop móvel com +US$ 21,60. Realizado da sessão até 10:17: -US$ 3,91.
+- Monitoramento desarmado. 10:23: `FOMC_BTC_PLAY_ENABLED=false` no `.env` e motor reiniciado (autorizado pelo Cleber), sem posição aberta.
+- Em aberto: `MT5_HARD_RISK_USD` desligado (o piso de lote 0,01 x 2,7 ainda leva o BTC acima do teto, visto em US$ 15,90); `risco_real_usd` superestimado quando o stop é apertado por pavio (EURUSD); Ultra 550B instável e erros 429.

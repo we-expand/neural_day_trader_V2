@@ -154,7 +154,8 @@ export async function checkReasoningConsistency(params: {
         // "Confluencia insuficiente para abrir SHORT aqui" seguido do
         // open_position SHORT de verdade). A trava estava, na pratica,
         // sempre desligada. Elevado pra dar espaco pro raciocinio + JSON.
-        max_tokens: 1500,
+        // 2026-11-30: o 3.5-super-vl gastou ate 1405 tokens "pensando" num pedido real; acima de 1500 a resposta saia vazia (fail-open).
+        max_tokens: 4000,
         // 🔴 2026-08-30 (achado ao vivo, sessao aa279c75, monitoramento pos-
         // deploy): confirmado repetidas vezes (5+) que so PEDIR JSON no
         // prompt nao basta -- o modelo frequentemente responde com texto
@@ -176,12 +177,12 @@ export async function checkReasoningConsistency(params: {
       // verdade quando um provedor/modelo mais rapido e configurado
       // explicitamente pra ela. 20s e uma folga razoavel pra esse caso, nao
       // uma promessa de que o Ollama local vai responder a tempo.
-      { signal: AbortSignal.timeout(20000) }
+      { signal: AbortSignal.timeout(30000) }
     );
 
     const raw = response.choices?.[0]?.message?.content?.trim() ?? "";
     if (!raw) {
-      console.warn("[reasoningValidator] resposta vazia do modelo validador -- deixando passar (fail-open).");
+      console.warn(`[reasoningValidator] resposta vazia do modelo validador (finish_reason=${response.choices?.[0]?.finish_reason}) -- deixando passar (fail-open).`);
       return { consistent: true };
     }
 
