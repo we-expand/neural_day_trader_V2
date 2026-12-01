@@ -60,4 +60,4 @@ Na última leitura (após o reinício das 21:02): as duas abertas, -US$ 1,01 e -
 
 - 04:34: a IA usou `FOMC_BTC_PLAY` (de 16/09, pula o teto de risco): BTCUSD 0,03 lote, US$ 45 em risco numa conta de US$ 100. Fechou no stop móvel com +US$ 21,60. Realizado da sessão até 10:17: -US$ 3,91.
 - Monitoramento desarmado. 10:23: `FOMC_BTC_PLAY_ENABLED=false` no `.env` e motor reiniciado (autorizado pelo Cleber), sem posição aberta.
-- Em aberto: `MT5_HARD_RISK_USD` desligado (o piso de lote 0,01 x 2,7 ainda leva o BTC acima do teto, visto em US$ 15,90); `risco_real_usd` superestimado quando o stop é apertado por pavio (EURUSD); Ultra 550B instável e erros 429.
+- Teto duro ligado depois: `MT5_HARD_RISK_USD=8` no `.env`, com novo reinício (autorizado). Em aberto: `risco_real_usd` superestimado quando o stop é apertado por pavio (EURUSD); Ultra 550B instável e erros 429.
