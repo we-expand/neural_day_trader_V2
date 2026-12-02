@@ -304,6 +304,30 @@ export async function executeLiveClose(userId: string, brokerPositionId: string)
   });
 }
 
+export interface LiveModifyResult {
+  success: boolean;
+  error?: string;
+}
+
+/**
+ * 2026-12-02 (transicao demo->real, pedido do Cleber: "a plataforma tem que conseguir encerrar no momento certo"):
+ * move o stop/alvo DE VERDADE na corretora (POSITION_MODIFY). Antes o breakeven/trailing do motor so mudava o
+ * banco -- a corretora seguia com o stop original. Chamado pelo stop-watchdog depois de gravar o stop novo.
+ */
+export async function executeLiveModifyStops(
+  userId: string,
+  brokerPositionId: string,
+  stopLoss: number | null,
+  takeProfit: number | null
+): Promise<LiveModifyResult> {
+  if (!(await isLiveExecutionActive(userId))) return { success: false, error: "Execucao real desligada (kill-switch, circuit breaker ou broker nao conectado)." };
+  const body: Record<string, unknown> = { action: "modifyPosition", positionId: brokerPositionId };
+  if (stopLoss != null && stopLoss > 0) body.stopLoss = stopLoss;
+  if (takeProfit != null && takeProfit > 0) body.takeProfit = takeProfit;
+  const result = await callBrokerExecute(userId, body);
+  return result.success ? { success: true } : { success: false, error: result.error };
+}
+
 export interface LiveAccountInfo {
   balance: number;
   equity: number;

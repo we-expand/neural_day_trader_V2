@@ -3105,7 +3105,11 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // o saldo inteiro -- allocatedCapitalUsd nunca ultrapassa o saldo real
       // (senao a IA arriscaria dinheiro que nao esta de fato liberado pra ela).
       const allocated = session.userConfig?.allocatedCapitalUsd;
-      const balance = allocated != null ? Math.min(allocated, accountBalance) : accountBalance;
+      // 2026-12-02 (Cleber: "conforme o patrimonio evolui, a IA sobe a mao proporcionalmente"): em execucao REAL a conta
+      // inteira e da IA -- a base do tamanho e o saldo real da corretora, que cresce/encolhe com o resultado. O "Capital
+      // para IA" do Setup fica so como teto no DEMO (la ele nunca deveria crescer sozinho).
+      const liveSizing = await isLiveExecutionActive(session.userId);
+      const balance = !liveSizing && allocated != null ? Math.min(allocated, accountBalance) : accountBalance;
       // 🔴 2026-09-05: sizing deixou de partir do risco-% configurado no Setup
       // (session.userConfig.riskPerTradePct) -- ver mt5TargetRewardUsd abaixo.
       // O risco-% do Setup NAO controla mais o tamanho da posicao aqui; o
@@ -3233,8 +3237,13 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       // 🔴 2026-11-11 (Cleber: "perder pouco, ganhar muito"): TETO DURO de perda no stop, em US$, DEPOIS do piso (o piso de
       // lote tinha empurrado BTC p/ 0,03 e o stop foi a US$ 15,88). Reduz o lote p/ caber (minimo 0,01). 0 = desligado.
-      if (config.mt5HardRiskUsd > 0 && actualRiskUsd > config.mt5HardRiskUsd) {
-        const cappedLots = Math.max(MIN_LOTS, Math.floor(config.mt5HardRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS);
+      // 2026-12-02: o teto em US$ escala com o saldo (MT5_HARD_RISK_REF_CAPITAL_USD = saldo em que o teto foi calibrado;
+      // 0 = teto fixo, comportamento antigo). Ex.: teto 2,5 calibrado em 53 -> saldo 106 da teto 5,0.
+      const hardRiskUsd = config.mt5HardRiskRefCapitalUsd > 0
+        ? config.mt5HardRiskUsd * (balance / config.mt5HardRiskRefCapitalUsd)
+        : config.mt5HardRiskUsd;
+      if (config.mt5HardRiskUsd > 0 && actualRiskUsd > hardRiskUsd) {
+        const cappedLots = Math.max(MIN_LOTS, Math.floor(hardRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS);
         if (cappedLots < lots) {
           lots = Math.round(cappedLots / MIN_LOTS) * MIN_LOTS;
           amountUsd = lots * LOT_SIZE[symbol] * quote.price;
