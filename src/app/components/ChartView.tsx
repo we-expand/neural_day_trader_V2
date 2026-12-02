@@ -450,6 +450,7 @@ import {
   Maximize,
   Minimize,
   Grid3x3,
+  LayoutGrid,
   Star
 } from 'lucide-react';
 
@@ -457,6 +458,7 @@ import {
 import { DrawingToolbar } from '@/app/components/chart/DrawingToolbar';
 import { DrawingContextToolbar } from '@/app/components/chart/DrawingContextToolbar';
 import { BacktestReplayBar } from '@/app/components/backtest/BacktestReplayBar';
+import { MultiChartGrid } from '@/app/components/chart/MultiChartGrid';
 import { BacktestConfigModal } from '@/app/components/backtest/BacktestConfigModal';
 import { StrategyBuilderPro } from '@/app/components/backtest/StrategyBuilderPro';
 import { BacktestLiveProgress } from '@/app/components/backtest/BacktestLiveProgress';
@@ -1894,6 +1896,7 @@ export function ChartView({
   };
   const [showBacktestReplay, setShowBacktestReplay] = useState(false); // 🆕 Controle do Backtest/Replay
   const [showBacktestConfig, setShowBacktestConfig] = useState(false); // 🆕 Modal de configuração do Backtest
+  const [showMultiChart, setShowMultiChart] = useState(false); // 2026-12-02: até 4 gráficos (ativo/tempo próprios)
   const [showStrategyBuilder, setShowStrategyBuilder] = useState(false); // 🆕 Construtor de estratégias
   // 🔧 FIX replay de mercado: o fetch/auto-refresh de dado AO VIVO (abaixo) não
   // sabia da existência do Replay — continuava reaplicando candle real por
@@ -8596,6 +8599,20 @@ export function ChartView({
             <span>Backtest</span>
           </button>
 
+          {/* 2026-12-02: Multi-Gráfico — até 4 gráficos, cada um com ativo e tempo gráfico próprios */}
+          <button
+            onClick={() => setShowMultiChart(v => !v)}
+            className={`flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+              showMultiChart
+                ? 'bg-purple-600 text-white border border-purple-500 shadow-lg shadow-purple-500/20'
+                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
+            }`}
+            title="Até 4 gráficos, cada um com ativo e tempo gráfico próprios"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Multi-Gráfico</span>
+          </button>
+
           {/* 🆕 Maximizar/Restaurar — canto direito do topo do gráfico (era um botão
               flutuante na borda da janela; movido pra dentro da barra de timeframes
               a pedido do Cleber, pra ficar sempre visível junto dos outros controles). */}
@@ -8660,6 +8677,9 @@ export function ChartView({
               adicionar indicador). Os chips agora são um IRMÃO do container da klinecharts,
               nunca um filho dele. */}
           <div className="flex-1 relative min-w-0 min-h-0">
+            {showMultiChart && (
+              <MultiChartGrid initialSymbol={selectedSymbol} onClose={() => setShowMultiChart(false)} />
+            )}
             {/* Chart Container */}
             <div
               ref={chartContainerRef}
