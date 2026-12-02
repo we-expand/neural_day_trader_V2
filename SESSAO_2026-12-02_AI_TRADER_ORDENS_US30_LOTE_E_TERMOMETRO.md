@@ -30,3 +30,10 @@ git add src/app/components/AITrader.tsx SESSAO_2026-12-02_AI_TRADER_ORDENS_US30_
 - Se divergir: forçar ressincronização da conta na MetaAPI (redeploy da conta `bb99f865...`) e conferir.
 - Resolver `tradeAllowed: false` (senha master ou suporte Infinox).
 - Origem das 7 ordens "fora da plataforma" não confirmada (Cleber manual no terminal? boleta?).
+
+## Adendo (~14:46 BRT)
+- Commit `5ea5b8776` no `origin/dev`; Cleber confirmou tela correta.
+- Cleber fechou 6 das 7 posições US30 **manualmente no MT5** (confirmado por ele). Reconciliação baixou as 6 no banco sozinha; 1 segue aberta (banco e corretora batem).
+- Conta real após os fechamentos: saldo US$1,50, patrimônio US$23,83 (era 54,76/47,38 às 13:57) → ~−US$53 realizado, manual (não da IA).
+- `tradeAllowed` continua `false`.
+- Recomendação: não religar a IA no real com esse saldo; precisa de aporte + liberar `tradeAllowed` antes. Origem das 7 ordens: manuais do Cleber.
