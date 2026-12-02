@@ -528,6 +528,7 @@ import { useTouchAxes } from '@/app/components/chart/mobile/useTouchAxes';
 import { MobileChartTopBar, MobileChartTabBar } from '@/app/components/chart/mobile/MobileChartChrome';
 import { MobileChartMenu, type DrawingItem } from '@/app/components/chart/mobile/MobileChartMenu';
 import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
+import { OpenPositionsSummary } from './chart/OpenPositionsSummary';
 
 // 🚀 PERF 2026-09-23 (Cleber: "gráfico demora demais pra entrar"): teto de
 // candles pedido só na 1ª pintura de um símbolo/timeframe — cabe numa única
@@ -1351,6 +1352,26 @@ const restorePointsFromSnapshot = (points: any, list: any[]): any => {
     // sem horario: preserva o dataIndex se houver (antes virava `timestamp: undefined` e o ponto caia em x=0)
     if (typeof p?.dataIndex === 'number') return { dataIndex: p.dataIndex, value: p?.value };
     return { timestamp: ts, value: p?.value };
+  });
+};
+// 🔴 2026-12-01 (Cleber: "troco de tempo gráfico e o Fibonacci inverte de lado, em todos os tempos"): depois da 1ª pintura o gráfico TROCA o dataset
+// em 2º plano (cache -> ao vivo, janela rápida de 800 -> histórico completo) com `applyNewData`. A klinecharts re-resolve sozinha só os pontos que têm
+// `timestamp`; os que estão fora do range (só `dataIndex` extrapolado) ficavam presos ao índice ANTIGO enquanto os demais deslocavam -- um dos 3
+// pontos A/B/C andava sozinho e a figura deformava/invertia. Agora o dataset novo é aplicado com os pontos recapturados (em horário) e recolocados.
+const applyNewDataKeepingDrawings = (chart: any, drawingIds: string[], newCandles: any[], callback?: () => void) => {
+  const snaps: Array<{ id: string; points: any }> = [];
+  try {
+    const oldList = chart.getDataList();
+    drawingIds.forEach((id) => {
+      const o = chart.getOverlayById(id);
+      if (o && Array.isArray(o.points)) snaps.push({ id, points: capturePointsForSnapshot(o.points, oldList) });
+    });
+  } catch { /* sem captura: segue como antes */ }
+  chart.applyNewData(newCandles, undefined, callback);
+  snaps.forEach(({ id, points }) => {
+    try {
+      chart.overrideOverlay({ id, points: restorePointsFromSnapshot(points, newCandles) });
+    } catch { /* desenho removido no meio: ignora */ }
   });
 };
 // 🔴 2026-10-21: marca de build -- aparece no console ao carregar o Grafico; se NAO aparecer, a aba esta rodando um build antigo (ex.: link de deploy congelado).
@@ -6396,6 +6417,7 @@ export function ChartView({
 
       console.log('[ChartView] ✅ Styles applied successfully');
       chartInstanceRef.current = chart;
+      (window as any).__chart = chart; // TEMP-DEBUG
       // Nova instância de chart (troca de símbolo/timeframe) não tem overlay nenhum —
       // força renderSrOverlays a desenhar de novo mesmo que as zonas sejam as mesmas
       // do símbolo/timeframe anterior (assinatura por id pode colidir entre eles).
@@ -7009,7 +7031,7 @@ export function ChartView({
                   const chartLive = chartInstanceRef.current;
                   if (!chartLive) return;
                   const scrollBeforeLive = readChartScrollPosition(chartLive);
-                  chartLive.applyNewData(liveFast, undefined, () => {
+                  applyNewDataKeepingDrawings(chartLive, userDrawingOverlayIdsRef.current, liveFast, () => {
                     if (scrollBeforeLive) {
                       applyChartScrollPosition(chartLive, scrollBeforeLive.anchorTimestamp, scrollBeforeLive.anchorX);
                     }
@@ -7024,7 +7046,7 @@ export function ChartView({
                 const chartNow = chartInstanceRef.current;
                 if (!chartNow) return;
                 const savedScroll = readChartScrollPosition(chartNow);
-                chartNow.applyNewData(fullCandles, undefined, () => {
+                applyNewDataKeepingDrawings(chartNow, userDrawingOverlayIdsRef.current, fullCandles, () => {
                   if (savedScroll) {
                     applyChartScrollPosition(chartNow, savedScroll.anchorTimestamp, savedScroll.anchorX);
                   }
@@ -8910,6 +8932,10 @@ export function ChartView({
               </>
             )}
             </div>
+
+            {/* 2026-12-02: total das operações abertas (todos os ativos). Irmão do
+                container da klinecharts, nunca filho (mesmo motivo dos chips). */}
+            <OpenPositionsSummary orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />
 
             {/* 🐛 FIX 2026-09-02: antes o gráfico ficava mudo (canvas em branco, sem
                 nenhum aviso) enquanto os candles não chegavam ou quando a busca falhava
