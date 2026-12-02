@@ -109,6 +109,9 @@ interface TradingContextType {
   // true depois da 1ª resposta real de `broker_credentials` -- antes disso
   // `isLiveConnected=false` significa "ainda não sei", não "DEMO".
   isLiveStatusKnown: boolean;
+  // 2026-12-02: patrimônio REAL da corretora (live_account_state/MT5), separado de
+  // portfolio.equity (que a sessão demo também sobrescreve). null = sem leitura real ainda.
+  liveAccountEquity: number | null;
   isDisconnectingLive: boolean;
   disconnectLive: () => Promise<void>;
 
@@ -410,6 +413,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
   // (agora centralizado aqui pra não duplicar polling/lógica divergente).
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [isLiveStatusKnown, setIsLiveStatusKnown] = useState(false);
+  const [liveAccountEquity, setLiveAccountEquity] = useState<number | null>(null);
   const [isDisconnectingLive, setIsDisconnectingLive] = useState(false);
 
   useEffect(() => {
@@ -459,6 +463,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     const applyLiveState = (positions: any[], accountInfo: any) => {
       logic.syncPositionsFromMT5(positions);
       if (accountInfo && Number.isFinite(Number(accountInfo.balance))) {
+        const eq = Number(accountInfo.equity ?? accountInfo.balance);
+        if (Number.isFinite(eq)) setLiveAccountEquity(eq);
         logic.updatePortfolioFromMT5({
           balance: Number(accountInfo.balance),
           equity: Number(accountInfo.equity ?? accountInfo.balance),
@@ -646,6 +652,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     switchToDemoMode,
     isLiveConnected,
     isLiveStatusKnown,
+    liveAccountEquity,
     isDisconnectingLive,
     disconnectLive,
 
@@ -738,6 +745,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     switchToDemoMode,
     isLiveConnected,
     isLiveStatusKnown,
+    liveAccountEquity,
     isDisconnectingLive,
     disconnectLive,
     toggleAI,

@@ -193,7 +193,7 @@ function AnimatedOrderPnl({ value, className }: { value: number; className: stri
 }
 
 export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) => void } = {}) => {
-  const { portfolio, activeOrders, config, syncWallet, status, toggleAI, selectedAsset, setSelectedAsset, closeManualPosition, setDashboardActiveSymbol, setDashboardScoreResult, equityHistory, isSafeMode, safeModeReason, disableSafeMode, isLiveConnected } = useTradingContext();
+  const { portfolio, activeOrders, config, syncWallet, status, toggleAI, selectedAsset, setSelectedAsset, closeManualPosition, setDashboardActiveSymbol, setDashboardScoreResult, equityHistory, isSafeMode, safeModeReason, disableSafeMode, isLiveConnected, liveAccountEquity } = useTradingContext();
   const executionMode: "DEMO" | "LIVE" = isLiveConnected ? "LIVE" : "DEMO"; // 2026-12-02: fonte real (broker_credentials), não o campo legado
   const { marketState } = useMarketContext();
   const scanner = useMarketScanner();
@@ -862,7 +862,12 @@ export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) =
     ? config.allocatedCapital
     : 100;
   const profitAi = (portfolio?.equity || 0) - allocatedCapital;
-  const currentEquity = portfolio?.equity ?? allocatedCapital;
+  // 2026-12-02: com conta real conectada, o termômetro usa SÓ o patrimônio real da corretora.
+  // portfolio.equity alterna entre a sessão demo e o MT5 (dois escritores), o que fazia o
+  // termômetro marcar 68% piscando com a conta real sem perda nenhuma.
+  const currentEquity = isLiveConnected && liveAccountEquity != null
+    ? liveAccountEquity
+    : (portfolio?.equity ?? allocatedCapital);
   const realDrawdownPercent = currentEquity < allocatedCapital
     ? ((allocatedCapital - currentEquity) / allocatedCapital) * 100
     : 0;

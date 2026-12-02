@@ -115,3 +115,10 @@ A cada checagem:
 - O motor segue sem edge comprovado. Mais peso = mais ganho e mais perda na mesma proporção.
 - `ChartView.tsx` tem mudanças de outra sessão e ficou fora do commit.
 - O token da MetaAPI foi colado inteiro numa conversa anterior. Recomendado revogar e gerar outro (não confirmado).
+
+## Adendo (~10:45 BRT): IA cega, token e opção A de risco
+- `METAAPI_TOKEN` do Supabase dava 401 → candles SIMULATED (recusados) e preço sem MetaAPI: a IA operava sem indicadores. Cleber regravou o secret com o token do relay; dados reais voltaram (candles ~0,3–2,9 s). Índices (NAS100/SPX500/US2000) ainda chegam sem MACD/estocástico no motor — causa não investigada.
+- Conta real com `tradeAllowed: false` em `live_account_state`: nenhuma ordem real sai até a Infinox liberar.
+- Trava diária vinha do Setup em 5% (~US$2,65), menor que 1 stop. Opção A do Cleber: risco ~US$10/entrada, alvo ~US$18, trava diária 40% (Cleber ajusta no Setup).
+- `.env`: `MT5_MAX_RISK_PCT_PER_TRADE` 0.03→0.069, `MT5_HARD_RISK_USD` 8→18.6 (ref 100), `MT5_TARGET_REWARD_USD` 5.5→12.4. Backup `.env.bak-20261202-pre-opcaoA`. Restart ~10:45 BRT, processo único. Aviso de governança no boot é intencional.
+- Termômetro de risco 68%: lê patrimônio da sessão demo, não da conta real (US$53,77, drawdown 0). Não corrigido.
