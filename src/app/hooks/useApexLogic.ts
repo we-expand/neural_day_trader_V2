@@ -1110,7 +1110,8 @@ export function useApexLogic(
         // 🔴 2026-09-11: mesmo filtro do reconcile() abaixo -- em LIVE, só
         // posição REAL (is_live_execution=true) entra no Dashboard, nunca
         // uma tentativa simulada da IA misturada com dinheiro de verdade.
-        const visibleOpenTrades = openTrades.filter(t => !isBrokerConnectedNow || t.is_live_execution === true);
+        // 2026-12-02: e em DEMO, posição REAL (broker_position_id) nunca entra.
+        const visibleOpenTrades = openTrades.filter(t => isBrokerConnectedNow ? isRealTrade(t) : !isRealTrade(t));
         if (visibleOpenTrades.length > 0) {
           setActiveOrders(visibleOpenTrades.map((t): TradeVisual => ({
             id: t.id!, // id do banco vira o id local (onTradeClose cai no fallback e usa o mesmo id)
