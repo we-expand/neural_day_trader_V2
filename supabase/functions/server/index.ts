@@ -1695,6 +1695,24 @@ app.post('/broker/execute', async (c) => {
             }, 502);
         }
 
+        // 🔴 2026-12-02 (Cleber, conta REAL: "as ordens foram lançadas mas o MetaTrader não sabe que existem"):
+        // a MetaAPI responde HTTP 200 mesmo quando o MT5 RECUSA a operação -- a recusa vem no corpo
+        // (numericCode/stringCode, ex.: TRADE_RETCODE_TRADE_DISABLED, INVALID_STOPS, NO_MONEY). Antes
+        // qualquer 200 virava `success:true`: a boleta e o arraste de stop/alvo diziam "alterado na
+        // corretora", gravavam em ai_trades e o MT5 continuava sem nada. Só os códigos de sucesso do MT5
+        // contam (0, 10008 PLACED, 10009 DONE, 10010 DONE_PARTIAL); qualquer outro é falha explícita.
+        const MT5_SUCCESS_CODES = new Set([0, 10008, 10009, 10010]);
+        const numericCode = tradeResult?.numericCode;
+        if (typeof numericCode === 'number' && !MT5_SUCCESS_CODES.has(numericCode)) {
+            console.error(`[BROKER] ❌ MT5 recusou ${action}: ${tradeResult.stringCode} (${numericCode}) ${tradeResult.message || ''}`);
+            return c.json({
+                success: false,
+                error: `MetaTrader recusou: ${tradeResult.message || tradeResult.stringCode} (${tradeResult.stringCode ?? numericCode})`,
+                stringCode: tradeResult.stringCode,
+                numericCode,
+            }, 422);
+        }
+
         // Ledger de execução real (2026-08-18) — grava só aqui, no servidor, com
         // service_role. É o único ponto por onde toda ordem de mercado real
         // passa (auto-execução do Estágio 3 e a boleta manual chamam ambas
