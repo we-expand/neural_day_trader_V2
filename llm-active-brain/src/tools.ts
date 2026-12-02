@@ -155,6 +155,7 @@ const lastQuoteSnapshotBySymbolStore = new Map<
       // 🔴 2026-09-21 (pedido do Cleber -- observar 5m E 1H): label do
       // Estocastico no timeframe de 1H, independente do operacional.
       stochasticLongTermLabel: string | null;
+      stochasticLongTermCrossing?: string | null;
       // 🔴 2026-09-02: regime (sessão/volume/volatilidade) do momento da
       // cotação -- reaproveitado na abertura pra gravar junto do trade (ver
       // openMt5Position em neuralBridge.ts), permitindo validar depois se
@@ -999,6 +1000,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         macdTurning: macd?.turning ?? null,
         stochasticCrossing: stochastic?.crossing ?? null,
         stochasticLongTermLabel: stochasticLongTerm?.label ?? null,
+        // 2026-12-02: o validador barrava "estocastico 1H cruzou" porque so via o cruzamento do 5m.
+        stochasticLongTermCrossing: stochasticLongTerm?.crossing ?? null,
         session: regime?.session ?? null,
         volumeLabel: regime?.volumeLabel ?? null,
         volatilityLabel: regime?.volatilityLabel ?? null,

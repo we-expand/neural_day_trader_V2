@@ -42,6 +42,10 @@ export interface QuoteSnapshot {
   macdCrossing?: string | null;
   macdTurning?: string | null;
   stochasticCrossing?: string | null;
+  // 2026-12-02: estocastico do 1H (a IA le 5m E 1H). Sem isto, "estocastico 1H cruzou
+  // para baixo" era marcado como fato inventado porque o validador so via o cruzamento do 5m.
+  stochasticLongTermLabel?: string | null;
+  stochasticLongTermCrossing?: string | null;
 }
 
 function buildPrompt(params: {
@@ -69,7 +73,9 @@ function buildPrompt(params: {
       `tendencia=${params.realSnapshot.trendLabel ?? "indisponivel"}, ` +
       `volume_elevado=${params.realSnapshot.volumeElevated === null ? "indisponivel" : params.realSnapshot.volumeElevated ? "SIM" : "NAO"}, ` +
       `MACD=${params.realSnapshot.macdLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.macdCrossing ?? "nenhum"}, virada=${params.realSnapshot.macdTurning ?? "nenhuma"}), ` +
-      `estocastico=${params.realSnapshot.stochasticLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.stochasticCrossing ?? "nenhum"}). ` +
+      `estocastico 5m=${params.realSnapshot.stochasticLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.stochasticCrossing ?? "nenhum"}), ` +
+      `estocastico 1H=${params.realSnapshot.stochasticLongTermLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.stochasticLongTermCrossing ?? "indisponivel"}). ` +
+      `Estocastico 5m e 1H sao leituras DIFERENTES: afirmacao sobre o 1H so contradiz o dado do 1H, nunca o do 5m. ` +
       `ATENCAO: o rotulo (NEUTRO/ALTA/BAIXA/SOBRECOMPRADO...) e o cruzamento sao informacoes DISTINTAS e ambas reais -- ` +
       `afirmar "MACD/estocastico cruzou para cima/baixo" NAO contradiz rotulo NEUTRO quando o campo cruzamento confirma.`
     : "";
