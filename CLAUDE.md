@@ -15,6 +15,8 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-02] Preparação do LIVE com US$53 (Infinox): risco ~US$2,50/entrada, trava 10% = US$5,30; telas (Carteira/Dashboard/Performance/curva) agora seguem a conta real conectada, sem misturar demo (commit pendente, não testado na tela). Motor NÃO reiniciado. Secret do token foi gravado no projeto Supabase errado (conferir `wyvdsxtcmizettljxtbg`).** Detalhe: [SESSAO_2026-12-02_CHECKLIST_LIVE_E_TELAS_REAIS.md](SESSAO_2026-12-02_CHECKLIST_LIVE_E_TELAS_REAIS.md).
+
 **[2026-12-01] Backtest do Gráfico: direção Compra/Venda/Ambos na aba Configurações, média comparada com média, stop em % (antes pontos), banner de notícia e Vercel Toolbar removidos (`cdb82ccfe`, `1c781f6ee`); não conferido na tela.** Detalhe: [SESSAO_2026-12-01_ESTRATEGIA_DE_MEDIAS_NO_BACKTEST_E_BANNERS.md](SESSAO_2026-12-01_ESTRATEGIA_DE_MEDIAS_NO_BACKTEST_E_BANNERS.md).
 
 **[2026-11-30, noite] Ollama travou (timeouts de 5 min) → motor na NVIDIA: `nemotron-3-ultra-550b`, reserva `3.5-super-vl`, timeout 60s; reiniciado 20:37, Até 01/12 09:51: 7 fechadas, líquido -US$3,91; `FOMC_BTC_PLAY` ainda ligada (arriscou ~US$45 de 100, decidir); NVIDIA Ultra instável.** Detalhe: [SESSAO_2026-11-30_NOITE_LLM_SEM_ENTRADAS_E_TROCA_PARA_NVIDIA.md](SESSAO_2026-11-30_NOITE_LLM_SEM_ENTRADAS_E_TROCA_PARA_NVIDIA.md). Monitoramento paralelo de 5 min e achados de risco: [SESSAO_2026-12-01_MONITORAMENTO_5MIN_LLM_ENTRADAS_E_RISCO.md](SESSAO_2026-12-01_MONITORAMENTO_5MIN_LLM_ENTRADAS_E_RISCO.md) (FOMC desligada em 01/12 por outra sessão).
