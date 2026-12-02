@@ -15,7 +15,7 @@
 
 ## ▶ COMECE AQUI
 
-**[2026-12-02, tarde] Transição demo→real: conectar a conta real desliga a IA; stop/fechamento de posição real agora vão à corretora (antes só no banco — bug grave); adoção de posições reais na conexão; tamanho proporcional ao saldo real. Latência medida (stream 0,6–1,9s, REST 2,1–2,7s). Mergeado em `dev`; push/deploy/restart pendentes; PESO das entradas (real = 1/3 do demo) aguarda decisão do Cleber.** Detalhe: [SESSAO_2026-12-02_TRANSICAO_REAL_POSICOES_LATENCIA_E_PESO.md](SESSAO_2026-12-02_TRANSICAO_REAL_POSICOES_LATENCIA_E_PESO.md).
+**[2026-12-02, tarde] Transição demo→real: conectar a conta real desliga a IA; stop/fechamento de posição real agora vão à corretora (antes só no banco — bug grave); adoção de posições reais na conexão; tamanho proporcional ao saldo real. Latência medida (stream 0,6–1,9s, REST 2,1–2,7s). No ar: push `45b2cf84f`, deploy, restart 10:17 com peso ~US$4,25/entrada (escala com o saldo). IA ainda não ligada; monitoramento de 10 em 10 min em outra sessão.** Detalhe: [SESSAO_2026-12-02_TRANSICAO_REAL_POSICOES_LATENCIA_E_PESO.md](SESSAO_2026-12-02_TRANSICAO_REAL_POSICOES_LATENCIA_E_PESO.md).
 
 **[2026-12-02] Preparação do LIVE com US$53 (Infinox): risco ~US$2,50/entrada, trava 10% = US$5,30; telas (Carteira/Dashboard/Performance/curva) agora seguem a conta real conectada, sem misturar demo (commit pendente, não testado na tela). Motor NÃO reiniciado. Secret do token foi gravado no projeto Supabase errado (conferir `wyvdsxtcmizettljxtbg`).** Detalhe: [SESSAO_2026-12-02_CHECKLIST_LIVE_E_TELAS_REAIS.md](SESSAO_2026-12-02_CHECKLIST_LIVE_E_TELAS_REAIS.md).
 

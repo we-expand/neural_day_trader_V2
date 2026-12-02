@@ -78,12 +78,37 @@ O real ficou com ~1/3 do peso do demo, por causa da preparação da manhã ([SES
 - Com US$53: risco ~US$4,24, alvo ~US$7,87. Tudo escala com o saldo real.
 - Trava diária mantida em 10% (US$5,30): 1 stop cabe, o 2º para o motor.
 
+## Colocação no ar (fim da sessão, ~10:20 BRT)
+- Merge em `dev` e push feitos: `45b2cf84f` (código) e `5feb088c7` (docs).
+- O 1º restart (10:12) subiu **antes** da mudança de peso (10:16). Foi refeito às **10:17:09** e confirmado: 1 processo só (PID 10017), com o peso de ~US$4,25 e `MT5_LIVE_EXECUTION_ENABLED=true` valendo.
+- O 1º deploy da função `server` falhou porque rodou dentro de `llm-active-brain/`. O Cleber refez na raiz e respondeu "feito" (sucesso não conferido no Supabase).
+- Setup salvo pelo Cleber: `allocatedCapitalUsd=53` e cesta de 11 ativos (BTCUSD, EURUSD, NAS100, SPX500, XETUSD, US2000, XAUUSD, UK100, XAGUSD, UKOUSD, SOLUSD). No real, o capital alocado não limita o tamanho; a base é o saldo real.
+- Na última checagem, **a IA ainda NÃO estava ligada**: nenhuma sessão RUNNING, e `6dd86e32…` segue STOPPED.
+  - A única posição aberta era a NAS100 LONG demo (`live=false`). Nenhuma ordem real havia sido enviada.
+  - Ao ligar, provavelmente reusa a sessão `6dd86e32…` (initial_balance 100, histórico demo). A tela filtra `is_live_execution`, mas vale conferir.
+- O Cleber vai ligar a IA e acompanhar **de 10 em 10 minutos em outra sessão**.
+
+## Roteiro do monitoramento de 10 em 10 min (para a próxima sessão)
+A cada checagem:
+1. Processo único: `pgrep -fl "tsx src/index.ts"`.
+2. Sessão RUNNING: `ai_sessions`.
+3. Entradas novas: `ai_trades` com `is_live_execution=true` e `broker_position_id`.
+4. No log, procurar:
+   - `[SIZING DEBUG]`: risco ≈ US$4,24 com saldo de US$53;
+   - `CIRCUIT BREAKER`;
+   - `fechamento REAL ... nao confirmado`;
+   - `stop novo ... NAO aplicado na corretora`;
+   - `[live-reconcile]`.
+5. Comparar as posições do banco com as da corretora (o relay grava `live_account_state`).
+6. Trava diária de 10% (US$5,30): 2 stops param o motor até o restart.
+7. A NAS100 demo deve fechar só no simulado, sem nenhuma ordem real.
+
 ## Pendente (Cleber), em ordem
-1. Terminar o merge (`:wq!` no vim, ou `git merge --no-ff --no-edit fix/live-transicao-posicoes`) e rodar `git push origin dev`.
-2. `supabase functions deploy server --project-ref wyvdsxtcmizettljxtbg`.
+1. ~~Merge e push~~ (feito).
+2. ~~Deploy `server`~~ (Cleber disse "feito", não conferido).
 3. ~~Decidir o peso~~ (feito: ~US$4,25).
-4. Só então rodar `cd llm-active-brain && ./restart.sh`. Depois do restart, `MT5_LIVE_EXECUTION_ENABLED=true` passa a valer: ligar a IA na tela = ordens reais.
-5. Criar a nova sessão na tela com Capital ~US$53. Na 1ª entrada, conferir `live_execution:true` e o risco no `[SIZING DEBUG]`.
+4. ~~Restart~~ (feito às 10:17:09).
+5. **Ligar a IA na tela** (Setup já salvo). Na 1ª entrada, conferir `live_execution:true` e o risco no `[SIZING DEBUG]`.
 6. Decidir a arquitetura de baixa latência (Londres + ordens por streaming).
 
 ## Ressalvas
