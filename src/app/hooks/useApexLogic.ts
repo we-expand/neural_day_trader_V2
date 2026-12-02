@@ -3814,6 +3814,13 @@ export function useApexLogic(
   const closeManualPosition = useCallback((tradeId: string, currentPrice: number) => {
     const order = activeOrdersRef.current.find(o => o.id === tradeId);
     if (!order) return;
+    // 2026-12-02: posição REAL nunca fecha só na tela -- tem que passar por closeLiveManualPosition
+    // (ordem na corretora). Sem esta guarda, qualquer botão que chame esta função some com a posição
+    // da plataforma enquanto ela continua aberta no MT5.
+    if (order.brokerPositionId) {
+      addLog(`⚠️ ${order.symbol}: posição real -- fechamento só pela corretora (não removida da tela).`);
+      return;
+    }
 
     // Mesma fórmula do fechamento real no servidor — ver comentário no topo do arquivo.
     const tradePnL = calculateEngineConsistentPnL(order.price, currentPrice, order.side, order.amount);

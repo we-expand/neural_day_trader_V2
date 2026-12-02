@@ -37,3 +37,10 @@ git add src/app/components/AITrader.tsx SESSAO_2026-12-02_AI_TRADER_ORDENS_US30_
 - Conta real após os fechamentos: saldo US$1,50, patrimônio US$23,83 (era 54,76/47,38 às 13:57) → ~−US$53 realizado, manual (não da IA).
 - `tradeAllowed` continua `false`.
 - Recomendação: não religar a IA no real com esse saldo; precisa de aporte + liberar `tradeAllowed` antes. Origem das 7 ordens: manuais do Cleber.
+
+## Adendo 2 — sincronia de fechamento (fecha cá, não fecha lá)
+- Causa: o X de fechar do Dashboard (`MarketScoreBoard.tsx`) chamava `closeManualPosition`, que só remove da tela e nunca manda ordem à corretora. Toast dizia "Posição fechada"; a posição continuava no MT5 e a reconciliação a trazia de volta.
+- Correção: o X agora usa `closeLiveManualPosition` quando há `brokerPositionId` (fail-closed: só baixa no banco depois da corretora confirmar; erro vira toast vermelho). Guarda em `closeManualPosition` (`useApexLogic.ts`): posição real nunca sai só da tela.
+- A boleta do Gráfico (`OrderTicket.tsx`) já fazia certo.
+- Sentido inverso (fecha lá, some cá) já funciona pela reconciliação — confirmado hoje com os 6 fechamentos manuais.
+- Enquanto `tradeAllowed=false`, o fechamento pela plataforma vai FALHAR na corretora (agora com aviso claro, em vez de sumir da tela). Não testado no navegador.

@@ -193,7 +193,7 @@ function AnimatedOrderPnl({ value, className }: { value: number; className: stri
 }
 
 export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) => void } = {}) => {
-  const { portfolio, activeOrders, config, syncWallet, status, toggleAI, selectedAsset, setSelectedAsset, closeManualPosition, setDashboardActiveSymbol, setDashboardScoreResult, equityHistory, isSafeMode, safeModeReason, disableSafeMode, isLiveConnected, liveAccountEquity } = useTradingContext();
+  const { portfolio, activeOrders, config, syncWallet, status, toggleAI, selectedAsset, setSelectedAsset, closeManualPosition, closeLiveManualPosition, setDashboardActiveSymbol, setDashboardScoreResult, equityHistory, isSafeMode, safeModeReason, disableSafeMode, isLiveConnected, liveAccountEquity } = useTradingContext();
   const executionMode: "DEMO" | "LIVE" = isLiveConnected ? "LIVE" : "DEMO"; // 2026-12-02: fonte real (broker_credentials), não o campo legado
   const { marketState } = useMarketContext();
   const scanner = useMarketScanner();
@@ -1270,8 +1270,17 @@ export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) =
                                         {/* Fechar posição direto do banner — não precisa entrar no gráfico
                                             pra fechar. stopPropagation pra não disparar a navegação do card. */}
                                         <button
-                                            onClick={(e) => {
+                                            onClick={async (e) => {
                                                 e.stopPropagation();
+                                                // 2026-12-02: posição REAL (tem id da corretora) fecha NA CORRETORA primeiro
+                                                // (fail-closed). Antes este X chamava só closeManualPosition, que apaga da tela
+                                                // sem mandar ordem ao MT5 -- "fechava cá e não lá", e a reconciliação trazia de volta.
+                                                if (order.brokerPositionId) {
+                                                    const res = await closeLiveManualPosition(order.id);
+                                                    if (res.success) toast.success('Posição real fechada', { description: `${order.symbol} na corretora` });
+                                                    else toast.error('Falha ao fechar na corretora', { description: res.error });
+                                                    return;
+                                                }
                                                 const closePrice = order.currentPrice || order.price;
                                                 closeManualPosition(order.id, closePrice);
                                                 toast.success('Posição fechada', {
