@@ -1,0 +1,32 @@
+# Sessão 2026-12-02 (~13:57 BRT) — AI Trader "bagunçado", 7 ordens US30, lote e termômetro
+
+## Relato do Cleber
+- AI Trader mostrando 7 posições US30 com "10273 contratos", exposição US$30.814, termômetro 61,92%/5% "negociação bloqueada". Achava que as ordens nem existiam mais.
+- Não consegue reconectar/operar na conta real.
+- Dashboard idem (mesmas 7 posições).
+- "Só devem existir as ordens abertas no MetaTrader agora. O delay está altíssimo."
+
+## Achados (dado real, Supabase)
+- `ai_trades`: 7 OPEN, todas US30, sessão `6dd86e32...` (STOPPED), com `broker_position_id` real.
+- **Não foram abertas pela IA**: `ai_reasoning` = "Ordem aberta fora da plataforma (direto no terminal MetaTrader) -- sincronizada automaticamente pela reconciliação", entre 16:48 e 16:52 UTC. A trava de lado oposto do motor (`tools.ts` ~1723) já existe — não mexida. (Corrige o que eu disse antes na conversa, que a IA tinha aberto compra e venda juntas.)
+- `live_account_state` (conta 87026945, InfinoxLimited-MT5Live), atualizado ~8s antes da consulta (16:59 UTC): **7 posições** (5 SELL: 4×0,05 + 1×0,10; 2 BUY: 0,10 + 0,20), saldo 54,76, equity 47,38, **`tradeAllowed: false`**.
+- 1 linha em `broker_credentials` (conexão existe).
+- Equity parado em 47,38 por >2 min com o preço do US30 mexendo → suspeita de retrato velho da MetaAPI (explicaria o delay "gordo"). Se o MT5 do Cleber mostrar menos posições, a MetaAPI está desatualizada.
+- `tradeAllowed: false` → conexão com senha de investidor (só leitura) ou bloqueio da Infinox. Explica não conseguir operar. (Já registrado na sessão de transição de manhã.)
+
+## Correções (só tela, `src/app/components/AITrader.tsx`, sem commit, não testado no navegador)
+- Card de posição: "N contratos" (era o nocional em US$) → `lotes · $nocional`, lote = amount / (lotSize × entrada). Import de `getAssetBySymbol`.
+- Termômetro de risco: com conta real conectada lê `liveAccountEquity` (perda aberta = (saldo − patrimônio)/saldo, ~13%) em vez do drawdown da sessão demo.
+- Dashboard já estava certo (0,60 lote total, SEGURO, P&L −8,56) — nada mudado.
+- `tsc`: 2 erros no arquivo, ambos pré-existentes em linhas não tocadas (import `/utils/supabase/info`, `MT5Adapter`).
+
+Commit:
+```bash
+git add src/app/components/AITrader.tsx SESSAO_2026-12-02_AI_TRADER_ORDENS_US30_LOTE_E_TERMOMETRO.md && git commit -m "fix(ai-trader): lote real no card e termometro le a conta real quando LIVE" && git push origin dev
+```
+
+## Pendente
+- Cleber informar quantas posições US30 aparecem no MT5 agora e se conectou com senha principal ou de investidor.
+- Se divergir: forçar ressincronização da conta na MetaAPI (redeploy da conta `bb99f865...`) e conferir.
+- Resolver `tradeAllowed: false` (senha master ou suporte Infinox).
+- Origem das 7 ordens "fora da plataforma" não confirmada (Cleber manual no terminal? boleta?).
