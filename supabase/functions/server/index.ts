@@ -1265,6 +1265,21 @@ app.post('/broker/credentials', async (c) => {
             return c.json({ error: 'Erro ao salvar credenciais' }, 500);
         }
 
+        // 2026-12-02 (Cleber): conectar a conta REAL desliga a IA. A sessão que estava rodando foi
+        // configurada para o demo (capital/cesta/risco do demo); ela não pode seguir operando com dinheiro
+        // real sozinha. Posições abertas continuam sendo vigiadas pelo stop/alvo mecânico até fecharem.
+        // O usuário religa a IA na tela, já no modo real, quando decidir.
+        try {
+            const { error: stopError } = await supabaseAdmin
+                .from('ai_sessions')
+                .update({ status: 'STOPPED', updated_at: new Date().toISOString() })
+                .eq('user_id', authenticatedUserId)
+                .eq('status', 'RUNNING');
+            if (stopError) console.warn('[BROKER] ⚠️ Falha ao desligar a IA ao conectar a conta real:', stopError);
+        } catch (e) {
+            console.warn('[BROKER] ⚠️ Falha ao desligar a IA ao conectar a conta real:', e);
+        }
+
         // B3: Programa de Parceiros IB — registrar broker_linked_at
         // Atualizar partner_referrals onde este usuário foi indicado
         try {

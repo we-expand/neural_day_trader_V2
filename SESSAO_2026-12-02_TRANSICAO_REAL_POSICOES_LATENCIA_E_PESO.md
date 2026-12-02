@@ -1,0 +1,85 @@
+# Sessão 2026-12-02 (tarde): transição demo→real, posições, latência da MetaAPI e peso das entradas
+
+Resumo da conversa, não é transcrição. Continua a [SESSAO_2026-12-02_CHECKLIST_LIVE_E_TELAS_REAIS.md](SESSAO_2026-12-02_CHECKLIST_LIVE_E_TELAS_REAIS.md).
+Branch `fix/live-transicao-posicoes`, mergeada em `dev` pelo Cleber (merge travou no vim, orientado `:wq!`). Push, deploy e restart **não confirmados**.
+
+## Pedidos do Cleber, em ordem
+1. O que se espera ao clicar em "conectar conta real". A posição aberta deve continuar e ser encerrada no momento certo, e a plataforma deve trocar sozinha para o real (saldo, carteira, tudo).
+2. "Sim, implementar."
+3. No meio do trabalho: conectado ao MetaTrader, com uma posição aberta e a IA ativa logo após conectar. A IA não pode estar ativa, e ele suspeitou de coisa misturada do demo.
+4. Rechecar a latência da API do MetaTrader e chegar a algo "quase instantâneo", nem que precise de outra tecnologia.
+5. Mandar o commit e o restart.
+6. Configurar a sessão com o capital real (~US$53). Conforme o patrimônio evolui, a IA sobe a mão proporcionalmente.
+7. O peso das entradas tem que ser o mesmo do demo.
+8. Colou a tela do vim travado no merge.
+9. Caminho da pasta do projeto e salvar esta conversa.
+
+## Conceito definido (resposta ao pedido 1)
+- Posição simulada **não existe na corretora**. Ela nunca vira ordem real, continua no motor simulado até o stop ou alvo e encerra só no simulado.
+- Posição que já existe na corretora no momento da conexão é **adotada** pelo motor.
+- Toda posição aberta precisa ter um responsável pela saída.
+- A tela segue só a conta real (feito na sessão anterior).
+
+## Diagnóstico ao vivo (pedido 3), confirmado por SQL e log
+- A posição aberta era **NAS100 LONG demo**: `broker_position_id` nulo, `is_live_execution=false`, aberta às 12:30Z. A conta real foi conectada às 13:05Z.
+- A IA ativa era a sessão **demo** `6dd86e32…` (RUNNING desde 12/11, capital US$100).
+- O motor rodava desde 09:39 (antes das mudanças do `.env` para o real). **Nenhuma ordem real foi enviada.**
+- **Ação:** sessão `6dd86e32…` colocada em `STOPPED` via SQL. Uma sessão STOPPED não abre posição nova, mas a NAS100 demo segue vigiada pelo stop/alvo mecânico.
+
+## Bugs achados e corrigidos (motor + servidor)
+1. **Grave, dinheiro real:** o stop-watchdog (`enforceMt5StopsAndTargets`, `neuralBridge.ts`) fechava posição REAL **só no banco**: stop movido por breakeven/trailing, virada do dia, prazo. A corretora continuava com a posição, e a reconciliação a readotava **sem stop**.
+   - Agora `closeOnBrokerFirst` fecha na corretora antes e só grava CLOSED se ela confirmar.
+2. Breakeven e trailing mudavam o stop só no banco. Agora `syncBrokerStop` → `executeLiveModifyStops` (novo, `liveExecution.ts`, `POSITION_MODIFY`) espelha o stop na corretora, em modo best effort.
+3. A saída parcial só reduzia a quantidade no banco. Agora fica **desligada em posição real**.
+4. A reconciliação (`index.ts`) pulava usuário sem posição real esperada, então posições já abertas na corretora na hora da conexão nunca eram adotadas. Agora, com o kill-switch ligado e a corretora conectada, ela verifica a cada 60s.
+5. Conectar a conta real (`POST` de `broker_credentials`, `supabase/functions/server/index.ts`) agora **coloca em STOPPED as sessões RUNNING** do usuário. Ele religa a IA na tela, já no modo real.
+6. **Tamanho proporcional ao saldo (pedido 6):**
+   - Em execução real, a base do tamanho é o **saldo real da corretora**. O "Capital para IA" vira teto só no demo (`tools.ts`).
+   - O `MT5_HARD_RISK_USD` escala com o saldo por meio de `MT5_HARD_RISK_REF_CAPITAL_USD` (novo em `config.ts`; `.env` = 53).
+
+`tsc --noEmit` do motor passou limpo. **Nada foi testado com ordem real.** O aviso na tela para a posição demo que segue aberta depois da conexão **não foi feito**.
+
+Arquivos: `llm-active-brain/src/{config,index,liveExecution,neuralBridge,tools}.ts`, `supabase/functions/server/index.ts`, `llm-active-brain/.env` (fora do git).
+
+## Latência medida (pedido 4), probe de ~45s, sem ordem
+| Trecho | Tempo |
+|---|---|
+| Relay → Supabase Realtime → motor | 15–23 ms |
+| Tick da corretora → motor (stream) | p50 0,65–1,9 s, p95 1–4,8 s |
+| REST `/mt5-prices` (fallback do motor e da tela) | 2,1–2,7 s por chamada |
+
+- O gargalo é MetaAPI (Londres) → relay no Mac (Brasil), e o caminho REST. Parte do número tick→motor pode ser diferença de relógio.
+- A latência de **ordem** não foi medida, porque exigiria uma ordem real. Ela passa por magic link (JWT em cache) → Edge Function → MetaAPI REST → `getPositions` de confirmação. Estimativa: alguns segundos.
+- **Recomendação, em ordem:**
+  1. Relay + motor num servidor em Londres, perto da MetaAPI e da Infinox.
+  2. Ordens pela conexão de streaming da MetaAPI nesse processo, sem Edge Function/REST.
+  3. Motor e tela usarem só o stream.
+  4. Nível máximo: terminal MT5 próprio em VPS no Equinix LD4, com ponte direta, sem MetaAPI.
+- O Cleber ainda não decidiu.
+
+## Peso das entradas (pedido 7), PENDENTE de decisão do Cleber
+O real ficou com ~1/3 do peso do demo, por causa da preparação da manhã ([SESSAO_2026-12-02_PREPARACAO_LIVE_50_USD.md](SESSAO_2026-12-02_PREPARACAO_LIVE_50_USD.md)).
+
+| | Demo de hoje (teste US$15) | Demo antes do teste | Real agora |
+|---|---|---|---|
+| `.env` | TARGET 5.5 / PCT 0.056 / HARD 15 | TARGET 5.5 / PCT 0.03 / HARD 8 | TARGET 1.85 / PCT 0.0185 / HARD 2.5 |
+| Risco no stop | ~15% do saldo | ~8% | ~5% |
+| Com US$53 | ~US$8 | ~US$4,25 | ~US$2,50 |
+
+- Conflito: a trava de perda do real é 10% (US$5,30). Com o peso do demo de hoje, **um stop já passa da trava**.
+- Igualar ao demo exige decidir também a trava diária.
+- Para o novo `MT5_HARD_RISK_USD`, ajustar `MT5_HARD_RISK_REF_CAPITAL_USD` para o saldo em que ele foi calibrado (ex.: HARD 15 com REF 100).
+- Pergunta feita, sem resposta: qual peso do demo, e para quanto sobe a trava diária.
+
+## Pendente (Cleber), em ordem
+1. Terminar o merge (`:wq!` no vim, ou `git merge --no-ff --no-edit fix/live-transicao-posicoes`) e rodar `git push origin dev`.
+2. `supabase functions deploy server --project-ref wyvdsxtcmizettljxtbg`.
+3. Decidir o peso e a trava diária e ajustar o `.env`.
+4. Só então rodar `cd llm-active-brain && ./restart.sh`. Depois do restart, `MT5_LIVE_EXECUTION_ENABLED=true` passa a valer: ligar a IA na tela = ordens reais.
+5. Criar a nova sessão na tela com Capital ~US$53. Na 1ª entrada, conferir `live_execution:true` e o risco no `[SIZING DEBUG]`.
+6. Decidir a arquitetura de baixa latência (Londres + ordens por streaming).
+
+## Ressalvas
+- O motor segue sem edge comprovado. Mais peso = mais ganho e mais perda na mesma proporção.
+- `ChartView.tsx` tem mudanças de outra sessão e ficou fora do commit.
+- O token da MetaAPI foi colado inteiro numa conversa anterior. Recomendado revogar e gerar outro (não confirmado).
