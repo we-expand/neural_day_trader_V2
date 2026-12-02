@@ -193,7 +193,8 @@ function AnimatedOrderPnl({ value, className }: { value: number; className: stri
 }
 
 export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) => void } = {}) => {
-  const { portfolio, activeOrders, config, syncWallet, status, toggleAI, selectedAsset, setSelectedAsset, closeManualPosition, setDashboardActiveSymbol, setDashboardScoreResult, equityHistory, isSafeMode, safeModeReason, disableSafeMode } = useTradingContext();
+  const { portfolio, activeOrders, config, syncWallet, status, toggleAI, selectedAsset, setSelectedAsset, closeManualPosition, setDashboardActiveSymbol, setDashboardScoreResult, equityHistory, isSafeMode, safeModeReason, disableSafeMode, isLiveConnected } = useTradingContext();
+  const executionMode: "DEMO" | "LIVE" = isLiveConnected ? "LIVE" : "DEMO"; // 2026-12-02: fonte real (broker_credentials), não o campo legado
   const { marketState } = useMarketContext();
   const scanner = useMarketScanner();
 
@@ -259,7 +260,7 @@ export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) =
     }, [timeframe]);
 
   const handleSync = async () => {
-      if (config.executionMode !== 'LIVE') return;
+      if (executionMode !== 'LIVE') return;
       setIsSyncing(true);
       const success = await syncWallet();
       setIsSyncing(false);
@@ -1049,7 +1050,7 @@ export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) =
                         >
                             <WalletIcon className="w-3 h-3" />
                         </button>
-                        {config.executionMode === 'LIVE' && (
+                        {executionMode === 'LIVE' && (
                             <button 
                                 onClick={handleSync}
                                 disabled={isSyncing}
@@ -1063,7 +1064,7 @@ export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) =
                 </div>
                 <div className="text-3xl font-bold tracking-tight text-white font-mono flex items-center gap-2">
                     {formatMoney(portfolio?.equity || 0)}
-                    {config.executionMode === 'DEMO' && (
+                    {executionMode === 'DEMO' && (
                          <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 text-[9px] font-bold uppercase tracking-wider border border-blue-500/20 align-top mt-1">
                              Demo
                          </span>

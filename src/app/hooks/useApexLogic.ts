@@ -933,7 +933,9 @@ export function useApexLogic(
       // (por isso fica fora do `if (!restored?.session) return` abaixo).
       try {
         const closedTrades = await persistenceRef.current.getUserTradeHistory();
-        const closedOnly = closedTrades.filter(t => t.status === 'CLOSED');
+        // 2026-12-02: com corretora real conectada, o histórico mostra só ordens REAIS (is_live_execution=true),
+        // nunca trade simulado do DEMO misturado com dinheiro real (mesma regra das posições abertas).
+        const closedOnly = closedTrades.filter(t => t.status === 'CLOSED' && (!isBrokerConnectedNow || t.is_live_execution === true));
         if (closedOnly.length > 0) {
           setOrderHistory(closedOnly.map((t): TradeVisual => ({
             id: t.id!,
@@ -1193,7 +1195,7 @@ export function useApexLogic(
           // getSessionSnapshots aqui dava undefined em runtime — o TypeError caía
           // no catch abaixo e a curva de equity nunca reconstruía após um reload.
           const sessionSnapshots = await persistenceRef.current.getEquityCurve(session.id);
-          if (sessionSnapshots.length > 0) {
+          if (sessionSnapshots.length > 0 && !isBrokerConnectedNow) { // 2026-12-02: snapshots são da sessão DEMO; em LIVE a curva nasce do saldo real
             setEquityHistory(
               sessionSnapshots
                 .map(s => ({ t: new Date(s.timestamp).getTime(), equity: s.equity }))
@@ -1370,7 +1372,7 @@ export function useApexLogic(
         // formato de mapeamento já usado na hidratação de mount (linhas
         // ~832-849), aplicado aqui pros fechamentos que o Realtime acabou de
         // detectar e que ainda não estão em `orderHistory` (dedupe por `id`).
-        const closed = trades.filter(t => t.status === 'CLOSED');
+        const closed = trades.filter(t => t.status === 'CLOSED' && (!isLiveConnected || t.is_live_execution === true)); // 2026-12-02: LIVE = só ordens reais
         if (closed.length > 0) {
           setOrderHistory(prev => {
             const existingIds = new Set(prev.map(o => o.id));
@@ -1520,7 +1522,14 @@ export function useApexLogic(
         try {
           const { getBrokerCredentialsStatus } = await import('../services/BrokerClient');
           const status = await getBrokerCredentialsStatus();
+          const wasConnected = brokerConnectedCacheRef.current.connected;
           brokerConnectedCacheRef.current = { connected: !!status.configured, checkedAtMs: now };
+          // 2026-12-02: conectou a conta real com a página aberta -> descarta curva e histórico do DEMO
+          // (o histórico real completo volta na próxima carga da página, filtrado por is_live_execution).
+          if (!wasConnected && status.configured) {
+            setEquityHistory([]);
+            setOrderHistory([]);
+          }
         } catch {
           // Falha ao checar -- mantém o último estado conhecido (fail-closed
           // só significa "não muda de opinião sem confirmação").
