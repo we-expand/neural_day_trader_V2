@@ -555,6 +555,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
           localStorage.setItem('neural_execution_mode', 'DEMO');
         }
         toast.success('Desconectado da corretora', { description: 'Voltando pro modo DEMO — sessão anterior mantida.' });
+        // 2026-12-02 (Cleber): nada da conta real pode ficar na tela do DEMO -- recarrega pra hidratar o DEMO limpo.
+        if (typeof window !== 'undefined') setTimeout(() => window.location.reload(), 800);
       } else {
         toast.error('Falha ao desconectar', { description: 'Tente de novo em alguns segundos.' });
       }

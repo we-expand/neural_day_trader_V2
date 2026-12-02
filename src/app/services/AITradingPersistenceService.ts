@@ -983,12 +983,13 @@ class AITradingPersistenceService {
     try {
       const { data, error } = await supabase
         .from('ai_trades')
-        .select('net_pnl')
+        .select('net_pnl, is_live_execution, broker_position_id')
         .eq('session_id', sessionId)
         .eq('status', 'CLOSED');
 
       if (error) throw error;
-      return (data || []).reduce((sum, t: any) => sum + (Number(t.net_pnl) || 0), 0);
+      // 2026-12-02: saldo da sessão DEMO nunca soma trade REAL (adotado/enviado à corretora).
+      return (data || []).filter((t: any) => t.is_live_execution !== true && !t.broker_position_id).reduce((sum, t: any) => sum + (Number(t.net_pnl) || 0), 0);
     } catch (error) {
       console.error(`${this.LOG_PREFIX} ❌ Erro ao calcular PnL realizado da sessão:`, error);
       return 0;

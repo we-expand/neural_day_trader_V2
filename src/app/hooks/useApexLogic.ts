@@ -67,6 +67,11 @@ function calculateEngineConsistentPnL(
  * LIVE: usa o `contractSpec` da corretora (tickSize/tickValue) — não
  * depende de `asset`.
  */
+/** 2026-12-02: trade da conta REAL (enviado à corretora). DEMO nunca mostra/soma estes; LIVE só mostra estes. */
+export function isRealTrade(t: { is_live_execution?: boolean | null; broker_position_id?: string | null }): boolean {
+  return t.is_live_execution === true || !!t.broker_position_id;
+}
+
 export function computePriceMagnitudePnl(
   priceDelta: number,
   volume: number,
@@ -935,7 +940,7 @@ export function useApexLogic(
         const closedTrades = await persistenceRef.current.getUserTradeHistory();
         // 2026-12-02: com corretora real conectada, o histórico mostra só ordens REAIS (is_live_execution=true),
         // nunca trade simulado do DEMO misturado com dinheiro real (mesma regra das posições abertas).
-        const closedOnly = closedTrades.filter(t => t.status === 'CLOSED' && (!isBrokerConnectedNow || t.is_live_execution === true));
+        const closedOnly = closedTrades.filter(t => t.status === 'CLOSED' && (isBrokerConnectedNow ? isRealTrade(t) : !isRealTrade(t)));
         if (closedOnly.length > 0) {
           setOrderHistory(closedOnly.map((t): TradeVisual => ({
             id: t.id!,
@@ -1358,7 +1363,7 @@ export function useApexLogic(
         // aparecer misturada com dinheiro real. Em DEMO (sem broker
         // conectado) nada muda, todo trade já é simulado por definição.
         const isLiveConnected = brokerConnectedCacheRef.current.connected;
-        const open = trades.filter(t => t.status === 'OPEN' && (!isLiveConnected || t.is_live_execution === true));
+        const open = trades.filter(t => t.status === 'OPEN' && (isLiveConnected ? isRealTrade(t) : !isRealTrade(t)));
 
         // 🔴 FIX 2026-08-27 (achado do Cleber: "operação de NAS100 sumiu do
         // Dash como se nunca tivesse existido"): este `reconcile()` sempre só
@@ -1372,7 +1377,7 @@ export function useApexLogic(
         // formato de mapeamento já usado na hidratação de mount (linhas
         // ~832-849), aplicado aqui pros fechamentos que o Realtime acabou de
         // detectar e que ainda não estão em `orderHistory` (dedupe por `id`).
-        const closed = trades.filter(t => t.status === 'CLOSED' && (!isLiveConnected || t.is_live_execution === true)); // 2026-12-02: LIVE = só ordens reais
+        const closed = trades.filter(t => t.status === 'CLOSED' && (isLiveConnected ? isRealTrade(t) : !isRealTrade(t))); // 2026-12-02: LIVE = só ordens reais
         if (closed.length > 0) {
           setOrderHistory(prev => {
             const existingIds = new Set(prev.map(o => o.id));
@@ -1530,6 +1535,15 @@ export function useApexLogic(
             setEquityHistory([]);
             setOrderHistory([]);
           }
+          // 2026-12-02 (Cleber: "voltei pro demo e as posições/dados do real estavam lá"): desconectou -> tira da tela
+          // posições, histórico e curva da conta real e recarrega a página pra hidratar o DEMO limpo (filtrado acima).
+          if (wasConnected && !status.configured) {
+            setActiveOrders(prev => prev.filter(o => !o.id.startsWith('mt5-') && !o.brokerPositionId));
+            setEquityHistory([]);
+            setOrderHistory([]);
+            if (typeof window !== 'undefined') window.location.reload();
+            return;
+          }
         } catch {
           // Falha ao checar -- mantém o último estado conhecido (fail-closed
           // só significa "não muda de opinião sem confirmação").
@@ -1632,12 +1646,13 @@ export function useApexLogic(
           // preserva o saldo anterior em vez de tratar erro como "zero".
           const { data: closedTrades, error: pnlError } = await supabase
             .from('ai_trades')
-            .select('net_pnl')
+            .select('net_pnl, is_live_execution, broker_position_id')
             .eq('session_id', sessionId)
             .eq('status', 'CLOSED');
           if (pnlError) throw pnlError;
           if (cancelled) return;
-          const realizedPnl = (closedTrades || []).reduce((sum, t: any) => sum + (Number(t.net_pnl) || 0), 0);
+          // 2026-12-02 (Cleber): trade REAL nunca entra no saldo do DEMO.
+          const realizedPnl = (closedTrades || []).filter((t: any) => !isRealTrade(t)).reduce((sum, t: any) => sum + (Number(t.net_pnl) || 0), 0);
           const realBalance = sessionInitialBalanceRef.current + realizedPnl;
           setPortfolio(prev => {
             if (prev.balance === realBalance) return prev;
