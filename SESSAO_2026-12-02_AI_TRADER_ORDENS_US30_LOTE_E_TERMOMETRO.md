@@ -44,3 +44,10 @@ git add src/app/components/AITrader.tsx SESSAO_2026-12-02_AI_TRADER_ORDENS_US30_
 - A boleta do Gráfico (`OrderTicket.tsx`) já fazia certo.
 - Sentido inverso (fecha lá, some cá) já funciona pela reconciliação — confirmado hoje com os 6 fechamentos manuais.
 - Enquanto `tradeAllowed=false`, o fechamento pela plataforma vai FALHAR na corretora (agora com aviso claro, em vez de sumir da tela). Não testado no navegador.
+
+## Fechamento da conversa
+Sequência: (1) print do AI Trader bagunçado → diagnóstico das 7 posições US30 reais e `tradeAllowed=false`; (2) "dash idem" → Dashboard já certo; (3) correção de lote/termômetro no AI Trader, commit `5ea5b8776`, tela confirmada pelo Cleber; (4) Cleber fechou 6 posições no MT5 (manual, ~−US$53, saldo US$1,50); (5) sincronia de fechamento corrigida (X do Dashboard), commit pendente:
+```bash
+git add src/app/components/dashboard/MarketScoreBoard.tsx src/app/hooks/useApexLogic.ts SESSAO_2026-12-02_AI_TRADER_ORDENS_US30_LOTE_E_TERMOMETRO.md && git commit -m "fix(live): X do Dashboard fecha posicao real na corretora; posicao real nunca sai so da tela" && git push origin dev
+```
+Pendências: liberar `tradeAllowed` (senha principal ou suporte Infinox); aporte antes de religar a IA no real; testar o X do Dashboard numa posição real depois de liberar.
