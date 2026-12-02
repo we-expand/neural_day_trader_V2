@@ -71,10 +71,17 @@ O real ficou com ~1/3 do peso do demo, por causa da preparação da manhã ([SES
 - Para o novo `MT5_HARD_RISK_USD`, ajustar `MT5_HARD_RISK_REF_CAPITAL_USD` para o saldo em que ele foi calibrado (ex.: HARD 15 com REF 100).
 - Pergunta feita, sem resposta: qual peso do demo, e para quanto sobe a trava diária.
 
+**DECIDIDO pelo Cleber:** peso "demo antes do teste", ~US$4,25 de risco por entrada (máximo US$5), "diminuir a ambição com US$50".
+- `.env` aplicado: `MT5_MAX_RISK_PCT_PER_TRADE=0.03`, `MT5_HARD_RISK_USD=8`, `MT5_HARD_RISK_REF_CAPITAL_USD=100`, `MT5_TARGET_REWARD_USD=5.5`.
+- Inalterados: `MT5_LOT_MULTIPLIER=2.7`, `MT5_HEAVY_MULTIPLIER=1.0`.
+- Backup: `.env.bak-20261202-pre-peso425`.
+- Com US$53: risco ~US$4,24, alvo ~US$7,87. Tudo escala com o saldo real.
+- Trava diária mantida em 10% (US$5,30): 1 stop cabe, o 2º para o motor.
+
 ## Pendente (Cleber), em ordem
 1. Terminar o merge (`:wq!` no vim, ou `git merge --no-ff --no-edit fix/live-transicao-posicoes`) e rodar `git push origin dev`.
 2. `supabase functions deploy server --project-ref wyvdsxtcmizettljxtbg`.
-3. Decidir o peso e a trava diária e ajustar o `.env`.
+3. ~~Decidir o peso~~ (feito: ~US$4,25).
 4. Só então rodar `cd llm-active-brain && ./restart.sh`. Depois do restart, `MT5_LIVE_EXECUTION_ENABLED=true` passa a valer: ligar a IA na tela = ordens reais.
 5. Criar a nova sessão na tela com Capital ~US$53. Na 1ª entrada, conferir `live_execution:true` e o risco no `[SIZING DEBUG]`.
 6. Decidir a arquitetura de baixa latência (Londres + ordens por streaming).
