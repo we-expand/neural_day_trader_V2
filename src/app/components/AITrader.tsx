@@ -27,6 +27,7 @@ import { TradeConfirmationPanel } from '@/app/modules/tradeConfirmationStage/Tra
 import { AutoExecutionPanel } from '@/app/modules/autoExecutionStage/AutoExecutionPanel';
 import { FullSizeExecutionPanel } from '@/app/modules/fullSizeExecutionStage/FullSizeExecutionPanel';
 import { AIActivityMonitor } from './ai/AIActivityMonitor';
+import { getAssetBySymbol } from '@/app/config/assetDatabase';
 
 type TradingStyle = 'scalping' | 'day-trade' | 'swing';
 type Direction = 'AUTO' | 'LONG' | 'SHORT';
@@ -90,7 +91,7 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   }, [marketData.isConnected]);
 
   // Use the Global Context for Logic
-  const { status, toggleAI, activeOrders, portfolio, recentLogs, config, setConfig, closeHedgedPositions, resetPortfolio, updateBalance, updatePortfolioFromMT5, syncPositionsFromMT5, isLiveConnected, isDisconnectingLive, disconnectLive, liveAlertStageEnabled, setLiveAlertStageEnabled, liveAlerts, tradeConfirmationStageEnabled, setTradeConfirmationStageEnabled, pendingTradeConfirmations, tradeConfirmationHistory, approveTradeConfirmation, rejectTradeConfirmation, autoExecutionStageEnabled, setAutoExecutionStageEnabled, autoExecutionHistory, fullSizeExecutionStageEnabled, setFullSizeExecutionStageEnabled, fullSizeExecutionHistory, setSelectedAsset } = useTradingContext();
+  const { status, toggleAI, activeOrders, portfolio, recentLogs, config, setConfig, closeHedgedPositions, resetPortfolio, updateBalance, updatePortfolioFromMT5, syncPositionsFromMT5, isLiveConnected, liveAccountEquity, isDisconnectingLive, disconnectLive, liveAlertStageEnabled, setLiveAlertStageEnabled, liveAlerts, tradeConfirmationStageEnabled, setTradeConfirmationStageEnabled, pendingTradeConfirmations, tradeConfirmationHistory, approveTradeConfirmation, rejectTradeConfirmation, autoExecutionStageEnabled, setAutoExecutionStageEnabled, autoExecutionHistory, fullSizeExecutionStageEnabled, setFullSizeExecutionStageEnabled, fullSizeExecutionHistory, setSelectedAsset } = useTradingContext();
   const { strategies } = useStrategies();
 
   // Auto-rolagem do painel "Logs do Sistema" -- ver comentário no useRef
@@ -432,7 +433,12 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   };
 
   const currentLeverage = portfolio ? (portfolio.openPositionsValue / portfolio.equity) : 0;
-  const drawdownPct = portfolio ? portfolio.currentDrawdown : 0;
+  // 2026-12-02: com conta real conectada, o termômetro lê a corretora (live_account_state), não a
+  // sessão demo -- marcava 61,92% e "negociação bloqueada" numa conta real com perda aberta de ~US$8.
+  // Real: perda aberta = (saldo − patrimônio) / saldo.
+  const drawdownPct = isLiveConnected && liveAccountEquity != null && (portfolio?.balance || 0) > 0
+    ? Math.max(0, ((portfolio!.balance - liveAccountEquity) / portfolio!.balance) * 100)
+    : (portfolio ? portfolio.currentDrawdown : 0);
 
   // Visual Risk Effect
   const riskOverlayClass = config.dailyLossLimit > 0 && drawdownPct >= config.dailyLossLimit ? "shadow-[inset_0_0_100px_rgba(220,38,38,0.3)] border-red-900/50" : "";
@@ -819,7 +825,13 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
                                 <span className="font-bold text-white text-sm truncate">{order.symbol.replace('USDT', '/USD')}</span>
                                 {/* 🎯 NEW: Contract Count Badge */}
                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 whitespace-nowrap">
-                                    {(order.amount || 0).toFixed(2)} {order.amount === 1 ? 'contrato' : 'contratos'}
+                                    {/* 2026-12-02: `amount` é NOCIONAL em US$ (não contratos) -- 0,20 lote de US30 aparecia
+                                        como "10273 contratos". Lote = nocional / (lotSize × preço de entrada). */}
+                                    {(() => {
+                                        const lotSize = getAssetBySymbol(order.symbol)?.lotSize ?? 1;
+                                        const lots = order.price > 0 ? (order.amount || 0) / (lotSize * order.price) : 0;
+                                        return `${lots.toFixed(2)} lote · $${Math.round(order.amount || 0).toLocaleString('pt-BR')}`;
+                                    })()}
                                 </span>
                                 </div>
                                 <div className="flex gap-3 text-[10px] text-slate-500 font-mono flex-wrap">
