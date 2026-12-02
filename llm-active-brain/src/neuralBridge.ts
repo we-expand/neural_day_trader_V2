@@ -801,7 +801,20 @@ export async function listMt5OpenPositions(sessionId: string): Promise<Mt5OpenPo
     .eq("status", "OPEN")
     .order("entry_time", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as Mt5OpenPosition[];
+  const rows = (data ?? []) as Mt5OpenPosition[];
+  // 🔴 2026-12-02 (Cleber saiu do LIVE pro DEMO com 2 posições reais ainda abertas no MT5: "não preciso
+  // fechar as duas posições do MetaTrader para que a demo execute perfeitamente"): posição REAL
+  // (broker_position_id) só existe pro motor enquanto a conta real estiver conectada. Desconectado, ela
+  // não pode ser gerida/fechada por aqui (sem credencial) e não pode travar o DEMO: sai do teto por ativo,
+  // do stop/alvo/trailing virtual e do saldo/exposição. Nada é apagado nem fechado no banco -- ao
+  // reconectar, ela volta a aparecer e a reconciliação ao vivo assume.
+  const liveRows = rows.filter((r) => r.broker_position_id);
+  if (liveRows.length === 0) return rows;
+  const { isLiveExecutionActive } = await import("./liveExecution.js");
+  const userIds = [...new Set(liveRows.map((r) => String(r.user_id)))];
+  const connected = new Map<string, boolean>();
+  for (const uid of userIds) connected.set(uid, await isLiveExecutionActive(uid));
+  return rows.filter((r) => !r.broker_position_id || connected.get(String(r.user_id)) === true);
 }
 
 /**
