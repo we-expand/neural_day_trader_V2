@@ -753,6 +753,8 @@ export const config = {
   // afrouxa um stop já mais protetor (mesma trava de enforceMt5StopsAndTargets).
   // Sem validação estatística de melhora no líquido ainda -- é correção de
   // mecânica (capturar mais do R:R já configurado), não alegação de edge.
+  // 2026-12-03: trailing medido pela distancia do stop original (ver neuralBridge.ts), nao pelo ATR de 5m.
+  mt5TrailFromOriginalStop: (process.env.MT5_TRAIL_FROM_ORIGINAL_STOP ?? "true") === "true",
   mt5TrailWidenTriggerR: Number(process.env.MT5_TRAIL_WIDEN_TRIGGER_R ?? 1.0),
   mt5TrailAtrMultiplierWide: Number(process.env.MT5_TRAIL_ATR_MULTIPLIER_WIDE ?? 2.2),
   // 🔴 2026-09-04 (mesmo achado acima): parcial de lucro real ao atingir

@@ -1707,7 +1707,15 @@ export async function enforceMt5StopsAndTargets(
       if (okTrail) trails.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, oldStopLoss: pos.stop_loss, newStopLoss: structStop });
       continue;
     }
-    const trailPct = await getAtrPercent(pos.symbol);
+    // 2026-12-03 (achado via replay das 115 entradas de 26/11-03/12): o ATR de 5m usado aqui e bem menor que o do
+    // stop de abertura, entao o trailing ficava a ~0,4x a distancia do stop original (o .env pretende 0,8x) e tirava
+    // a posicao antes do alvo (16 TP reais contra 34 no replay com a distancia pretendida). Agora a distancia vem do
+    // stop ORIGINAL da propria entrada: U x (multiplicador do trail / multiplicador do stop). Sem U gravado, cai no
+    // ATR de 5m como antes. Rollback: MT5_TRAIL_FROM_ORIGINAL_STOP=false.
+    const trailFromOriginal = config.mt5TrailFromOriginalStop && originalStopDistance != null && originalStopDistance > 0 && price > 0;
+    const trailPct = trailFromOriginal
+      ? (originalStopDistance! / price) / Math.max(config.mt5StopAtrMultiplier, 0.1)
+      : await getAtrPercent(pos.symbol);
     if (trailPct == null) continue; // sem ATR real agora -- mantem o stop onde esta, tenta de novo no proximo ciclo
     // 🔴 2026-08-30: multiplicador dedicado (mt5TrailAtrMultiplier), mais
     // apertado que o do stop de abertura (mt5StopAtrMultiplier) -- ver
