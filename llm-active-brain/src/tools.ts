@@ -2014,15 +2014,25 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           }
         }
       }
+      let breakoutTargetsForEntry: import("./atr.js").BreakoutSetup | null = null;
       if (config.breakoutRequireClosedCandleConfirmation && setupType === "ROMPIMENTO" && supportResistanceForTarget) {
-        const confirmedByClosedCandle =
-          side === "LONG" ? supportResistanceForTarget.closedAboveResistance : supportResistanceForTarget.closedBelowSupport;
-        if (!confirmedByClosedCandle) {
+        // 🔴 2026-12-03 (Cleber): rompimento em 3 tempos -- fecha além do
+        // nível, o candle seguinte resiste, e só entra se o preço continuar.
+        const bo = side === "LONG" ? supportResistanceForTarget.breakoutUp : supportResistanceForTarget.breakoutDown;
+        if (!bo || !bo.entryValid) {
+          const faltou = !bo
+            ? "sem candles suficientes para medir o rompimento"
+            : !bo.breakoutClosed
+            ? `nenhum candle fechou ${side === "LONG" ? "acima do topo" : "abaixo do fundo"} (${bo.level})`
+            : !bo.heldNextCandle
+            ? `o candle seguinte ao rompimento não resistiu (fechou de volta ${side === "LONG" ? "abaixo" : "acima"} de ${bo.level})`
+            : `o preço ainda não continuou -- precisa passar ${bo.triggerPrice} (${side === "LONG" ? "máxima" : "mínima"} dos 2 candles)`;
           { const __blocked = gateResult("ROMPIMENTO_SEM_FECHAMENTO", {
-            error: `BLOQUEADO: setupType="ROMPIMENTO" em ${symbol} exige que o ÚLTIMO CANDLE JÁ FECHADO tenha fechado além do nível rompido -- ` +
-              `ainda não confirmado (o rompimento visível agora pode estar acontecendo dentro do candle atual, ainda em formação). ` +
-              `Espere o candle fechar além do nível antes de abrir ${side}, ou reavalie como setupType="REVERSAO"/"OUTRO" se a tese for outra.`,
+            error: `BLOQUEADO: setupType="ROMPIMENTO" em ${symbol} segue 3 tempos: (1) candle fecha além do nível, (2) o candle seguinte resiste, ` +
+              `(3) o preço continua além da ${side === "LONG" ? "máxima" : "mínima"} desses 2 candles. Faltou: ${faltou}. Posicao NAO aberta.`,
           }); if (__blocked) return __blocked; }
+        } else {
+          breakoutTargetsForEntry = bo;
         }
       }
       // 🔴 2026-09-17 (pedido direto do Cleber, apos investigacao real via
@@ -3542,6 +3552,19 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           };
         }
         entryFillPrice = freshFillPrice;
+      }
+      // 🔴 2026-12-03 (Cleber): no ROMPIMENTO o alvo da ordem é o 1º alvo de
+      // Fibonacci (61,8% da perna a partir do nível rompido); 100% e 161,8%
+      // ficam registrados no reasoning como próximos alvos.
+      if (breakoutTargetsForEntry) {
+        const t1 = breakoutTargetsForEntry.target618;
+        const dist = side === "LONG" ? t1 - entryFillPrice : entryFillPrice - t1;
+        if (dist > 0) {
+          takeProfitPct = dist / entryFillPrice;
+          console.log(`[ROMPIMENTO-ALVOS] ${symbol} ${side} nivel ${breakoutTargetsForEntry.level}: alvos 61,8%=${t1} (ordem), 100%=${breakoutTargetsForEntry.target100}, 161,8%=${breakoutTargetsForEntry.target1618}`);
+        } else {
+          return { error: `ROMPIMENTO em ${symbol}: o preço (${entryFillPrice}) já passou o 1º alvo de 61,8% (${t1}) -- entrada atrasada. Posicao NAO aberta.` };
+        }
       }
       let stopLoss = side === "LONG" ? entryFillPrice * (1 - stopPct) : entryFillPrice * (1 + stopPct);
       let takeProfit = side === "LONG" ? entryFillPrice * (1 + takeProfitPct) : entryFillPrice * (1 - takeProfitPct);

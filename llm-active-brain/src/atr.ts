@@ -727,7 +727,37 @@ export interface SupportResistance {
    */
   closedAboveResistance: boolean;
   closedBelowSupport: boolean;
+  /**
+   * 🔴 2026-12-03 (regra do Cleber): rompimento em 3 tempos -- (1) candle
+   * ROMPE e FECHA além do topo/fundo; (2) o candle SEGUINTE resiste (fecha
+   * ainda além do nível, não volta pra dentro); (3) entrada só quando o preço
+   * CONTINUA (passa a máxima/mínima desses 2 candles). Alvos = extensão de
+   * Fibonacci da perna (topo − fundo da faixa) projetada a partir do nível
+   * rompido: 61,8% (alvo 1, o que vai na ordem), 100% e 161,8%.
+   */
+  breakoutUp: BreakoutSetup | null;
+  breakoutDown: BreakoutSetup | null;
   lookbackMinutes: number;
+}
+
+export interface BreakoutSetup {
+  /** Nível rompido (topo para ALTA, fundo para BAIXA), calculado sem os 3 últimos candles. */
+  level: number;
+  /** Tamanho da perna usada na extensão (topo − fundo da faixa estabelecida). */
+  legSize: number;
+  /** Candle de rompimento fechou além do nível. */
+  breakoutClosed: boolean;
+  /** Candle seguinte também fechou além do nível (resistiu). */
+  heldNextCandle: boolean;
+  /** Preço que precisa ser ultrapassado pra valer a continuação (máx/mín dos 2 candles). */
+  triggerPrice: number;
+  /** Preço atual já passou o gatilho -- entrada liberada. */
+  continuationConfirmed: boolean;
+  /** Os 3 tempos cumpridos. */
+  entryValid: boolean;
+  target618: number;
+  target100: number;
+  target1618: number;
 }
 
 const SR_NEAR_LEVEL_THRESHOLD_PCT = 0.15;
@@ -806,7 +836,50 @@ export async function getSupportResistance(symbol: string, timeframe: SupportedT
     brokeBelowSupport: distanceToSupportPct < 0,
     closedAboveResistance,
     closedBelowSupport,
+    breakoutUp: computeBreakoutSetup(candles, "UP"),
+    breakoutDown: computeBreakoutSetup(candles, "DOWN"),
     lookbackMinutes: candles.length * (TIMEFRAME_MINUTES[timeframe] ?? 5),
+  };
+}
+
+/**
+ * Rompimento em 3 tempos (Cleber, 03/12). Candles: [..faixa.., B, C, atual]
+ * -- B = candle de rompimento (fechado), C = candle de resistência
+ * (fechado), atual = em formação (só o preço dele conta, pra continuação).
+ * A faixa exclui B, C e o atual, pra o nível não incluir o próprio rompimento.
+ */
+function computeBreakoutSetup(candles: { high: number; low: number; close: number }[], dir: "UP" | "DOWN"): BreakoutSetup | null {
+  const n = candles.length;
+  if (n < 13) return null;
+  const range = candles.slice(0, n - 3);
+  const highs = range.map((c) => c.high).filter(Number.isFinite);
+  const lows = range.map((c) => c.low).filter(Number.isFinite);
+  if (!highs.length || !lows.length) return null;
+  const top = Math.max(...highs);
+  const bottom = Math.min(...lows);
+  const legSize = top - bottom;
+  if (!(legSize > 0)) return null;
+  const b = candles[n - 3], c = candles[n - 2], now = candles[n - 1];
+  if (![b?.close, c?.close, c?.high, c?.low, b?.high, b?.low, now?.close].every(Number.isFinite)) return null;
+  const up = dir === "UP";
+  const level = up ? top : bottom;
+  const breakoutClosed = up ? b.close > level : b.close < level;
+  const heldNextCandle = breakoutClosed && (up ? c.close > level : c.close < level);
+  const triggerPrice = up ? Math.max(b.high, c.high) : Math.min(b.low, c.low);
+  const continuationConfirmed = heldNextCandle && (up ? now.close > triggerPrice : now.close < triggerPrice);
+  const sign = up ? 1 : -1;
+  const r = (v: number) => Number(v.toFixed(6));
+  return {
+    level: r(level),
+    legSize: r(legSize),
+    breakoutClosed,
+    heldNextCandle,
+    triggerPrice: r(triggerPrice),
+    continuationConfirmed,
+    entryValid: breakoutClosed && heldNextCandle && continuationConfirmed,
+    target618: r(level + sign * 0.618 * legSize),
+    target100: r(level + sign * 1.0 * legSize),
+    target1618: r(level + sign * 1.618 * legSize),
   };
 }
 
