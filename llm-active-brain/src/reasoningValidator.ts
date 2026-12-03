@@ -46,6 +46,11 @@ export interface QuoteSnapshot {
   // para baixo" era marcado como fato inventado porque o validador so via o cruzamento do 5m.
   stochasticLongTermLabel?: string | null;
   stochasticLongTermCrossing?: string | null;
+  // 2026-12-02: "tendencia" do snapshot e a curta (180 min). O LADO do dia vem do 1H
+  // (marketDirectionConsensus) e a tendencia longa (1440 min) e outro campo. Sem eles,
+  // "1H de ALTA / lado COMPRA" era barrado como fato inventado.
+  marketDirectionConsensus?: string | null;
+  trendLongTermLabel?: string | null;
 }
 
 function buildPrompt(params: {
@@ -73,6 +78,9 @@ function buildPrompt(params: {
       `tendencia=${params.realSnapshot.trendLabel ?? "indisponivel"}, ` +
       `volume_elevado=${params.realSnapshot.volumeElevated === null ? "indisponivel" : params.realSnapshot.volumeElevated ? "SIM" : "NAO"}, ` +
       `MACD=${params.realSnapshot.macdLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.macdCrossing ?? "nenhum"}, virada=${params.realSnapshot.macdTurning ?? "nenhuma"}), ` +
+      `lado do dia pelo 1H (MACD 1H)=${params.realSnapshot.marketDirectionConsensus ?? "indisponivel"}, ` +
+      `tendencia longa 24h=${params.realSnapshot.trendLongTermLabel ?? "indisponivel"}. ` +
+      `ATENCAO: "tendencia" acima e a CURTA (180 min); afirmar "1H de ALTA/lado COMPRA" so contradiz o campo "lado do dia pelo 1H", nunca a tendencia curta. ` +
       `estocastico 5m=${params.realSnapshot.stochasticLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.stochasticCrossing ?? "nenhum"}), ` +
       `estocastico 1H=${params.realSnapshot.stochasticLongTermLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.stochasticLongTermCrossing ?? "indisponivel"}). ` +
       `Estocastico 5m e 1H sao leituras DIFERENTES: afirmacao sobre o 1H so contradiz o dado do 1H, nunca o do 5m. ` +

@@ -151,3 +151,26 @@ No chat gratuito:
 ## Outro item tratado na mesma sessão
 
 O commit das lições do vídeo de análise técnica (`402b09dae`) falhou na primeira tentativa por caminho errado (faltava `llm-active-brain/`). Foi refeito e está em `origin/dev`.
+
+## Atualização 2026-12-02: reabertura e teste
+
+Testado de novo e **funcionando** (respondeu no chat).
+
+1. A pasta `~/Projects/teste-fcc` não existia mais. Criar e abrir de uma vez:
+
+```bash
+mkdir -p ~/Projects/teste-fcc && cd ~/Projects/teste-fcc && fcc-claude
+```
+
+2. Na 1ª vez aparece "Quick safety check". O cursor (❯) começa em **"No, exit"**: Enter direto cancela ("Claude Code didn't start because this folder isn't trusted"). Apertar **↓** até **"Yes, I trust this folder"** (ou a tecla **2**) e só então Enter. Se a seta não funcionar no terminal do painel do app, usar o Terminal do Mac.
+3. Depois disso, abrir sempre com:
+
+```bash
+cd ~/Projects/teste-fcc && fcc-claude
+```
+
+4. Teste rápido: digitar `responda apenas: ok`. Erro 429 (limite) → trocar modelo no painel para `open_router/openrouter/free`. Erro 400 "system message" → `/exit` e abrir de novo.
+
+Mesma regra de antes: usar só em `teste-fcc`, nunca no Neural Day Trader.
+
+Na mesma sessão de 02/12 (outro assunto): as 3 posições US30 da conta real (`1250741068`, `1250741055`, `1250736036`) ainda apareciam no DEMO porque a restauração da sessão ao abrir a página usava o filtro antigo. Corrigido em `useApexLogic.ts` (restauração passa a usar `isRealTrade`); commit pendente do Cleber; não conferido na tela.
