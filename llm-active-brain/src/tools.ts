@@ -2165,6 +2165,14 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           }); if (__blocked) return __blocked; }
         }
       }
+      // 2026-12-03 (regra do Cleber: "se o 1H nao tem direcao, nao se opera"): INDEFINIDO deixa de ser liberado -- bloqueia
+      // qualquer setup, inclusive REVERSAO (so PMI_REACAO, que tem lado proprio pelo rompimento, fica de fora).
+      // 1H fraco (MACD colado no zero ou perdendo forca) tambem cai aqui, ver weak1hMacdReason em atr.ts. Rollback: MT5_DIR1H_STRICT=false.
+      if (process.env.MT5_DIR1H_STRICT !== "false" && setupType !== "PMI_REACAO" && marketDirectionForGate.consensus === "INDEFINIDO") {
+        { const __blocked = gateResult("1H_SEM_DIRECAO", {
+          error: `${symbol}: o 1H esta SEM DIRECAO -- ${marketDirectionForGate.agreement} Sem direcao no 1H nao se opera (regra do Cleber), em nenhum lado e nenhum setup. Posicao NAO aberta. Avalie outro ativo ou espere o 1H definir lado.`,
+        }); if (__blocked) return __blocked; }
+      }
       if (
         setupType !== "REVERSAO" &&
         setupType !== "PMI_REACAO" &&

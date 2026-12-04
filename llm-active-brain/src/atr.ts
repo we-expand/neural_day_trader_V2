@@ -546,7 +546,8 @@ export function computeMarketDirection(
   // 1H e 4H pro mesmo lado = tendencia unica; 1H contra 4H = mercado bagunçado (DIVERGENTE: so REVERSAO confirmada);
   // so um deles com direcao = segue esse; nenhum = INDEFINIDO. Sem MACD disponivel cai no rotulo antigo.
   const macdSide = (m: MacdResult | null | undefined): "ALTA" | "BAIXA" | null => (m?.label === "ALTA" || m?.label === "BAIXA" ? m.label : null);
-  const m1h = macdSide(chain?.macd1h);
+  const weak1h = weak1hMacdReason(chain?.macd1h);
+  const m1h = weak1h ? null : macdSide(chain?.macd1h);
   const m4h = macdSide(chain?.macd4h);
   const chainAvailable = !!(chain && (chain.macd1h || chain.macd4h));
   let read1h: "ALTA" | "BAIXA" | null = labelRead1h;
@@ -555,7 +556,7 @@ export function computeMarketDirection(
     if (m1h && m4h) {
       if (m1h === m4h) read1h = m1h;
       else { read1h = null; chainConflict = true; }
-    } else read1h = m1h ?? m4h;
+    } else read1h = weak1h ? null : (m1h ?? m4h); // 1H fraco = sem direcao, mesmo com a 4H tendo lado
   }
   // 2026-10-16 (pedido do Cleber): a 1H DECIDE O LADO sozinha. O 5m deixou de votar: serve so de CONSULTA pra timing da
   // entrada (aparece no resumo como "5m a favor/contra"), nao muda o veredito. Antes (5m + 1H concordando) a LLM misturava
@@ -591,7 +592,9 @@ export function computeMarketDirection(
     agreement = `Lado pela 1H: ${summary}. Operar so VENDA (ou REVERSAO confirmada); o 5m e so consulta de entrada.`;
   } else {
     consensus = "INDEFINIDO";
-    agreement = `Lado pela 1H: ${summary} -- 1H sem direcao, sem lado imposto.`;
+    agreement = weak1h
+      ? `Lado pela 1H: ${summary} -- 1H SEM DIRECAO (${weak1h}). Sem direcao no 1H NAO se opera.`
+      : `Lado pela 1H: ${summary} -- 1H sem direcao. Sem direcao no 1H NAO se opera.`;
   }
 
   return { consensus, agreement, votesAlta, votesBaixa, signalsUsed };
@@ -966,6 +969,8 @@ export interface MacdResult {
   histogramRecent: number[];
   /** Ultimas 3 barras do MACD como o MT5 desenha (a linha EMA12-EMA26). */
   lineRecent: number[];
+  /** ATR(14) do mesmo tempo grafico, em unidade de preco -- usado pra saber se a linha do MACD esta longe de zero. */
+  atr?: number | null;
 }
 
 const MACD_FAST_PERIOD = 12;
@@ -1071,7 +1076,32 @@ export async function getMacd(symbol: string, timeframe: SupportedTimeframe = "5
     turning,
     histogramRecent: histogramRecent.map((h) => Number(h.toFixed(6))),
     lineRecent: macdSeries.slice(-3).map((v) => Number(v.toFixed(6))),
+    atr: calculateAtr(candles, 14),
   };
+}
+
+/**
+ * 2026-12-03 (pedido do Cleber, SPX500 LONG 20:52 BRT comprado com "1H ALTA" que era MACD +2,35 colado no zero e
+ * histograma encolhendo 4,49 -> 4,48 -> 3,72): o 1H so DA LADO se a linha do MACD estiver LONGE de zero
+ * (|MACD| >= MT5_DIR1H_MIN_MACD_ATR x ATR do 1H, padrao 0,25 -- limiar de julgamento, sem validacao) E nao estiver
+ * perdendo forca (barras do MT5 voltando pro zero na ultima vela, ou histograma caindo 2 velas seguidas contra o lado).
+ * Senao o 1H fica SEM DIRECAO, e sem direcao nao se opera (gate em tools.ts). Rollback: MT5_DIR1H_STRICT=false.
+ */
+export function weak1hMacdReason(m: MacdResult | null | undefined): string | null {
+  if (!m || process.env.MT5_DIR1H_STRICT === "false") return null;
+  if (m.label !== "ALTA" && m.label !== "BAIXA") return null;
+  const minAtr = Number(process.env.MT5_DIR1H_MIN_MACD_ATR ?? 0.25);
+  if (m.atr != null && m.atr > 0 && Math.abs(m.macd) < minAtr * m.atr) {
+    return `MACD 1H ${m.macd.toFixed(2)} colado no zero (< ${minAtr} x ATR 1H ${m.atr.toFixed(2)})`;
+  }
+  const [, l1, l0] = m.lineRecent.length === 3 ? m.lineRecent : [NaN, NaN, NaN];
+  if (Number.isFinite(l1) && Number.isFinite(l0) && Math.abs(l0) < Math.abs(l1)) {
+    return `barras do MACD 1H voltando pro zero (${l1.toFixed(2)} -> ${l0.toFixed(2)})`;
+  }
+  if ((m.label === "ALTA" && m.turning === "VIRANDO_PARA_BAIXO") || (m.label === "BAIXA" && m.turning === "VIRANDO_PARA_CIMA")) {
+    return `histograma do MACD 1H perdendo forca (${m.histogramRecent.map((h) => h.toFixed(2)).join(" -> ")})`;
+  }
+  return null;
 }
 
 export interface SlowStochasticResult {
