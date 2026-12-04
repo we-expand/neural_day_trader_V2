@@ -1,5 +1,8 @@
-import { useState } from 'react';
-import { ChevronLeft, Trash2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  Activity, ArrowDownUp, ChevronLeft, ChevronRight, EyeOff, FlaskConical, Grid3x3,
+  Layers, Lock, PenLine, Rewind, Settings2, Shapes, Trash2, X,
+} from 'lucide-react';
 
 export interface DrawingItem { id: string; label: string }
 
@@ -26,86 +29,218 @@ interface MenuProps {
   onBacktest: () => void;
 }
 
-const row = 'flex h-12 w-full items-center justify-between rounded-xl bg-white/5 px-4 text-[15px] font-semibold text-gray-100 active:bg-white/15';
+type Tone = 'blue' | 'violet' | 'amber' | 'emerald' | 'cyan' | 'rose' | 'slate';
 
-function Toggle({ on }: { on: boolean }) {
+const TONES: Record<Tone, string> = {
+  blue: 'from-blue-500/25 to-blue-500/5 text-blue-300 ring-blue-400/20',
+  violet: 'from-violet-500/25 to-violet-500/5 text-violet-300 ring-violet-400/20',
+  amber: 'from-amber-500/25 to-amber-500/5 text-amber-300 ring-amber-400/20',
+  emerald: 'from-emerald-500/25 to-emerald-500/5 text-emerald-300 ring-emerald-400/20',
+  cyan: 'from-cyan-500/25 to-cyan-500/5 text-cyan-300 ring-cyan-400/20',
+  rose: 'from-rose-500/25 to-rose-500/5 text-rose-300 ring-rose-400/20',
+  slate: 'from-slate-400/20 to-slate-400/5 text-slate-300 ring-slate-300/15',
+};
+
+function IconTile({ icon: Icon, tone }: { icon: typeof Activity; tone: Tone }) {
   return (
-    <span className={`flex h-6 w-10 items-center rounded-full p-0.5 transition-colors ${on ? 'bg-blue-500' : 'bg-gray-700'}`}>
-      <span className={`h-5 w-5 rounded-full bg-white transition-transform ${on ? 'translate-x-4' : ''}`} />
+    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-b ring-1 ring-inset ${TONES[tone]}`}>
+      <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
     </span>
   );
 }
 
-/** Menu do ativo, no padrão do MT5: Negociação, Indicadores, Objetos, Configurações, Cancelar. */
+function Toggle({ on }: { on: boolean }) {
+  return (
+    <span className={`flex h-[26px] w-[44px] shrink-0 items-center rounded-full p-[3px] transition-colors duration-200 ${on ? 'bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.45)]' : 'bg-white/10'}`}>
+      <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${on ? 'translate-x-[18px]' : ''}`} />
+    </span>
+  );
+}
+
+interface RowProps {
+  icon: typeof Activity;
+  tone: Tone;
+  title: string;
+  subtitle?: string;
+  trailing?: ReactNode;
+  onClick: () => void;
+}
+
+/** Linha de lista agrupada: ícone em pastilha, título, legenda e ação à direita. */
+function Row({ icon, tone, title, subtitle, trailing, onClick }: RowProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-[58px] w-full items-center gap-3 px-3.5 py-2 text-left transition-colors active:bg-white/[0.06]"
+    >
+      <IconTile icon={icon} tone={tone} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold text-white">{title}</span>
+        {subtitle && <span className="block truncate text-[12px] text-slate-500">{subtitle}</span>}
+      </span>
+      {trailing ?? <ChevronRight className="h-4 w-4 shrink-0 text-slate-600" />}
+    </button>
+  );
+}
+
+/** Bloco grande e arredondado da grade principal. */
+function Tile({ icon: Icon, tone, title, subtitle, onClick }: { icon: typeof Activity; tone: Tone; title: string; subtitle: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group flex aspect-square flex-col justify-between rounded-[24px] border border-white/[0.07] bg-white/[0.035] p-4 text-left transition-transform duration-150 active:scale-95 active:bg-white/[0.07]"
+    >
+      <span className={`flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-b ring-1 ring-inset ${TONES[tone]}`}>
+        <Icon className="h-6 w-6" strokeWidth={1.9} />
+      </span>
+      <span>
+        <span className="block text-[15px] font-bold text-white">{title}</span>
+        <span className="block text-[11px] text-slate-500">{subtitle}</span>
+      </span>
+    </button>
+  );
+}
+
+function Group({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <section>
+      {label && <p className="mb-1.5 px-1 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">{label}</p>}
+      <div className="divide-y divide-white/[0.05] overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.03]">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Pill({ on, labels }: { on: boolean; labels: [string, string] }) {
+  return (
+    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-widest ${on ? 'bg-blue-500/15 text-blue-300' : 'bg-white/[0.06] text-slate-400'}`}>
+      {on ? labels[0] : labels[1]}
+    </span>
+  );
+}
+
+/** Menu do ativo (⋯ do gráfico no celular): folha inferior com grupos, ícones e subpáginas. */
 export function MobileChartMenu(p: MenuProps) {
   const [page, setPage] = useState<'main' | 'objects' | 'settings'>('main');
   const [drawings, setDrawings] = useState<DrawingItem[]>([]);
+  const [shown, setShown] = useState(false);
   const act = (fn: () => void) => () => { p.onClose(); fn(); };
   const refresh = () => setDrawings(p.getDrawings());
 
+  // Entrada suave: um quadro depois de montar, para a transição pegar.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  const title = page === 'objects' ? 'Objetos' : page === 'settings' ? 'Configurações' : p.symbol;
+
   return (
-    <div className="fixed inset-0 z-[240] flex items-end bg-black/70" onClick={p.onClose}>
+    <div
+      className={`fixed inset-0 z-[240] flex items-center justify-center bg-black/65 p-5 backdrop-blur-md transition-opacity duration-200 ${shown ? 'opacity-100' : 'opacity-0'}`}
+      onClick={p.onClose}
+    >
       <div
-        className="mx-auto w-full max-w-md space-y-2 rounded-t-2xl border-t border-gray-800 bg-[#101010] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+        className={`relative w-full max-w-[360px] overflow-hidden rounded-[32px] border border-white/10 bg-gradient-to-b from-[#181b22] to-[#0b0c0f] shadow-[0_30px_80px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.02)] transition-all duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1.2)] ${shown ? 'scale-100 opacity-100' : 'scale-90 opacity-0'}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label={`Menu de ${p.symbol}`}
       >
-        {page === 'main' ? (
-          <>
-            <p className="px-1 pb-1 text-xs font-bold uppercase tracking-widest text-gray-500">{p.symbol}</p>
-            <button type="button" className={row} onClick={act(p.onToggleTicket)}>
-              <span>Negociação</span>
-              <span className="text-xs font-bold text-gray-400">{p.ticketOpen ? 'RECOLHER' : 'ABRIR'}</span>
-            </button>
-            <button type="button" className={row} onClick={act(p.onIndicators)}>Indicadores</button>
-            <button type="button" className={row} onClick={() => { refresh(); setPage('objects'); }}>Objetos</button>
-            <button type="button" className={row} onClick={() => setPage('settings')}>Configurações</button>
-            <button type="button" className="flex h-12 w-full items-center justify-center rounded-xl bg-white/10 text-[15px] font-bold text-gray-300 active:bg-white/20" onClick={p.onClose}>Cancelar</button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="flex h-10 items-center gap-1 px-1 text-sm font-bold text-blue-400" onClick={() => setPage('main')}>
-              <ChevronLeft className="h-4 w-4" /> {page === 'objects' ? 'Objetos' : 'Configurações'}
-            </button>
+        {/* brilho sutil no topo */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_70%)]" />
 
-            {page === 'objects' && (
-              <>
-                <button type="button" className={row} onClick={act(p.onToggleDrawingTools)}>
-                  <span>Ferramentas de desenho</span>
-                  <span className="text-xs font-bold text-gray-400">{p.drawingToolsOpen ? 'ESCONDER' : 'MOSTRAR'}</span>
-                </button>
-                <button type="button" className={row} onClick={p.onToggleHidden}><span>Ocultar objetos</span><Toggle on={p.drawingsHidden} /></button>
-                <button type="button" className={row} onClick={p.onToggleLocked}><span>Travar objetos</span><Toggle on={p.drawingsLocked} /></button>
-                <div className="max-h-[32dvh] space-y-1 overflow-y-auto">
-                  {drawings.length === 0 && <p className="px-2 py-3 text-center text-sm text-gray-500">Nenhum objeto no gráfico.</p>}
-                  {drawings.map((d) => (
-                    <div key={d.id} className="flex h-11 items-center justify-between rounded-lg bg-white/5 pl-4 pr-1 text-sm text-gray-200">
-                      <span className="truncate">{d.label}</span>
-                      <button type="button" aria-label={`Apagar ${d.label}`} className="flex h-10 w-10 items-center justify-center text-red-400 active:bg-white/10" onClick={() => { p.onDeleteDrawing(d.id); refresh(); }}>
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                {drawings.length > 0 && (
-                  <button type="button" className="flex h-12 w-full items-center justify-center rounded-xl bg-red-500/15 text-[15px] font-bold text-red-300 active:bg-red-500/25" onClick={() => { p.onDeleteAll(); refresh(); }}>
-                    Apagar todos
-                  </button>
+        <header className="relative flex items-center gap-2 px-5 pb-3 pt-5">
+          {page !== 'main' ? (
+            <button type="button" onClick={() => setPage('main')} aria-label="Voltar" className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-slate-300 active:bg-white/15">
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          ) : (
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/15 text-blue-300 ring-1 ring-inset ring-blue-400/25">
+              <Activity className="h-[18px] w-[18px]" />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[17px] font-bold leading-tight text-white">{title}</p>
+            <p className="text-[11px] font-medium text-slate-500">{page === 'main' ? 'Opções do gráfico' : p.symbol}</p>
+          </div>
+          <button type="button" onClick={p.onClose} aria-label="Fechar" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-slate-400 active:bg-white/15">
+            <X className="h-[18px] w-[18px]" />
+          </button>
+        </header>
+
+        <div className="relative max-h-[68dvh] space-y-4 overflow-y-auto px-4 pb-5">
+          {page === 'main' && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <Tile icon={Activity} tone="blue" title="Indicadores" subtitle="Médias, MACD…" onClick={act(p.onIndicators)} />
+                <Tile icon={Shapes} tone="violet" title="Objetos" subtitle="Desenhos" onClick={() => { refresh(); setPage('objects'); }} />
+                <Tile icon={Rewind} tone="amber" title="Replay" subtitle="Vela a vela" onClick={act(p.onReplay)} />
+                <Tile icon={Settings2} tone="slate" title="Ajustes" subtitle="Grade, níveis…" onClick={() => setPage('settings')} />
+              </div>
+              <button
+                type="button"
+                onClick={act(p.onToggleTicket)}
+                className="flex h-14 w-full items-center gap-3 rounded-full border border-emerald-400/20 bg-gradient-to-r from-emerald-500/20 to-emerald-500/5 pl-2 pr-4 text-left active:scale-[0.98] transition-transform"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/25 text-emerald-300"><ArrowDownUp className="h-[18px] w-[18px]" /></span>
+                <span className="flex-1 text-[15px] font-semibold text-white">Boleta</span>
+                <Pill on={p.ticketOpen} labels={['ABERTA', 'FECHADA']} />
+              </button>
+            </>
+          )}
+
+          {page === 'objects' && (
+            <>
+              <Group>
+                <Row icon={PenLine} tone="violet" title="Ferramentas de desenho" subtitle="Barra de desenho no gráfico" trailing={<Pill on={p.drawingToolsOpen} labels={['VISÍVEL', 'OCULTA']} />} onClick={act(p.onToggleDrawingTools)} />
+                <Row icon={EyeOff} tone="slate" title="Ocultar objetos" trailing={<Toggle on={p.drawingsHidden} />} onClick={p.onToggleHidden} />
+                <Row icon={Lock} tone="amber" title="Travar objetos" trailing={<Toggle on={p.drawingsLocked} />} onClick={p.onToggleLocked} />
+              </Group>
+
+              <Group label={`No gráfico · ${drawings.length}`}>
+                {drawings.length === 0 ? (
+                  <div className="flex flex-col items-center gap-2 px-4 py-7 text-center">
+                    <Layers className="h-7 w-7 text-slate-600" />
+                    <p className="text-sm text-slate-500">Nenhum objeto desenhado.</p>
+                  </div>
+                ) : (
+                  <div className="max-h-[30dvh] divide-y divide-white/[0.05] overflow-y-auto">
+                    {drawings.map((d) => (
+                      <div key={d.id} className="flex h-12 items-center justify-between gap-2 pl-4 pr-1.5">
+                        <span className="truncate text-sm font-medium text-slate-200">{d.label}</span>
+                        <button type="button" aria-label={`Apagar ${d.label}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-rose-400 active:bg-rose-500/15" onClick={() => { p.onDeleteDrawing(d.id); refresh(); }}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 )}
-              </>
-            )}
+              </Group>
 
-            {page === 'settings' && (
-              <>
-                <button type="button" className={row} onClick={p.onToggleGrid}><span>Grade</span><Toggle on={p.gridOn} /></button>
-                <button type="button" className={row} onClick={p.onToggleSr}><span>Suportes e resistências</span><Toggle on={p.srOn} /></button>
-                <button type="button" className={row} onClick={act(p.onReplay)}>Replay de mercado</button>
-                <button type="button" className={row} onClick={act(p.onBacktest)}>Backtest</button>
-              </>
-            )}
-          </>
-        )}
+              {drawings.length > 0 && (
+                <button type="button" className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/20 bg-rose-500/10 text-[15px] font-bold text-rose-300 active:bg-rose-500/20" onClick={() => { p.onDeleteAll(); refresh(); }}>
+                  <Trash2 className="h-4 w-4" /> Apagar todos
+                </button>
+              )}
+            </>
+          )}
+
+          {page === 'settings' && (
+            <>
+              <Group label="Exibição">
+                <Row icon={Grid3x3} tone="slate" title="Grade" trailing={<Toggle on={p.gridOn} />} onClick={p.onToggleGrid} />
+                <Row icon={Layers} tone="cyan" title="Suportes e resistências" subtitle="Zonas no gráfico" trailing={<Toggle on={p.srOn} />} onClick={p.onToggleSr} />
+              </Group>
+              <Group label="Estudo">
+                <Row icon={Rewind} tone="amber" title="Replay de mercado" subtitle="Rever o preço vela a vela" onClick={act(p.onReplay)} />
+                <Row icon={FlaskConical} tone="rose" title="Backtest" subtitle="Testar a estratégia no histórico" onClick={act(p.onBacktest)} />
+              </Group>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

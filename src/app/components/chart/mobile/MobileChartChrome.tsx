@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, ArrowDownUp, CandlestickChart, ChevronDown, History, LayoutDashboard, Menu, MoreHorizontal, Pencil, Settings as SettingsIcon } from 'lucide-react';
+import { SlidersHorizontal, Activity, ArrowDownUp, CandlestickChart, ChevronDown, History, LayoutDashboard, Menu, MoreHorizontal, Pencil, Settings as SettingsIcon } from 'lucide-react';
 
 interface TopBarProps {
   symbol: string;
@@ -104,5 +104,29 @@ export function MobileChartTabBar({ ticketOpen, openPositions, onToggleTicket, o
       {tab('Histórico', History, () => onNavigate?.('performance'))}
       {tab('Ajustes', SettingsIcon, () => onNavigate?.('settings'))}
     </nav>
+  );
+}
+
+/**
+ * Botão flutuante de ajustes do gráfico (celular): pastilha de vidro com anel
+ * em degradê que gira devagar. Abre o menu central de opções.
+ */
+export function MobileChartAdjustButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Ajustes do gráfico"
+      className="group absolute bottom-4 right-[4.5rem] z-[60] h-14 w-14 rounded-full transition-transform duration-150 active:scale-90"
+    >
+      {/* anel em degradê girando */}
+      <span className="absolute inset-0 animate-[spin_6s_linear_infinite] rounded-full bg-[conic-gradient(from_0deg,#3b82f6,#8b5cf6,#10b981,#f59e0b,#3b82f6)] opacity-90 blur-[0.5px]" />
+      {/* brilho */}
+      <span className="absolute -inset-2 rounded-full bg-[radial-gradient(circle,rgba(99,102,241,0.35),transparent_65%)]" />
+      {/* miolo de vidro */}
+      <span className="absolute inset-[3px] flex items-center justify-center rounded-full bg-[#0d0f14]/90 backdrop-blur-md">
+        <SlidersHorizontal className="h-6 w-6 text-white" strokeWidth={2} />
+      </span>
+    </button>
   );
 }

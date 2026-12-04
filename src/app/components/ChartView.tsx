@@ -527,7 +527,7 @@ import { analyzeSmc, type SmcZone, type Candle } from '@/app/services/smc';
 import { OrderTicket } from '@/app/components/trading/OrderTicket';
 import { useIsPhone } from '@/app/hooks/useIsPhone';
 import { useTouchAxes } from '@/app/components/chart/mobile/useTouchAxes';
-import { MobileChartTopBar } from '@/app/components/chart/mobile/MobileChartChrome';
+import { MobileChartTopBar, MobileChartAdjustButton } from '@/app/components/chart/mobile/MobileChartChrome';
 import { MobileChartMenu, type DrawingItem } from '@/app/components/chart/mobile/MobileChartMenu';
 import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
 import { OpenPositionsSummary } from './chart/OpenPositionsSummary';
@@ -8981,6 +8981,7 @@ export function ChartView({
             {/* 2026-12-02: total das operações abertas (todos os ativos). Irmão do
                 container da klinecharts, nunca filho (mesmo motivo dos chips). */}
             {!isPhone && <OpenPositionsSummary orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />}
+            {isPhone && !mobileMenuOpen && <MobileChartAdjustButton onClick={() => setMobileMenuOpen(true)} />}
 
             {/* 🐛 FIX 2026-09-02: antes o gráfico ficava mudo (canvas em branco, sem
                 nenhum aviso) enquanto os candles não chegavam ou quando a busca falhava
