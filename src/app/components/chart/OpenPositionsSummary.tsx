@@ -13,6 +13,8 @@ interface Props {
   orders: TradeVisual[];
   selectedSymbol: string;
   onSelectSymbol: (symbol: string) => void;
+  /** Celular: no fluxo da página, largura total, nunca por cima do gráfico. */
+  inline?: boolean;
 }
 
 interface Row {
@@ -27,7 +29,7 @@ interface Row {
 const usd = (v: number) =>
   `${v >= 0 ? '+' : '-'}$${Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol }: Props) {
+export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol, inline = false }: Props) {
   const [expanded, setExpanded] = useState(false);
 
   const { rows, total } = useMemo(() => {
@@ -55,11 +57,13 @@ export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol }:
   const pnlColor = (v: number) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-red-400' : 'text-slate-300');
 
   return (
-    <div className="absolute left-2 top-2 z-[55] select-none rounded-md border border-gray-700/80 bg-black/80 text-[11px] text-slate-300 shadow-lg backdrop-blur-sm">
+    <div className={inline
+      ? 'relative z-[60] shrink-0 select-none border-b border-gray-800 bg-[#0a0a0a] text-[11px] text-slate-300'
+      : 'absolute left-2 top-2 z-[55] select-none rounded-md border border-gray-700/80 bg-black/80 text-[11px] text-slate-300 shadow-lg backdrop-blur-sm'}>
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-3 px-2.5 py-1.5 hover:bg-white/5"
+        className={`flex items-center gap-3 px-2.5 py-1.5 hover:bg-white/5 ${inline ? 'w-full' : ''}`}
         title="Total das operações abertas (todos os ativos)"
       >
         <span className="font-bold tracking-wider text-slate-400">ABERTAS</span>

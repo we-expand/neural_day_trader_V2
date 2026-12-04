@@ -785,13 +785,8 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
     );
     const stepper = 'flex h-7 w-7 items-center justify-center rounded bg-white/5 text-slate-300 active:bg-white/15';
     return (
-      <div className="shrink-0 select-none border-t border-gray-800 bg-[#0a0a0a]" data-testid="order-ticket-dock">
-        <button type="button" onClick={onCollapse} className="flex h-10 w-full items-center justify-center gap-2 text-slate-400 active:bg-white/10" aria-label="Recolher boleta">
-          <ChevronDown className="h-4 w-4" />
-          <span className={`text-[9px] font-bold tracking-widest ${executionMode === 'LIVE' ? 'text-red-300' : 'text-blue-300'}`}>{executionMode}</span>
-        </button>
-
-        <div className="flex items-center gap-1.5 px-2 pb-2">
+      <div className="shrink-0 select-none border-b border-gray-800 bg-[#0a0a0a]" data-testid="order-ticket-dock">
+        <div className="flex items-center gap-1.5 px-2 pt-2">
           {dockSide('SELL')}
           <div className="flex shrink-0 flex-col items-center">
             <input
@@ -819,12 +814,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
         )}
 
         <div className="max-h-28 overflow-y-auto">
-          {otherSymbolPositionsBySymbol.map(({ symbol: otherSymbol, count }) => (
-            <button key={otherSymbol} type="button" onClick={() => setSelectedAsset(otherSymbol)} className="flex w-full justify-between border-t border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-[10px] font-bold text-amber-200">
-              <span>⚠ {count > 1 ? `${count}x ` : ''}posição aberta em {otherSymbol}</span>
-              <span className="underline">ver</span>
-            </button>
-          ))}
+          {/* Avisos "posição aberta em X" saíram do celular: o resumo ABERTAS logo abaixo já lista e navega. */}
           {symbolPositions.map((pos) => {
             const pnl = pos.currentProfit ?? 0;
             return (
@@ -850,6 +840,11 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
           })}
         </div>
         {guardPanel}
+        {/* Boleta no topo do gráfico: a alça de recolher fica embaixo, seta pra cima. */}
+        <button type="button" onClick={onCollapse} className="flex h-7 w-full items-center justify-center gap-2 border-t border-white/5 text-slate-400 active:bg-white/10" aria-label="Recolher boleta">
+          <ChevronUp className="h-4 w-4" />
+          <span className={`text-[9px] font-bold tracking-widest ${executionMode === 'LIVE' ? 'text-red-300' : 'text-blue-300'}`}>{executionMode}</span>
+        </button>
       </div>
     );
   }

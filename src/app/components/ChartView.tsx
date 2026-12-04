@@ -527,7 +527,7 @@ import { analyzeSmc, type SmcZone, type Candle } from '@/app/services/smc';
 import { OrderTicket } from '@/app/components/trading/OrderTicket';
 import { useIsPhone } from '@/app/hooks/useIsPhone';
 import { useTouchAxes } from '@/app/components/chart/mobile/useTouchAxes';
-import { MobileChartTopBar, MobileChartTabBar } from '@/app/components/chart/mobile/MobileChartChrome';
+import { MobileChartTopBar } from '@/app/components/chart/mobile/MobileChartChrome';
 import { MobileChartMenu, type DrawingItem } from '@/app/components/chart/mobile/MobileChartMenu';
 import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
 import { OpenPositionsSummary } from './chart/OpenPositionsSummary';
@@ -8439,7 +8439,32 @@ export function ChartView({
             onToggleDrawing={() => setMobileDrawingOpen((v) => !v)}
             onMenu={() => setMobileMenuOpen(true)}
           />
-        ) : (
+        ) : null}
+        {/* 📱 2026-12-04 (pedido do Cleber): boleta no TOPO do gráfico e resumo das
+            posições abertas no fluxo da página (antes flutuava por cima das velas).
+            Barra de navegação inferior (Painel/Gráfico/...) removida: o menu ☰ já navega. */}
+        {isPhone && (
+          <>
+            {mobileTicketOpen ? (
+              <OrderTicket variant="dock" symbol={selectedSymbol} currentPrice={currentPrice} onCollapse={toggleMobileTicket} />
+            ) : (
+              // Alça sempre visível: a boleta recolhida nunca some sem deixar como reabrir.
+              <button
+                type="button"
+                onClick={toggleMobileTicket}
+                aria-label="Abrir boleta"
+                className="flex h-9 shrink-0 items-center justify-center gap-2 border-b border-gray-800 bg-[#0a0a0a] text-[10px] font-bold tracking-widest text-slate-400 active:bg-white/10"
+              >
+                <ChevronDown className="h-4 w-4" />
+                BOLETA
+              </button>
+            )}
+            {activeOrders.length > 0 && (
+              <OpenPositionsSummary inline orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />
+            )}
+          </>
+        )}
+        {!isPhone && (
           <>
         {/* Header with Price - ALWAYS VISIBLE */}
         <div className="h-20 border-b border-gray-800 px-6 flex items-center justify-between bg-black shrink-0 z-30">
@@ -8955,7 +8980,7 @@ export function ChartView({
 
             {/* 2026-12-02: total das operações abertas (todos os ativos). Irmão do
                 container da klinecharts, nunca filho (mesmo motivo dos chips). */}
-            <OpenPositionsSummary orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />
+            {!isPhone && <OpenPositionsSummary orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />}
 
             {/* 🐛 FIX 2026-09-02: antes o gráfico ficava mudo (canvas em branco, sem
                 nenhum aviso) enquanto os candles não chegavam ou quando a busca falhava
@@ -9232,7 +9257,7 @@ export function ChartView({
                 suspeita forte de alguma camada do gráfico (canvas de crosshair/
                 desenho, gerenciada fora do React pela klinecharts) capturando o
                 clique por cima. Isto elimina essa hipótese de vez. */}
-            {!isPhone && (
+            {!isPhone && !showStrategyBuilder && (
             <div className="absolute top-[17px] right-[99px] z-[220] flex flex-col items-end gap-2">
               <div className="pointer-events-auto">
                 <OrderTicket symbol={selectedSymbol} currentPrice={currentPrice} />
@@ -9304,32 +9329,6 @@ export function ChartView({
             onReplay={() => setShowBacktestReplay((v) => !v)}
             onBacktest={() => setShowBacktestConfig(true)}
           />
-        )}
-
-        {/* 📱 Boleta e navegação no fluxo da página: empurram o gráfico, nunca cobrem. */}
-        {isPhone && (
-          <>
-            {mobileTicketOpen ? (
-              <OrderTicket variant="dock" symbol={selectedSymbol} currentPrice={currentPrice} onCollapse={toggleMobileTicket} />
-            ) : (
-              // Alça sempre visível: a boleta recolhida nunca some sem deixar como reabrir.
-              <button
-                type="button"
-                onClick={toggleMobileTicket}
-                aria-label="Abrir boleta"
-                className="flex h-10 shrink-0 items-center justify-center gap-2 border-t border-gray-800 bg-[#0a0a0a] text-[10px] font-bold tracking-widest text-slate-400 active:bg-white/10"
-              >
-                <ChevronDown className="h-4 w-4 rotate-180" />
-                BOLETA
-              </button>
-            )}
-            <MobileChartTabBar
-              ticketOpen={mobileTicketOpen}
-              openPositions={activeOrders.length}
-              onToggleTicket={toggleMobileTicket}
-              onNavigate={onNavigate}
-            />
-          </>
         )}
 
         {/* Indicators Modal — centralizado na tela, maior que a antiga sidebar de 320px */}
