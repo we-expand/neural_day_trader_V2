@@ -15,6 +15,8 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-04, madrugada] Mobile: folha nova de Indicadores, linhas de posição viram cápsulas no eixo (toque espia 5 s), página de Objetos refeita; UKOUSD SHORT aberto com a mesma tese do stop de −US$9,04 de 03/12. Só frontend, não testado na tela, commit pendente.** Detalhe: [SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md](SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md).
+
 **[2026-12-03] LLM de volta à config de 01/12 (`.env.bak-20261202-pre-risco15`: NVIDIA Ultra, risco 3%, teto US$8, LIVE off); meta do Cleber = 70% de acerto, julgar em rodadas de 10 (acerto + líquido). Referência 01/12: 9/16 (56%), +US$25. Motor reiniciado ~12h20.** Detalhe: [SESSAO_2026-12-03_VOLTA_A_CONFIG_DE_01-12_E_META_70.md](SESSAO_2026-12-03_VOLTA_A_CONFIG_DE_01-12_E_META_70.md).
 
 **[2026-12-02, tarde] Transição demo→real: conectar a conta real desliga a IA; stop/fechamento de posição real agora vão à corretora (antes só no banco — bug grave); adoção de posições reais na conexão; tamanho proporcional ao saldo real. Latência medida (stream 0,6–1,9s, REST 2,1–2,7s). No ar: push `45b2cf84f`, deploy, restart 10:17 com peso ~US$4,25/entrada (escala com o saldo). IA ainda não ligada; monitoramento de 10 em 10 min em outra sessão.** Detalhe: [SESSAO_2026-12-02_TRANSICAO_REAL_POSICOES_LATENCIA_E_PESO.md](SESSAO_2026-12-02_TRANSICAO_REAL_POSICOES_LATENCIA_E_PESO.md).
