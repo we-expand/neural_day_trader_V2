@@ -777,10 +777,10 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
         type="button"
         disabled={submitting !== null}
         onClick={() => executeOrder(side)}
-        className={`flex h-14 flex-1 flex-col items-center justify-center rounded-lg disabled:opacity-40 ${side === 'SELL' ? 'bg-red-600 active:bg-red-500' : 'bg-emerald-600 active:bg-emerald-500'}`}
+        className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md disabled:opacity-40 ${side === 'SELL' ? 'bg-red-600 active:bg-red-500' : 'bg-emerald-600 active:bg-emerald-500'}`}
       >
         <span className="text-[10px] font-bold tracking-widest text-white/80">{side}</span>
-        {submitting === side ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <span className="font-mono text-base font-black leading-tight text-white">{priceLabel}</span>}
+        {submitting === side ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <span className="font-mono text-sm font-black leading-none text-white">{priceLabel}</span>}
       </button>
     );
     const stepper = 'flex h-7 w-7 items-center justify-center rounded bg-white/5 text-slate-300 active:bg-white/15';
@@ -788,7 +788,8 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
       <div className="shrink-0 select-none border-b border-gray-800 bg-[#0a0a0a]" data-testid="order-ticket-dock">
         <div className="flex items-center gap-1.5 px-2 pt-2">
           {dockSide('SELL')}
-          <div className="flex shrink-0 flex-col items-center">
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button type="button" onClick={() => adjustVolume(-step)} className={stepper} aria-label="Diminuir volume"><ChevronDown className="h-4 w-4" /></button>
             <input
               type="text"
               inputMode="decimal"
@@ -796,13 +797,10 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
               value={volumeInputText}
               onChange={(e) => handleVolumeInputChange(e.target.value)}
               onBlur={() => setVolumeInputText(volume.toFixed(2))}
-              className="h-7 w-[88px] bg-transparent text-center font-mono text-base text-white outline-none"
+              className="h-7 w-12 bg-transparent text-center font-mono text-sm text-white outline-none"
             />
-            <div className="flex items-center gap-1">
-              <button type="button" onClick={() => adjustVolume(-step)} className={stepper} aria-label="Diminuir volume"><ChevronDown className="h-4 w-4" /></button>
-              <button type="button" onClick={() => setExpanded(true)} className={stepper} aria-label="Limit, Stop, perda e lucro máximos"><Settings2 className="h-3.5 w-3.5" /></button>
-              <button type="button" onClick={() => adjustVolume(step)} className={stepper} aria-label="Aumentar volume"><ChevronUp className="h-4 w-4" /></button>
-            </div>
+            <button type="button" onClick={() => adjustVolume(step)} className={stepper} aria-label="Aumentar volume"><ChevronUp className="h-4 w-4" /></button>
+            <button type="button" onClick={() => setExpanded(true)} className={stepper} aria-label="Limit, Stop, perda e lucro máximos"><Settings2 className="h-3.5 w-3.5" /></button>
           </div>
           {dockSide('BUY')}
         </div>
