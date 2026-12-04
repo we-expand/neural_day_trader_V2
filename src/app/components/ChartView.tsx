@@ -3086,6 +3086,10 @@ export function ChartView({
 
   // 📱 Toque simples no gráfico abre o menu do ativo (padrão do MT5). Não dispara em arraste,
   // nas réguas, com ferramenta de desenho ativa ou quando o toque selecionou um desenho.
+  // 📱 2026-12-04 (Cleber): enquanto um desenho está sendo feito (cada toque marca um ponto), o toque
+  // não abre o menu; libera um instante depois de terminar o desenho.
+  const drawingBusyUntilRef = useRef(0);
+  const drawingTapAtRef = useRef(0);
   const tapMenuStateRef = useRef({ phone: false, tool: activeTool as any, drawing: false });
   tapMenuStateRef.current = { phone: isPhone, tool: activeTool as any, drawing: mobileDrawingOpen };
   useEffect(() => {
@@ -3101,6 +3105,7 @@ export function ChartView({
       const touch = e.changedTouches[0];
       const chart = chartInstanceRef.current;
       if (!s0 || !touch || !chart || !st.phone || st.drawing) return;
+      if (Date.now() < drawingBusyUntilRef.current) return;
       if (!['crosshair', 'point', 'arrow', null, undefined].includes(st.tool)) return;
       if (Date.now() - s0.t > 350 || Math.hypot(touch.clientX - s0.x, touch.clientY - s0.y) > 8) return;
       const inside = (el: Element | null | undefined) => {
@@ -3115,6 +3120,7 @@ export function ChartView({
       const before = selectedDrawingIdRef.current;
       setTimeout(() => {
         if (selectedDrawingIdRef.current !== before) return;
+        if (Date.now() - drawingTapAtRef.current < 400) return;
         setMobileMenuOpen(true);
       }, 60);
     };
@@ -4115,6 +4121,7 @@ export function ChartView({
   // antes, só fatorada pra ser reaproveitada nos dois lugares que criam overlay
   // (`createOverlay` inicial da toolbar e a recriação no restore).
   const buildDrawingOnClickHandler = (overlayName: string) => (event: any) => {
+    drawingTapAtRef.current = Date.now(); // 📱 toque num desenho não abre o menu do gráfico
     if (overlayName === 'infoLine') {
       const existingText = typeof event.overlay?.extendData === 'string' ? event.overlay.extendData : '';
       setInfoLineText(existingText);
@@ -4323,8 +4330,13 @@ export function ChartView({
         // em qualquer coordenada crua do mouse. Suporte nativo da klinecharts.
         mode: magnetActive ? OverlayMode.WeakMagnet : OverlayMode.Normal,
         onClick: buildDrawingOnClickHandler(overlayType),
-        ...buildStraightenHandlers(overlayType)
+        ...buildStraightenHandlers(overlayType),
+        onDrawEnd: (ev: any) => {
+          drawingBusyUntilRef.current = Date.now() + 800;
+          return (buildStraightenHandlers(overlayType) as any).onDrawEnd?.(ev) ?? false;
+        },
       });
+      drawingBusyUntilRef.current = Date.now() + 120000; // desenho em andamento (teto de 2 min se for abandonado)
       
       if (overlayId) {
         console.log('[ChartView] ✅ Overlay created with ID:', overlayId);
