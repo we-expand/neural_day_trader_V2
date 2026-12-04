@@ -15,7 +15,7 @@
 
 ## ▶ COMECE AQUI
 
-**[2026-12-04, madrugada] Mobile: folha nova de Indicadores, linhas de posição viram cápsulas no eixo (toque espia 5 s), página de Objetos refeita; UKOUSD SHORT aberto com a mesma tese do stop de −US$9,04 de 03/12. Só frontend, não testado na tela, commit pendente.** Detalhe: [SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md](SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md).
+**[2026-12-04, madrugada] Mobile: folha nova de Indicadores, linhas de posição viram cápsulas no eixo (toque espia 5 s), página de Objetos refeita; UKOUSD SHORT aberto com a mesma tese do stop de −US$9,04 de 03/12. Motor: degrau de Fibonacci atingido + lupa no 1m (vira = realiza/reversão com candle; rompe = segura), reiniciado ~01:00 de 04/12. Mobile: Adicionar objeto no menu, eixo mais justo, linha de entrada escura tracejada. Nada testado na tela, commits pendentes.** Detalhe: [SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md](SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md).
 
 **[2026-12-03] LLM de volta à config de 01/12 (`.env.bak-20261202-pre-risco15`: NVIDIA Ultra, risco 3%, teto US$8, LIVE off); meta do Cleber = 70% de acerto, julgar em rodadas de 10 (acerto + líquido). Referência 01/12: 9/16 (56%), +US$25. Motor reiniciado ~12h20.** Detalhe: [SESSAO_2026-12-03_VOLTA_A_CONFIG_DE_01-12_E_META_70.md](SESSAO_2026-12-03_VOLTA_A_CONFIG_DE_01-12_E_META_70.md).
 

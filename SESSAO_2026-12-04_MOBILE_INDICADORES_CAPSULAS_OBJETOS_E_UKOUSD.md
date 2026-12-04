@@ -42,3 +42,32 @@ git add src/app/components/chart/mobile/MobileIndicatorSheet.tsx src/app/compone
 git commit -m "feat(mobile): folha de indicadores, cápsulas de posição e página de Objetos"
 git push origin dev
 ```
+
+---
+
+## 5. Linha de entrada (compra/venda)
+- Primeiro pedido: cinza claro (`#cbd5e1`). Depois: "bem mais escura, delicada, pontilhada com pontilhados mais largos" → agora `#475569`, 1px, tracejado `[6,5]` (stop/alvo seguem com tracejado curto `[2,4]` no celular). Etiqueta continua verde (compra) / vermelha (venda); a cápsula do celular pega a cor da etiqueta. Interpretei "linha de preço" como a linha da ENTRADA — se era a linha laranja do preço atual, ajustar.
+
+## 6. UKOUSD — a IA vê o degrau de Fibonacci? (investigação)
+- Motor entregava só o PRÓXIMO degrau do corredor de 15m (61,8% em 92,92, ~1,3% abaixo); não havia aviso de "preço em cima de degrau".
+- A IA percebeu exaustão pelo estocástico (5m 17,96 / 1H 6,52 sobrevendidos) e tentou fechar a venda no zero a zero — bloqueada pela suspensão de fechamento discricionário (conselho, 11/09).
+- Comprar no degrau não existia: contra a 1H só REVERSAO com padrão de candle; o método tratava degrau como alvo da venda.
+- Lembrete: backtest de 14-15/10 = Fibonacci sem vantagem sobre o acaso.
+
+## 7. Opção A implementada (aprovada pelo Cleber) + "pode romper" + "lupa no micro"
+- `fibLive.ts`: `getFibStepHit` (preço a ≤ `MT5_FIB_STEP_ZONE_PCT`=0,15% de qualquer degrau 61,8/100/161,8% do 15m ou 1H em expansão) → campo `fibonacci.degrauAtingido` na cotação; `getMicroTrend` (lupa do 1m: estrutura das últimas 20 velas, inclinação da EMA9, fechamentos acima dela) → `degrauAtingido.lupa` com sinal MICRO_VIRANDO / A FAVOR DA PERNA / LATERAL.
+- Regra (`agent.ts`): no degrau, decidir pela VELA FECHADA + lupa. (a) SEGURA E VIRA (padrão de reversão, micro virando): realiza a posição a favor e pode entrar do outro lado mesmo contra a 1H com `setupType="REVERSAO"` + padrão. (b) ROMPE (vela fecha além, micro a favor): segura, alvo vai pro degrau seguinte. Só encostando / micro lateral: não abre nada.
+- `tools.ts`: única exceção à suspensão do fechamento discricionário — posição do lado da perna com degrau atingido (log `[FIB-DEGRAU]`). O código não confere o padrão de candle antes de liberar o fechamento (decisão fica com a IA).
+- Limiares (0,15%, 10×10 velas, 0,01%) são julgamento, sem validação.
+- `tsc` limpo, `npm run validate` ok. **Motor reiniciado ~01:00 BRT de 04/12 com autorização do Cleber** (1 processo, sessão `6dd86e32…`).
+
+## 8. Barra lateral de desenho e espaço vazio no eixo (celular)
+- Barra lateral escondida sempre no celular; Objetos → "Adicionar objeto" virou subpágina em grupos (Linhas, Canais, Fibonacci, Formas, Medição), no formato dos prints de referência. Ficaram de fora ferramentas que não desenham de verdade (Elliott, linhas de ciclo, canal de desvio padrão).
+- Espaço morto à direita: `setOffsetRightDistance(14)` no celular (era ~80px) e eixo Y 85→58px no celular.
+
+## Commits pendentes (Cleber)
+```bash
+git add src/app/components/ChartView.tsx src/app/components/chart/mobile/MobileChartMenu.tsx src/app/components/chart/mobile/MobileIndicatorSheet.tsx llm-active-brain/src/fibLive.ts llm-active-brain/src/tools.ts llm-active-brain/src/agent.ts SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md CLAUDE.md
+git commit -m "feat: mobile (objetos, eixo, linha de entrada) + degrau de Fibonacci com lupa no 1m"
+git push origin dev
+```
