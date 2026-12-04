@@ -1480,8 +1480,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // prejuizo realizado do dia (00:00 America/Sao_Paulo) ja bateu o teto
       // configurado. Nao fecha posicao existente, so impede abrir mais uma
       // no dia ruim.
+      // 2026-11-30 (Cleber), reaplicado 2026-12-04 apos a volta a 12/11: na DEMO o limite diario NAO existe (conta de treino); so vale com dinheiro real.
       const dailyLossLimitPct = session.userConfig?.dailyLossLimitPct;
-      if (dailyLossLimitPct != null) {
+      if (liveExecActive && dailyLossLimitPct != null) {
         const todayNetPnl = await getTodayRealizedPnl(session.sessionId);
         const balanceForLimit = await getMt5AccountBalance(session.sessionId);
         const lossPct = todayNetPnl < 0 ? (-todayNetPnl / balanceForLimit) * 100 : 0;
