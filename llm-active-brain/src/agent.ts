@@ -603,7 +603,10 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
        favor (o alvo passa a ser o degrau seguinte) e uma entrada nova a favor
        segue o ciclo de sempre (fechar além, retestar, RESISTIR).
    Sem nenhum dos dois ainda (preço só encostando), NÃO abra nada em cima do
-   degrau: espere a vela decidir.**
+   degrau: espere a vela decidir. Decida OLHANDO NA LUPA ("degrauAtingido.lupa",
+   tendência do 1m): micro virando contra a perna (fundos/topos invertendo,
+   média de 9 do 1m virando) confirma (a); micro ainda a favor da perna
+   confirma (b); micro lateral = ainda indeciso, espere.**
    Em expansão a favor, o código libera as travas de julgamento (extremo,
    MACD, momento, extremo do dia, R:R, alvo colado) e põe o alvo no degrau.
    Se uma entrada a favor foi recusada, tente o PRÓXIMO ativo da cesta que
