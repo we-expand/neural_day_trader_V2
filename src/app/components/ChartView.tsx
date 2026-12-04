@@ -528,6 +528,7 @@ import { OrderTicket } from '@/app/components/trading/OrderTicket';
 import { useIsPhone } from '@/app/hooks/useIsPhone';
 import { useTouchAxes } from '@/app/components/chart/mobile/useTouchAxes';
 import { MobileChartTopBar, MobileChartAdjustButton } from '@/app/components/chart/mobile/MobileChartChrome';
+import { MobileIndicatorSheet } from './chart/mobile/MobileIndicatorSheet';
 import { MobileChartMenu, type DrawingItem } from '@/app/components/chart/mobile/MobileChartMenu';
 import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
 import { OpenPositionsSummary } from './chart/OpenPositionsSummary';
@@ -9332,8 +9333,21 @@ export function ChartView({
           />
         )}
 
+        {/* Indicadores no celular: folha inferior própria, no padrão do menu mobile */}
+        {showIndicators && isPhone && (
+          <MobileIndicatorSheet
+            indicators={INDICATORS}
+            activeIds={activeIndicators}
+            getPlacement={(ind) => getIndicatorPlacement(ind as any)}
+            onAdd={(ind) => (isMovingAverageIndicator(ind as any) ? addMALineDirect(ind as any) : addGenericIndicatorInstance(ind as any))}
+            onRemove={(ind) => toggleIndicator(ind as any)}
+            onPlacement={(ind, pl) => changeIndicatorPlacement(ind as any, pl)}
+            onClose={() => setShowIndicators(false)}
+          />
+        )}
+
         {/* Indicators Modal — centralizado na tela, maior que a antiga sidebar de 320px */}
-        {showIndicators && (
+        {showIndicators && !isPhone && (
         <div
           className="fixed inset-0 z-[90] bg-black/60 flex items-center justify-center p-6"
           onClick={() => setShowIndicators(false)}
