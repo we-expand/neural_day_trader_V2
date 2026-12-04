@@ -613,7 +613,7 @@ const PositionLabelLineOverlay: OverlayTemplate = {
     const y = coordinates[0].y;
     const label = typeof overlay.extendData === 'function' ? overlay.extendData(overlay) : (overlay.extendData ?? '');
     if (positionLabelMode.compact && Date.now() > positionLabelMode.peekUntil) {
-      const color = overlay.styles?.line?.color ?? 'rgba(148,163,184,0.9)';
+      const color = overlay.styles?.text?.backgroundColor ?? overlay.styles?.line?.color ?? 'rgba(148,163,184,0.9)';
       return [
         { type: 'line', attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { size: 1, style: 'dashed', dashedValue: [2, 4] } },
         {
@@ -5702,7 +5702,7 @@ export function ChartView({
               return false;
             },
             styles: {
-              line: { color: isLong ? '#22c55e' : '#ef4444', style: 'solid', size: 1.5 },
+              line: { color: '#cbd5e1', style: 'solid', size: 1.5 }, // 2026-12-04: entrada (compra/venda) em cinza claro, pedido do Cleber
               text: {
                 color: '#ffffff',
                 backgroundColor: isLong ? 'rgba(34,197,94,0.92)' : 'rgba(239,68,68,0.92)',
