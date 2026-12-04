@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { FibExtensionIcon, FibRetracementIcon } from '../FibonacciIcons';
+import { FibChannelIcon, FibExtensionIcon, FibRetracementIcon, FibSpeedArcsIcon, FibSpeedFanIcon } from '../FibonacciIcons';
 import {
   Activity, ArrowDownUp, ChevronLeft, ChevronRight, EyeOff, FlaskConical, Grid3x3,
-  Eye, Layers, Lock, LockOpen, Minus, PenLine, Slash, TriangleRight, Type, Rewind, Settings2, Shapes, Trash2, X,
+  ArrowUpRight, Circle, Eye, GitFork, Layers, Ruler, Square, Triangle, Lock, LockOpen, Minus, PenLine, Slash, TriangleRight, Type, Rewind, Settings2, Shapes, Trash2, X,
 } from 'lucide-react';
 
 export interface DrawingItem { id: string; label: string; type?: string; kind?: string }
@@ -125,9 +125,42 @@ function Pill({ on, labels }: { on: boolean; labels: [string, string] }) {
   );
 }
 
+
+const ic = 'h-[18px] w-[18px]';
+/** Ferramentas do "Adicionar objeto" (ids da barra de desenho; so as que desenham de verdade). */
+const ADD_GROUPS: { label: string; items: { id: string; label: string; icon: ReactNode }[] }[] = [
+  { label: 'Linhas', items: [
+    { id: 'vertical-line', label: 'Linha vertical', icon: <Minus className={`${ic} rotate-90`} strokeWidth={2.4} /> },
+    { id: 'horizontal-line', label: 'Linha horizontal', icon: <Minus className={ic} strokeWidth={2.4} /> },
+    { id: 'trendline', label: 'Linha de tendência', icon: <Slash className={ic} strokeWidth={2.4} /> },
+    { id: 'trend-angle', label: 'Tendência por ângulo', icon: <TriangleRight className={ic} /> },
+    { id: 'ray', label: 'Raio', icon: <ArrowUpRight className={ic} strokeWidth={2.2} /> },
+    { id: 'horizontal-ray', label: 'Raio horizontal', icon: <ArrowUpRight className={`${ic} rotate-45`} strokeWidth={2.2} /> },
+  ] },
+  { label: 'Canais', items: [
+    { id: 'parallel-channel', label: 'Canal equidistante', icon: <Slash className={ic} strokeWidth={3.2} /> },
+    { id: 'regression-trend', label: 'Canal de regressão', icon: <FibChannelIcon className={ic} /> },
+    { id: 'pitchfork', label: 'Andrews Pitchfork', icon: <GitFork className={ic} /> },
+  ] },
+  { label: 'Fibonacci', items: [
+    { id: 'fib-retracement', label: 'Retração de Fibonacci', icon: <FibRetracementIcon className={ic} /> },
+    { id: 'fib-extension', label: 'Expansão de Fibonacci', icon: <FibExtensionIcon className={ic} /> },
+    { id: 'fib-fan', label: 'Leque de Fibonacci', icon: <FibSpeedFanIcon className={ic} /> },
+    { id: 'fib-speed-arcs', label: 'Arcos de Fibonacci', icon: <FibSpeedArcsIcon className={ic} /> },
+  ] },
+  { label: 'Formas', items: [
+    { id: 'rectangle', label: 'Retângulo', icon: <Square className={ic} fill="currentColor" /> },
+    { id: 'triangle', label: 'Triângulo', icon: <Triangle className={ic} fill="currentColor" /> },
+    { id: 'ellipse', label: 'Elipse', icon: <Circle className={ic} fill="currentColor" /> },
+  ] },
+  { label: 'Medição', items: [
+    { id: 'measure', label: 'Régua', icon: <Ruler className={ic} /> },
+  ] },
+];
+
 /** Menu do ativo (⋯ do gráfico no celular): folha inferior com grupos, ícones e subpáginas. */
 export function MobileChartMenu(p: MenuProps) {
-  const [page, setPage] = useState<'main' | 'objects' | 'settings'>('main');
+  const [page, setPage] = useState<'main' | 'objects' | 'settings' | 'add'>('main');
   const [drawings, setDrawings] = useState<DrawingItem[]>([]);
   const [shown, setShown] = useState(false);
   const act = (fn: () => void) => () => { p.onClose(); fn(); };
@@ -155,15 +188,15 @@ export function MobileChartMenu(p: MenuProps) {
         {/* brilho sutil no topo */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_70%)]" />
 
-        {page === 'objects' ? (
+        {page === 'objects' || page === 'add' ? (
         <header className="relative grid grid-cols-[44px_1fr_44px] items-center px-4 pb-3 pt-4">
-          <button type="button" onClick={() => setPage('main')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.06] text-slate-200 active:bg-white/15">
+          <button type="button" onClick={() => setPage(page === 'add' ? 'objects' : 'main')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.06] text-slate-200 active:bg-white/15">
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <p className="text-center text-[17px] font-bold text-white">Objetos</p>
-          <button type="button" disabled={drawings.length === 0} onClick={() => { p.onDeleteAll(); refresh(); }} aria-label="Apagar todos os objetos" className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-500 text-white shadow-[0_0_16px_rgba(59,130,246,0.45)] transition-opacity active:bg-blue-600 disabled:opacity-30 disabled:shadow-none">
+          <p className="text-center text-[17px] font-bold text-white">{page === 'add' ? 'Adicionar objeto' : 'Objetos'}</p>
+          {page === 'add' ? <span /> : <button type="button" disabled={drawings.length === 0} onClick={() => { p.onDeleteAll(); refresh(); }} aria-label="Apagar todos os objetos" className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-500 text-white shadow-[0_0_16px_rgba(59,130,246,0.45)] transition-opacity active:bg-blue-600 disabled:opacity-30 disabled:shadow-none">
             <Trash2 className="h-[18px] w-[18px]" />
-          </button>
+          </button>}
         </header>
         ) : (
         <header className="relative flex items-center gap-2 px-5 pb-3 pt-5">
@@ -226,7 +259,7 @@ export function MobileChartMenu(p: MenuProps) {
 
               {/* Adicionar */}
               <Group>
-                <Row icon={PenLine} tone="violet" title="Adicionar objeto" subtitle="Abre a barra de desenho" onClick={act(() => { if (!p.drawingToolsOpen) p.onToggleDrawingTools(); })} />
+                <Row icon={PenLine} tone="violet" title="Adicionar objeto" subtitle="Linhas, canais, Fibonacci, formas" onClick={() => setPage('add')} />
                 <Row icon={Type} tone="slate" title="Adicionar texto" subtitle="Toque no gráfico para escrever" onClick={() => p.onSelectTool('text')} />
               </Group>
 
@@ -278,6 +311,25 @@ export function MobileChartMenu(p: MenuProps) {
                   </div>
                 )}
               </section>
+            </>
+          )}
+
+          {page === 'add' && (
+            <>
+              {ADD_GROUPS.map((g) => (
+                <section key={g.label}>
+                  <p className="mb-1.5 px-1 text-[13px] font-bold text-slate-400">{g.label}</p>
+                  <div className="divide-y divide-white/[0.05] overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.035]">
+                    {g.items.map((t) => (
+                      <button key={t.id} type="button" onClick={() => p.onSelectTool(t.id)} className="flex h-[52px] w-full items-center gap-3.5 px-4 text-left transition-colors active:bg-white/[0.06]">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center text-blue-400">{t.icon}</span>
+                        <span className="flex-1 truncate text-[15px] font-medium text-white">{t.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+              <p className="px-1 text-[12px] leading-snug text-slate-500">Escolha a ferramenta e toque no gráfico para marcar os pontos.</p>
             </>
           )}
 

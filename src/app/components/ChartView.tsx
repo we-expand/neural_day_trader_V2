@@ -615,7 +615,7 @@ const PositionLabelLineOverlay: OverlayTemplate = {
     if (positionLabelMode.compact && Date.now() > positionLabelMode.peekUntil) {
       const color = overlay.styles?.text?.backgroundColor ?? overlay.styles?.line?.color ?? 'rgba(148,163,184,0.9)';
       return [
-        { type: 'line', attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { size: 1, style: 'dashed', dashedValue: [2, 4] } },
+        { type: 'line', attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: /^[▲▼]/u.test(String(label)) ? { size: 1, style: 'dashed', dashedValue: [6, 5] } : { size: 1, style: 'dashed', dashedValue: [2, 4] } },
         {
           type: 'text', key: 'chip', ignoreEvent: false,
           attrs: { x: bounding.width - 6, y, text: compactPositionLabel(String(label)), align: 'right', baseline: 'middle' },
@@ -5702,7 +5702,7 @@ export function ChartView({
               return false;
             },
             styles: {
-              line: { color: '#cbd5e1', style: 'solid', size: 1.5 }, // 2026-12-04: entrada (compra/venda) em cinza claro, pedido do Cleber
+              line: { color: '#475569', style: 'dashed', size: 1, dashedValue: [6, 5] }, // 2026-12-04 (Cleber): entrada escura, delicada, pontilhado largo
               text: {
                 color: '#ffffff',
                 backgroundColor: isLong ? 'rgba(34,197,94,0.92)' : 'rgba(239,68,68,0.92)',
@@ -6212,6 +6212,9 @@ export function ChartView({
       }
 
       console.log('[ChartView] ✅ Chart object created successfully:', chart);
+      // 📱 2026-12-04: no celular a folga à direita do último candle (default ~80px) somada ao eixo virava uma faixa
+      // vazia; deixa só um respiro curto para o candle em formação.
+      if (window.innerWidth < 768) { try { chart.setOffsetRightDistance(14); } catch { /* lib antiga */ } }
 
       // 🔴 FIX 2026-08-28: dispose()+init() acima recria o chart do zero — todo
       // overlay desenhado nele (inclusive as linhas de entrada/SL/TP de
@@ -6407,7 +6410,8 @@ export function ChartView({
         },
         yAxis: {
           show: true,
-          size: 85,
+          // 📱 2026-12-04 (Cleber: faixa vazia "sem preço" perto do eixo no celular): eixo mais justo no telefone.
+          size: typeof window !== 'undefined' && window.innerWidth < 768 ? 58 : 85,
           axisLine: {
             show: true,
             size: 1,
@@ -8701,7 +8705,7 @@ export function ChartView({
         }`}>
           {/* ✅ PROFESSIONAL DRAWING TOOLBAR - Barra vertical esquerda */}
           {/* No celular fica sempre montada (estado interno), só escondida. */}
-          <div className={isPhone && !mobileDrawingOpen ? 'hidden' : 'contents'}>
+          <div className={isPhone ? 'hidden' : 'contents'}>
           <DrawingToolbar
             onToolSelect={(tool) => {
               console.log('[ChartView] 🎨 Drawing tool category selected:', tool);
