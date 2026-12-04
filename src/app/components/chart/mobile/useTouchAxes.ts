@@ -18,7 +18,29 @@ export function useTouchAxes(containerRef: RefObject<HTMLDivElement | null>, cha
     type Gesture =
       | { kind: 'price'; axis: any; y: number; from: number; to: number }
       | { kind: 'time'; x: number; barSpace: number; offsetRight: number }
-      | { kind: 'pan'; axis: any; y: number; from: number; to: number; height: number };
+      | { kind: 'pan'; axis: any; y: number; from: number; to: number; height: number }
+      | { kind: 'draw'; overlay: any; paneId: string; moved: boolean };
+
+    // 📱 2026-12-04 (Cleber: "na Expansão de Fibonacci, ao tocar na bolinha de cima e arrastar, ela não vai para a direita"):
+    // com um desenho em andamento, a klinecharts só move o ponto pendente com MOUSE (mouseMoveEvent). No toque, arrastar
+    // virava rolagem do gráfico e o ponto ficava preso. Aqui o arraste leva o ponto pendente junto do dedo e, ao soltar,
+    // fixa o ponto (mesmo efeito do clique), avançando o desenho ou concluindo-o.
+    const progressOverlay = (chart: any): { overlay: any; paneId: string } | null => {
+      try {
+        const info = chart.getChartStore().getOverlayStore().getProgressInstanceInfo();
+        const overlay = info?.instance;
+        if (!overlay || !overlay.isDrawing() || overlay.isStart()) return null;
+        return { overlay, paneId: info.paneId };
+      } catch { return null; }
+    };
+    const fingerToPoint = (chart: any, paneId: string, x: number, y: number) => {
+      const main = chart.getDom(paneId, 'main');
+      if (!main) return null;
+      const r = main.getBoundingClientRect();
+      const res = chart.convertFromPixel([{ x: x - r.left, y: y - r.top }], { paneId });
+      const pt = Array.isArray(res) ? res[0] : res;
+      return pt && typeof pt.value === 'number' ? pt : null;
+    };
 
     let gesture: Gesture | null = null;
     let lastAxisTap = { time: 0, paneId: '' };
@@ -41,6 +63,12 @@ export function useTouchAxes(containerRef: RefObject<HTMLDivElement | null>, cha
       const chart = chartRef.current;
       if (!chart || e.touches.length !== 1) return;
       const { clientX: x, clientY: y } = e.touches[0];
+
+      const prog = progressOverlay(chart);
+      if (prog && inside(chart.getDom(prog.paneId, 'main'), x, y)) {
+        gesture = { kind: 'draw', overlay: prog.overlay, paneId: prog.paneId, moved: false };
+        return; // o toque simples continua com a lib (marca o ponto como antes)
+      }
 
       if (inside(chart.getDom('x_axis_pane'), x, y)) {
         const offsetRight = chart.getChartStore().getTimeScaleStore().getOffsetRightDistance();
@@ -85,6 +113,17 @@ export function useTouchAxes(containerRef: RefObject<HTMLDivElement | null>, cha
       const { clientX: x, clientY: y } = e.touches[0];
       e.preventDefault();
 
+      if (gesture.kind === 'draw') {
+        const pt = fingerToPoint(chart, gesture.paneId, x, y);
+        if (pt) {
+          gesture.overlay.eventMoveForDrawing(pt);
+          gesture.moved = true;
+          chart.updatePane?.(1);
+        }
+        e.stopPropagation(); // não deixa a lib rolar o gráfico
+        return;
+      }
+
       if (gesture.kind === 'time') {
         chart.setBarSpace(gesture.barSpace * Math.exp((x - gesture.x) / 200));
         // Mantém a margem direita em pixels: sem isso ela cresce junto e empurra os candles para fora.
@@ -105,17 +144,35 @@ export function useTouchAxes(containerRef: RefObject<HTMLDivElement | null>, cha
       }
     };
 
-    const onEnd = () => { gesture = null; };
+    const onEnd = (e: TouchEvent) => {
+      const g = gesture;
+      gesture = null;
+      if (!g || g.kind !== 'draw' || !g.moved) return;
+      const chart = chartRef.current;
+      if (!chart) return;
+      e.stopPropagation(); // arraste já tratado: a lib não deve ver isto como toque
+      try {
+        const overlay = g.overlay;
+        overlay.nextStep();
+        if (!overlay.isDrawing()) {
+          chart.getChartStore().getOverlayStore().progressInstanceComplete();
+          overlay.onDrawEnd?.({ overlay, figureKey: '', figureIndex: overlay.points.length - 1 });
+        }
+        chart.updatePane?.(1);
+      } catch (err) {
+        console.warn('[useTouchAxes] não foi possível fixar o ponto do desenho:', err);
+      }
+    };
 
     container.addEventListener('touchstart', onStart, { capture: true, passive: true });
     container.addEventListener('touchmove', onMove, { capture: true, passive: false });
-    container.addEventListener('touchend', onEnd);
-    container.addEventListener('touchcancel', onEnd);
+    container.addEventListener('touchend', onEnd, { capture: true });
+    container.addEventListener('touchcancel', onEnd, { capture: true });
     return () => {
       container.removeEventListener('touchstart', onStart, { capture: true });
       container.removeEventListener('touchmove', onMove, { capture: true });
-      container.removeEventListener('touchend', onEnd);
-      container.removeEventListener('touchcancel', onEnd);
+      container.removeEventListener('touchend', onEnd, { capture: true });
+      container.removeEventListener('touchcancel', onEnd, { capture: true });
     };
   }, [containerRef, chartRef]);
 }
