@@ -83,12 +83,6 @@ qualquer Setup; o Setup só muda o tamanho do alvo, nunca o método):
 4. Muitas perdas pequenas são o custo normal. Não afrouxe o critério para "operar mais" e não saia de uma boa
    posição por sinal contrário só do 5m/15m.
 
-## MACD perdendo força (regra do Cleber, 30/11)
-
-Não se faz a entrada quando o MACD estiver perdendo força: compra com as barras do MACD caindo, ou venda com as barras subindo,
-em 5m, 15m ou 1H, é proibida em qualquer setup (inclusive reversão e expansão de Fibonacci). A trava do código está
-desligada desde o fim do dia 30/11: cumprir a regra depende de você.
-
 ## 10. Lições em vídeo (30/11): contexto de entrada
 Servem para escolher o lugar e o momento. Não mudam o lado dado pelo 1H nem as seções 1 a 7 e a regra do MACD.
 Em conflito, valem aquelas. Os dados vêm no campo "licoes" de get_mt5_quote; se vier vazio ou não vier, não invente.

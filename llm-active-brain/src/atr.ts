@@ -1,6 +1,5 @@
 import { config } from "./config.js";
 import { analyzeSmc, type SmcZoneType } from "./smc.js";
-import { detectSweeps, fourHourOpen, dailyBias, powerOfThree, videoReadings, movingAverageSet } from "./lessonContext.js";
 import { classifyRegimeHmm, type HmmRegimeResult, HMM_STATE_TREND } from "./hmmRegime.js";
 import { getTickTrend, getTickVolatility, getMomentumAcceleration } from "./tickHistory.js";
 import { isWeekendMode } from "./assetBasket.js";
@@ -546,8 +545,7 @@ export function computeMarketDirection(
   // 1H e 4H pro mesmo lado = tendencia unica; 1H contra 4H = mercado bagunçado (DIVERGENTE: so REVERSAO confirmada);
   // so um deles com direcao = segue esse; nenhum = INDEFINIDO. Sem MACD disponivel cai no rotulo antigo.
   const macdSide = (m: MacdResult | null | undefined): "ALTA" | "BAIXA" | null => (m?.label === "ALTA" || m?.label === "BAIXA" ? m.label : null);
-  const weak1h = weak1hMacdReason(chain?.macd1h);
-  const m1h = weak1h ? null : macdSide(chain?.macd1h);
+  const m1h = macdSide(chain?.macd1h);
   const m4h = macdSide(chain?.macd4h);
   const chainAvailable = !!(chain && (chain.macd1h || chain.macd4h));
   let read1h: "ALTA" | "BAIXA" | null = labelRead1h;
@@ -556,7 +554,7 @@ export function computeMarketDirection(
     if (m1h && m4h) {
       if (m1h === m4h) read1h = m1h;
       else { read1h = null; chainConflict = true; }
-    } else read1h = weak1h ? null : (m1h ?? m4h); // 1H fraco = sem direcao, mesmo com a 4H tendo lado
+    } else read1h = m1h ?? m4h;
   }
   // 2026-10-16 (pedido do Cleber): a 1H DECIDE O LADO sozinha. O 5m deixou de votar: serve so de CONSULTA pra timing da
   // entrada (aparece no resumo como "5m a favor/contra"), nao muda o veredito. Antes (5m + 1H concordando) a LLM misturava
@@ -592,9 +590,7 @@ export function computeMarketDirection(
     agreement = `Lado pela 1H: ${summary}. Operar so VENDA (ou REVERSAO confirmada); o 5m e so consulta de entrada.`;
   } else {
     consensus = "INDEFINIDO";
-    agreement = weak1h
-      ? `Lado pela 1H: ${summary} -- 1H SEM DIRECAO (${weak1h}). Sem direcao no 1H NAO se opera.`
-      : `Lado pela 1H: ${summary} -- 1H sem direcao. Sem direcao no 1H NAO se opera.`;
+    agreement = `Lado pela 1H: ${summary} -- 1H sem direcao, sem lado imposto.`;
   }
 
   return { consensus, agreement, votesAlta, votesBaixa, signalsUsed };
@@ -647,20 +643,6 @@ function isVolumeEveningWindow(now: Date = new Date()): boolean {
   const nowUtcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
   const nowBrasiliaMin = (nowUtcMin - BRASILIA_UTC_OFFSET_HOURS * 60 + 24 * 60) % (24 * 60);
   return nowBrasiliaMin >= VOLUME_EVENING_START_BRASILIA_MIN && nowBrasiliaMin < VOLUME_EVENING_END_BRASILIA_MIN;
-}
-
-// 2026-11-16 (pedido do Cleber): "retirar o peso de validacao da LLM para
-// volume na abertura dos mercados -- toda vez que os mercados abrirem, mantem
-// ate 23h sem validacao por volume". Janela diaria em Brasilia, do inicio
-// (default 04h = abertura de Londres, 07:00 UTC) ate 23:00. Dentro dela o
-// volume deixa de contar como fator de confluencia nos gates de open_position
-// (tools.ts) e o LLM e avisado pra nao usa-lo. Fim de semana ja ignora volume
-// por isWeekendMode(). Ajustavel: MT5_VOLUME_FREE_START_HOUR_BRT /
-// MT5_VOLUME_FREE_END_HOUR_BRT. Fora da janela (23h-04h) volume vale como antes.
-export function isVolumeFreeWindow(now: Date = new Date()): boolean {
-  const nowUtcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const nowBrasiliaMin = (nowUtcMin - BRASILIA_UTC_OFFSET_HOURS * 60 + 24 * 60) % (24 * 60);
-  return nowBrasiliaMin >= config.mt5VolumeFreeStartHourBrt * 60 && nowBrasiliaMin < config.mt5VolumeFreeEndHourBrt * 60;
 }
 
 /**
@@ -730,37 +712,7 @@ export interface SupportResistance {
    */
   closedAboveResistance: boolean;
   closedBelowSupport: boolean;
-  /**
-   * 🔴 2026-12-03 (regra do Cleber): rompimento em 3 tempos -- (1) candle
-   * ROMPE e FECHA além do topo/fundo; (2) o candle SEGUINTE resiste (fecha
-   * ainda além do nível, não volta pra dentro); (3) entrada só quando o preço
-   * CONTINUA (passa a máxima/mínima desses 2 candles). Alvos = extensão de
-   * Fibonacci da perna (topo − fundo da faixa) projetada a partir do nível
-   * rompido: 61,8% (alvo 1, o que vai na ordem), 100% e 161,8%.
-   */
-  breakoutUp: BreakoutSetup | null;
-  breakoutDown: BreakoutSetup | null;
   lookbackMinutes: number;
-}
-
-export interface BreakoutSetup {
-  /** Nível rompido (topo para ALTA, fundo para BAIXA), calculado sem os 3 últimos candles. */
-  level: number;
-  /** Tamanho da perna usada na extensão (topo − fundo da faixa estabelecida). */
-  legSize: number;
-  /** Candle de rompimento fechou além do nível. */
-  breakoutClosed: boolean;
-  /** Candle seguinte também fechou além do nível (resistiu). */
-  heldNextCandle: boolean;
-  /** Preço que precisa ser ultrapassado pra valer a continuação (máx/mín dos 2 candles). */
-  triggerPrice: number;
-  /** Preço atual já passou o gatilho -- entrada liberada. */
-  continuationConfirmed: boolean;
-  /** Os 3 tempos cumpridos. */
-  entryValid: boolean;
-  target618: number;
-  target100: number;
-  target1618: number;
 }
 
 const SR_NEAR_LEVEL_THRESHOLD_PCT = 0.15;
@@ -839,50 +791,7 @@ export async function getSupportResistance(symbol: string, timeframe: SupportedT
     brokeBelowSupport: distanceToSupportPct < 0,
     closedAboveResistance,
     closedBelowSupport,
-    breakoutUp: computeBreakoutSetup(candles, "UP"),
-    breakoutDown: computeBreakoutSetup(candles, "DOWN"),
     lookbackMinutes: candles.length * (TIMEFRAME_MINUTES[timeframe] ?? 5),
-  };
-}
-
-/**
- * Rompimento em 3 tempos (Cleber, 03/12). Candles: [..faixa.., B, C, atual]
- * -- B = candle de rompimento (fechado), C = candle de resistência
- * (fechado), atual = em formação (só o preço dele conta, pra continuação).
- * A faixa exclui B, C e o atual, pra o nível não incluir o próprio rompimento.
- */
-function computeBreakoutSetup(candles: { high: number; low: number; close: number }[], dir: "UP" | "DOWN"): BreakoutSetup | null {
-  const n = candles.length;
-  if (n < 13) return null;
-  const range = candles.slice(0, n - 3);
-  const highs = range.map((c) => c.high).filter(Number.isFinite);
-  const lows = range.map((c) => c.low).filter(Number.isFinite);
-  if (!highs.length || !lows.length) return null;
-  const top = Math.max(...highs);
-  const bottom = Math.min(...lows);
-  const legSize = top - bottom;
-  if (!(legSize > 0)) return null;
-  const b = candles[n - 3], c = candles[n - 2], now = candles[n - 1];
-  if (![b?.close, c?.close, c?.high, c?.low, b?.high, b?.low, now?.close].every(Number.isFinite)) return null;
-  const up = dir === "UP";
-  const level = up ? top : bottom;
-  const breakoutClosed = up ? b.close > level : b.close < level;
-  const heldNextCandle = breakoutClosed && (up ? c.close > level : c.close < level);
-  const triggerPrice = up ? Math.max(b.high, c.high) : Math.min(b.low, c.low);
-  const continuationConfirmed = heldNextCandle && (up ? now.close > triggerPrice : now.close < triggerPrice);
-  const sign = up ? 1 : -1;
-  const r = (v: number) => Number(v.toFixed(6));
-  return {
-    level: r(level),
-    legSize: r(legSize),
-    breakoutClosed,
-    heldNextCandle,
-    triggerPrice: r(triggerPrice),
-    continuationConfirmed,
-    entryValid: breakoutClosed && heldNextCandle && continuationConfirmed,
-    target618: r(level + sign * 0.618 * legSize),
-    target100: r(level + sign * 1.0 * legSize),
-    target1618: r(level + sign * 1.618 * legSize),
   };
 }
 
@@ -967,10 +876,6 @@ export interface MacdResult {
   turning: "VIRANDO_PARA_CIMA" | "VIRANDO_PARA_BAIXO" | null;
   /** Últimos 3 valores do histograma (mais antigo → mais recente), pra auditoria/leitura do LLM. */
   histogramRecent: number[];
-  /** Ultimas 3 barras do MACD como o MT5 desenha (a linha EMA12-EMA26). */
-  lineRecent: number[];
-  /** ATR(14) do mesmo tempo grafico, em unidade de preco -- usado pra saber se a linha do MACD esta longe de zero. */
-  atr?: number | null;
 }
 
 const MACD_FAST_PERIOD = 12;
@@ -1075,33 +980,7 @@ export async function getMacd(symbol: string, timeframe: SupportedTimeframe = "5
     crossing,
     turning,
     histogramRecent: histogramRecent.map((h) => Number(h.toFixed(6))),
-    lineRecent: macdSeries.slice(-3).map((v) => Number(v.toFixed(6))),
-    atr: calculateAtr(candles, 14),
   };
-}
-
-/**
- * 2026-12-03 (pedido do Cleber, SPX500 LONG 20:52 BRT comprado com "1H ALTA" que era MACD +2,35 colado no zero e
- * histograma encolhendo 4,49 -> 4,48 -> 3,72): o 1H so DA LADO se a linha do MACD estiver LONGE de zero
- * (|MACD| >= MT5_DIR1H_MIN_MACD_ATR x ATR do 1H, padrao 0,25 -- limiar de julgamento, sem validacao) E nao estiver
- * perdendo forca (barras do MT5 voltando pro zero na ultima vela, ou histograma caindo 2 velas seguidas contra o lado).
- * Senao o 1H fica SEM DIRECAO, e sem direcao nao se opera (gate em tools.ts). Rollback: MT5_DIR1H_STRICT=false.
- */
-export function weak1hMacdReason(m: MacdResult | null | undefined): string | null {
-  if (!m || process.env.MT5_DIR1H_STRICT === "false") return null;
-  if (m.label !== "ALTA" && m.label !== "BAIXA") return null;
-  const minAtr = Number(process.env.MT5_DIR1H_MIN_MACD_ATR ?? 0.25);
-  if (m.atr != null && m.atr > 0 && Math.abs(m.macd) < minAtr * m.atr) {
-    return `MACD 1H ${m.macd.toFixed(2)} colado no zero (< ${minAtr} x ATR 1H ${m.atr.toFixed(2)})`;
-  }
-  const [, l1, l0] = m.lineRecent.length === 3 ? m.lineRecent : [NaN, NaN, NaN];
-  if (Number.isFinite(l1) && Number.isFinite(l0) && Math.abs(l0) < Math.abs(l1)) {
-    return `barras do MACD 1H voltando pro zero (${l1.toFixed(2)} -> ${l0.toFixed(2)})`;
-  }
-  if ((m.label === "ALTA" && m.turning === "VIRANDO_PARA_BAIXO") || (m.label === "BAIXA" && m.turning === "VIRANDO_PARA_CIMA")) {
-    return `histograma do MACD 1H perdendo forca (${m.histogramRecent.map((h) => h.toFixed(2)).join(" -> ")})`;
-  }
-  return null;
 }
 
 export interface SlowStochasticResult {
@@ -2128,76 +2007,4 @@ export async function getHmmMarketRegime(symbol: string, timeframe: SupportedTim
   const candles = await fetchRecentCandles(symbol, timeframe);
   if (!candles) return null;
   return classifyRegimeHmm(candles);
-}
-
-// 2026-11-18 (Cleber): "trabalhamos com a EMA9 e a SMA20: ou as medias estao viradas pra cima ou pra baixo; e o CRUZAMENTO delas
-// e muito importante". getMovingAverageDistance so da a distancia do preco; aqui sai a INCLINACAO de cada media, a ordem EMA9 x SMA20 e
-// o cruzamento recente (ate MA_CROSS_LOOKBACK velas atras), por timeframe. Nunca fabrica: sem candle suficiente, null.
-export interface MovingAverageState {
-  ema9: number;
-  sma20: number;
-  /** Inclinacao em MA_SLOPE_LOOKBACK velas; FLAT = variacao menor que MA_SLOPE_FLAT_RATIO do preco. */
-  ema9Slope: "ALTA" | "BAIXA" | "FLAT";
-  sma20Slope: "ALTA" | "BAIXA" | "FLAT";
-  /** EMA9 acima da SMA20 = ordem de alta; abaixo = baixa. */
-  order: "ALTA" | "BAIXA";
-  /** Cruzamento EMA9 x SMA20 dentro das ultimas MA_CROSS_LOOKBACK velas fechadas (null = nenhum). */
-  cross: { direction: "CRUZOU_PARA_CIMA" | "CRUZOU_PARA_BAIXO"; candlesAgo: number } | null;
-}
-const MA_SLOPE_LOOKBACK = 3;
-const MA_SLOPE_FLAT_RATIO = 0.00005;
-const MA_CROSS_LOOKBACK = 3;
-
-export async function getMovingAverageState(symbol: string, timeframe: SupportedTimeframe = "5m"): Promise<MovingAverageState | null> {
-  const candles = await fetchRecentCandles(symbol, timeframe);
-  if (!candles || candles.length < SMA20_PERIOD + MA_SLOPE_LOOKBACK + 1) return null;
-  const closes = candles.map((c) => c.close);
-  if (closes.some((v) => !Number.isFinite(v))) return null;
-  const ema = calculateEmaSeries(closes, EMA9_PERIOD);
-  const sma = calculateSmaSeries(closes, SMA20_PERIOD);
-  if (!ema) return null;
-  const n = closes.length - 1;
-  const price = closes[n];
-  const flat = price * MA_SLOPE_FLAT_RATIO;
-  const slope = (s: number[]): "ALTA" | "BAIXA" | "FLAT" => {
-    const d = s[n] - s[n - MA_SLOPE_LOOKBACK];
-    if (!Number.isFinite(d)) return "FLAT";
-    return Math.abs(d) <= flat ? "FLAT" : d > 0 ? "ALTA" : "BAIXA";
-  };
-  if (!Number.isFinite(ema[n]) || !Number.isFinite(sma[n])) return null;
-  let cross: MovingAverageState["cross"] = null;
-  for (let ago = 0; ago < MA_CROSS_LOOKBACK; ago++) {
-    const i = n - ago;
-    const diffNow = ema[i] - sma[i];
-    const diffPrev = ema[i - 1] - sma[i - 1];
-    if (!Number.isFinite(diffNow) || !Number.isFinite(diffPrev)) break;
-    if (diffPrev <= 0 && diffNow > 0) { cross = { direction: "CRUZOU_PARA_CIMA", candlesAgo: ago }; break; }
-    if (diffPrev >= 0 && diffNow < 0) { cross = { direction: "CRUZOU_PARA_BAIXO", candlesAgo: ago }; break; }
-  }
-  return { ema9: ema[n], sma20: sma[n], ema9Slope: slope(ema), sma20Slope: slope(sma), order: ema[n] >= sma[n] ? "ALTA" : "BAIXA", cross };
-}
-
-/**
- * 2026-11-30 (videoaulas do Cleber): contexto das licoes (ver lessonContext.ts). Cada parte vem null
- * quando nao ha vela real suficiente. A ultima vela (em formacao) fica fora da busca de varredura.
- */
-export async function getLessonContext(symbol: string, price: number) {
-  const m5 = await fetchRecentCandles(symbol, "5m");
-  const m15 = await fetchRecentCandles(symbol, "15m");
-  const h1 = await fetchRecentCandles(symbol, "1H");
-  const h4 = await fetchRecentCandles(symbol, "4H");
-  const h1Deep = await getDeepCandles(symbol, "1H", 220);
-  return {
-    varredura5m: m5 ? detectSweeps(m5.slice(0, -1)) : null,
-    varredura1H: h1 ? detectSweeps(h1.slice(0, -1)) : null,
-    vela4H: h4 ? fourHourOpen(h4, price) : null,
-    viesDiario: h1Deep ? dailyBias(h1Deep) : null,
-    // Video PO3 (acumulacao, manipulacao, distribuicao). 1H cobre o dia atual e o anterior inteiros.
-    po3: h1Deep ? powerOfThree(h1Deep.slice(0, -1), Date.now()) : null,
-    // Video BTG (IFR, topos/fundos, figuras, velas): so velas fechadas.
-    analise5m: m5 ? videoReadings(m5.slice(0, -1)) : null,
-    analise15m: m15 ? videoReadings(m15.slice(0, -1)) : null,
-    analise1H: h1Deep ? videoReadings(h1Deep.slice(0, -1)) : null,
-    medias1H: h1Deep ? movingAverageSet(h1Deep.slice(0, -1).map((x) => x.close)) : null,
-  };
 }

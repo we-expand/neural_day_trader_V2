@@ -6,9 +6,7 @@ import { applyEconomyChange, getBalanceUsd } from "./economy.js";
 import { getAccount, getQuote as getBinanceQuote, placeMarketOrder } from "./broker.js";
 import { mirrorBuy, mirrorSell, openMt5Position, closeMt5Position, increaseMt5Position, listMt5OpenPositions, getRecentClosedTrades, getMt5AccountBalance, getTodayRealizedPnl, getTrialAbortReason, getEntriesCountLast24h, getEntriesTodayBySymbol, enforceMt5StopsAndTargets, type UserTradingConfig } from "./neuralBridge.js";
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
-import { evaluateMtfConfluence } from "./mtfConfluence.js";
-import { macdLosingForce } from "./macdForce.js";
-import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getMovingAverageState, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow, isVolumeFreeWindow, getLessonContext } from "./atr.js";
+import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow } from "./atr.js";
 import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from "./hmmRegime.js";
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
 import { MT5_ASSET_BASKET, LOT_SIZE, MIN_LOTS, isSymbolTradable, getCorrelatedGroup, isWeekendMode } from "./assetBasket.js";
@@ -16,9 +14,8 @@ import { checkReasoningConsistency } from "./reasoningValidator.js";
 import { runTradingDesk, getRecentDeskRejection, rememberDeskRejection, type DeskRiskFacts } from "./desk.js";
 import { linkDeskDecisionToTrade } from "./deskStore.js";
 import { estimateCommissionUsd } from "./commissionModel.js";
-import { getFibLive, getFibState, getFibStepHit } from "./fibLive.js";
+import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
-import { getDayRolloverStatus } from "./dayRollover.js";
 import { planExpansion } from "./expansionPlan.js";
 import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 
@@ -28,22 +25,10 @@ import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiv
  * indicadores, S/R, ATR do stop e alvo saem todos da 1H, e o 5m fica so de consulta de timing (ja entra pela cadeia de direcao).
  * Demais alvos seguem o "Timeframe Operacional" do Setup. Rollback: MT5_BIG_TARGET_MEASURE_1H=false.
  */
-/** Marca no raciocinio da entrada: posicao do teste MEDIO 30m tem saida FIXA (neuralBridge pula breakeven/trailing/parcial). */
-export const MEDIO30M_EXIT_TAG = "[SAIDA_FIXA_MEDIO30M]";
-
 function measurementTimeframe(userConfig: { timeframe?: string | null; targetPoints?: string | null } | null | undefined, setupType?: string | null): import("./atr.js").SupportedTimeframe {
   if (setupType === "PMI_REACAO" && process.env.MT5_BIG_TARGET_MEASURE_1H !== "false") return "1H"; // PMI: stop/alvo de pontos medios/grandes, medidos na 1H
   if (userConfig?.targetPoints === "MUITOS" && process.env.MT5_BIG_TARGET_MEASURE_1H !== "false") return "1H";
   return (userConfig?.timeframe ?? "5m") as import("./atr.js").SupportedTimeframe;
-}
-
-async function checkMacdForce(symbol: string, side: "LONG" | "SHORT"): Promise<string | null> {
-  if (process.env.MT5_MACD_FORCE_GATE === "false") return null;
-  const tfs = (process.env.MT5_MACD_FORCE_TFS ?? "5m,15m,1H").split(",").map((t) => t.trim()) as import("./atr.js").SupportedTimeframe[];
-  const readings = await Promise.all(tfs.map(async (tf) => ({ tf, bars: (await getMacd(symbol, tf).catch(() => null))?.lineRecent ?? null })));
-  const lost = macdLosingForce(side, readings);
-  console.log(`[MACD-FORCA] ${symbol} ${side} ${lost ? `BLOQUEADO -- ${lost}` : "ok"}`);
-  return lost;
 }
 
 const EXHAUSTION_VETO_SYMBOLS = new Set(["BTCUSD", "BTCXBN", "ETHUSD", "XETUSD"]);
@@ -158,7 +143,6 @@ const lastQuoteSnapshotBySymbolStore = new Map<
       // 🔴 2026-09-21 (pedido do Cleber -- observar 5m E 1H): label do
       // Estocastico no timeframe de 1H, independente do operacional.
       stochasticLongTermLabel: string | null;
-      stochasticLongTermCrossing?: string | null;
       // 🔴 2026-09-02: regime (sessão/volume/volatilidade) do momento da
       // cotação -- reaproveitado na abertura pra gravar junto do trade (ver
       // openMt5Position em neuralBridge.ts), permitindo validar depois se
@@ -992,8 +976,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // regime/candlePatterns acima. null quando não há histórico real
       // suficiente (ver getMovingAverageDistance/atr.ts), nunca fabrica valor.
       const movingAverages = await getMovingAverageDistance(symbol, timeframe);
-      // 2026-11-30 (videoaulas do Cleber): so contexto; falha aqui nunca derruba a cotacao.
-      const licoes = await getLessonContext(symbol, quote.price).catch(() => null);
       lastQuoteSnapshotBySymbol.set(symbol, {
         trendLabel: trend?.label ?? null,
         volumeElevated: volume?.elevated ?? null,
@@ -1003,8 +985,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         macdTurning: macd?.turning ?? null,
         stochasticCrossing: stochastic?.crossing ?? null,
         stochasticLongTermLabel: stochasticLongTerm?.label ?? null,
-        // 2026-12-02: o validador barrava "estocastico 1H cruzou" porque so via o cruzamento do 5m.
-        stochasticLongTermCrossing: stochasticLongTerm?.crossing ?? null,
         session: regime?.session ?? null,
         volumeLabel: regime?.volumeLabel ?? null,
         volatilityLabel: regime?.volatilityLabel ?? null,
@@ -1019,7 +999,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         marketDirectionAgreement: marketDirection.agreement,
       });
       if (!isSymbolTradable(symbol)) {
-        return { ...quote, marketOpen: false, trend, trendLongTerm, volume, extension, supportResistance, macd, stochastic, stochasticLongTerm, candlePatterns, regime, movingAverages, smcZones, hmmRegime, licoes, aviso: "Mercado fechado (fim de semana) -- preco congelado, nao abrir posicao aqui." };
+        return { ...quote, marketOpen: false, trend, trendLongTerm, volume, extension, supportResistance, macd, stochastic, stochasticLongTerm, candlePatterns, regime, movingAverages, smcZones, hmmRegime, aviso: "Mercado fechado (fim de semana) -- preco congelado, nao abrir posicao aqui." };
       }
       // 🔴 2026-08-30 (investigacao de feed travado / spread anormal): dois
       // avisos REAIS que antes o agente nao tinha como enxergar -- ambos
@@ -1116,7 +1096,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         trend,
         trendLongTerm,
         volume,
-        ...(isVolumeFreeWindow() ? { volumeIgnorado: "Janela de abertura dos mercados ate 23h Brasilia: volume NAO e fator de decisao (nem confirmacao exigida, nem motivo de cautela). Ignore volume/volumeLabel e julgue por tendencia, MACD, Estocastico, candle e S/R." } : {}),
         extension,
         supportResistance,
         macd,
@@ -1126,7 +1105,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         regime,
         movingAverages,
         smcZones,
-        licoes,
         fibonacci: await getFibState(symbol).catch(() => ({ estado: "SEM_DADO" })),
         hmmRegime: hmmRegimeSlim,
         ...(avisos.length > 0 ? { aviso: avisos.join(" | ") } : {}),
@@ -1248,15 +1226,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
               ((cor.direcao === "BAIXA" && relSide === "SHORT") || (cor.direcao === "ALTA" && relSide === "LONG"));
             if (cor && aFavor) {
               const stRel = await getSlowStochastic(relSymbol, cor.tf as import("./atr.js").SupportedTimeframe);
-              // 2026-11-17 (regra do Cleber): ROMPEU o fundo/topo = o rompimento vira o 0% do Fibonacci e a expansao comeca;
-              // a entrada a favor sai MESMO com estocastico/MACD esticados ou virando. Rollback (volta a exigir o estocastico
-              // do corredor validando): MT5_EXPANSION_REQUIRE_STOCH=true.
-              const validado = process.env.MT5_EXPANSION_REQUIRE_STOCH !== "true" || (!!stRel && (relSide === "SHORT" ? stRel.k <= stRel.d : stRel.k >= stRel.d));
-              // Rompimento so vale depois do ciclo: fechou alem do nivel + retestou + RESISTIU (Cleber, 17/11/2026).
-              // Rollback: MT5_EXPANSION_REQUIRE_RETEST=false.
-              const retesteOk = process.env.MT5_EXPANSION_REQUIRE_RETEST === "false" || cor.reteste === "RESISTIU";
-              if (!retesteOk) console.log(`[EXPANSAO-LIBERA] ${relSymbol} ${relSide}: corredor ${cor.tf} a favor, mas o rompimento ainda nao cumpriu o ciclo (reteste: ${cor.reteste}) -- travas seguem normais`);
-              if (validado && retesteOk) {
+              const validado = !!stRel && (relSide === "SHORT" ? stRel.k <= stRel.d : stRel.k >= stRel.d);
+              if (validado) {
                 expansionReleaseActive = true;
                 console.log(`[EXPANSAO-LIBERA] ${relSymbol} ${relSide}: corredor ${cor.tf} a favor (proximo degrau ${(cor.proximoDegrau!.ratio * 100).toFixed(1)}% em ${cor.proximoDegrau!.price.toFixed(2)}), estocastico ${cor.tf} validando (K ${stRel?.k} / D ${stRel?.d}) -- travas de julgamento liberadas`);
               } else {
@@ -1404,19 +1375,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 8/8 trades fechados desde o restart de hoje saíram por STOP (zero
       // por alvo), com a IA invertendo direção 3x no mesmo ativo em ~7h --
       // padrão de whipsaw de véspera de evento de alto impacto.
-      // 2026-11-13 (Cleber): virada do dia do MT5 (17:00 Nova York) -- nada de entrada nova perto dela (o motor fica zerado na virada).
-      {
-        const rollover = getDayRolloverStatus();
-        if (rollover.phase) {
-          const __blocked = gateResult("VIRADA_DO_DIA", {
-            error: rollover.phase === "BEFORE"
-              ? `BLOQUEADO: faltam ${rollover.minutesToRollover} min para a virada do dia do MT5 (17:00 Nova York). Depois que o dia zera, o ativo tende a voltar contra o lado do dia ` +
-                `-- o motor fica fora do mercado nessa hora. Nenhuma posicao NOVA ate ${config.dayRolloverMinutesAfter} min depois da virada.`
-              : `BLOQUEADO: a virada do dia do MT5 passou ha ${rollover.minutesSinceRollover} min (janela de ${config.dayRolloverMinutesAfter} min). Espere a janela fechar para abrir posicao nova.`,
-          });
-          if (__blocked) return __blocked;
-        }
-      }
       if (config.highImpactNewsGateActive) {
         const activeNewsWindow = await getActiveHighImpactNewsWindow(
           config.highImpactNewsGateMinutesBefore,
@@ -1522,9 +1480,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // prejuizo realizado do dia (00:00 America/Sao_Paulo) ja bateu o teto
       // configurado. Nao fecha posicao existente, so impede abrir mais uma
       // no dia ruim.
-      // 2026-11-30 (Cleber): na DEMO o limite diario NAO existe (conta de treino, o robo tem que correr); so vale com dinheiro real.
       const dailyLossLimitPct = session.userConfig?.dailyLossLimitPct;
-      if (liveExecActive && dailyLossLimitPct != null) {
+      if (dailyLossLimitPct != null) {
         const todayNetPnl = await getTodayRealizedPnl(session.sessionId);
         const balanceForLimit = await getMt5AccountBalance(session.sessionId);
         const lossPct = todayNetPnl < 0 ? (-todayNetPnl / balanceForLimit) * 100 : 0;
@@ -1706,9 +1663,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // o circuito de perda consecutiva (abaixo) tenta impedir depois do
       // fato. Uma posicao por simbolo de cada vez forca o agente a fechar
       // (ganhando ou perdendo) antes de reentrar, nunca empilhar.
-      // 🔴 2026-08-31 (teste): afrouxado de 1 para 5 pra permitir múltiplas posições.
-      // 2026-11-30 (decisao do Cleber): de volta a 1 -- 2 LONG em US2000 somaram ~US$16 de risco numa conta de US$100.
-      const MAX_POSITIONS_PER_SYMBOL = 1;
+      // 🔴 2026-08-31 (teste): afrouxado de 1 para 5 pra permitir múltiplas posições
+      const MAX_POSITIONS_PER_SYMBOL = 5;
       let openPositions;
       try {
         openPositions = await listMt5OpenPositions(session.sessionId);
@@ -1922,7 +1878,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // isWeekendMode(). Nao afeta dia util (continua usando volume real,
       // intocado) nem remove os outros fatores reais (MACD, Estocastico,
       // padrao de candle) que continuam valendo nos dois regimes.
-      const volumeForConfluence = isWeekendMode() || isVolumeFreeWindow() ? null : volume;
+      const volumeForConfluence = isWeekendMode() ? null : volume;
       const trend5mFinal = openPositionTimeframe === "5m" ? trend : trend5mForDirection;
       const trend15mFinal = openPositionTimeframe === "15m" ? trend : trend15mForDirection;
       const immediateMomentum5mFinal = openPositionTimeframe === "5m" ? immediateMomentumForGate : immediateMomentum5mForDirection;
@@ -2017,25 +1973,15 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           }
         }
       }
-      let breakoutTargetsForEntry: import("./atr.js").BreakoutSetup | null = null;
       if (config.breakoutRequireClosedCandleConfirmation && setupType === "ROMPIMENTO" && supportResistanceForTarget) {
-        // 🔴 2026-12-03 (Cleber): rompimento em 3 tempos -- fecha além do
-        // nível, o candle seguinte resiste, e só entra se o preço continuar.
-        const bo = side === "LONG" ? supportResistanceForTarget.breakoutUp : supportResistanceForTarget.breakoutDown;
-        if (!bo || !bo.entryValid) {
-          const faltou = !bo
-            ? "sem candles suficientes para medir o rompimento"
-            : !bo.breakoutClosed
-            ? `nenhum candle fechou ${side === "LONG" ? "acima do topo" : "abaixo do fundo"} (${bo.level})`
-            : !bo.heldNextCandle
-            ? `o candle seguinte ao rompimento não resistiu (fechou de volta ${side === "LONG" ? "abaixo" : "acima"} de ${bo.level})`
-            : `o preço ainda não continuou -- precisa passar ${bo.triggerPrice} (${side === "LONG" ? "máxima" : "mínima"} dos 2 candles)`;
+        const confirmedByClosedCandle =
+          side === "LONG" ? supportResistanceForTarget.closedAboveResistance : supportResistanceForTarget.closedBelowSupport;
+        if (!confirmedByClosedCandle) {
           { const __blocked = gateResult("ROMPIMENTO_SEM_FECHAMENTO", {
-            error: `BLOQUEADO: setupType="ROMPIMENTO" em ${symbol} segue 3 tempos: (1) candle fecha além do nível, (2) o candle seguinte resiste, ` +
-              `(3) o preço continua além da ${side === "LONG" ? "máxima" : "mínima"} desses 2 candles. Faltou: ${faltou}. Posicao NAO aberta.`,
+            error: `BLOQUEADO: setupType="ROMPIMENTO" em ${symbol} exige que o ÚLTIMO CANDLE JÁ FECHADO tenha fechado além do nível rompido -- ` +
+              `ainda não confirmado (o rompimento visível agora pode estar acontecendo dentro do candle atual, ainda em formação). ` +
+              `Espere o candle fechar além do nível antes de abrir ${side}, ou reavalie como setupType="REVERSAO"/"OUTRO" se a tese for outra.`,
           }); if (__blocked) return __blocked; }
-        } else {
-          breakoutTargetsForEntry = bo;
         }
       }
       // 🔴 2026-09-17 (pedido direto do Cleber, apos investigacao real via
@@ -2167,14 +2113,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
               `(${pmiBo ? `topo ${pmiBo.top}, fundo ${pmiBo.bottom} (${pmiBo.source}), sem fechamento alem` : "niveis indisponiveis"}). Espere o fechamento alem da faixa; nao antecipe.`,
           }); if (__blocked) return __blocked; }
         }
-      }
-      // 2026-12-03 (regra do Cleber: "se o 1H nao tem direcao, nao se opera"): INDEFINIDO deixa de ser liberado -- bloqueia
-      // qualquer setup, inclusive REVERSAO (so PMI_REACAO, que tem lado proprio pelo rompimento, fica de fora).
-      // 1H fraco (MACD colado no zero ou perdendo forca) tambem cai aqui, ver weak1hMacdReason em atr.ts. Rollback: MT5_DIR1H_STRICT=false.
-      if (process.env.MT5_DIR1H_STRICT !== "false" && setupType !== "PMI_REACAO" && marketDirectionForGate.consensus === "INDEFINIDO") {
-        { const __blocked = gateResult("1H_SEM_DIRECAO", {
-          error: `${symbol}: o 1H esta SEM DIRECAO -- ${marketDirectionForGate.agreement} Sem direcao no 1H nao se opera (regra do Cleber), em nenhum lado e nenhum setup. Posicao NAO aberta. Avalie outro ativo ou espere o 1H definir lado.`,
-        }); if (__blocked) return __blocked; }
       }
       if (
         setupType !== "REVERSAO" &&
@@ -2319,46 +2257,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // bloqueia so quando o %K SEM suavizacao ja esta em exaustao extrema
       // CONTRA o lado da entrada, mesmo que o Estocastico lento ainda nao
       // tenha "alcancado".
-      // 🔴 2026-11-18 (Cleber, NAS100 LONG com estocastico 1H SOBRECOMPRADO e MACD virando pra baixo): confluencia MULTI-TIMEFRAME
-      // (15m + 1H + 4H, estocastico e MACD) como trava MECANICA. Volta sem passar por gateResult de proposito: nao sai nem no
-      // teste so-LLM nem na expansao (protecao contra entrada contra o tempo maior). Rollback: MT5_MTF_CONFLUENCE_GATE=false.
-      // 2026-11-30 (Cleber): MACD perdendo forca = sem entrada, em qualquer setup. Fora do gateResult de proposito (nao sai no
-      // teste so-LLM nem na expansao). Rollback: MT5_MACD_FORCE_GATE=false. Tempos: MT5_MACD_FORCE_TFS.
-      {
-        const lost = await checkMacdForce(symbol, side as "LONG" | "SHORT");
-        if (lost) return { error: `${symbol}: MACD PERDENDO FORCA contra ${side} -- ${lost}. Nao se faz entrada com o MACD perdendo forca. Posicao NAO aberta.` };
-      }
-      if (process.env.MT5_MTF_CONFLUENCE_GATE !== "false" && !isFomcBtcPlay && !isPmiReacao) {
-        const [s5, s15, s1h, s4h, m5, m15, m1h, m4h, ma15, ma1h, mst5, mst15, mst1h] = await Promise.all([
-          getSlowStochastic(symbol, "5m").catch(() => null),
-          getSlowStochastic(symbol, "15m").catch(() => null),
-          getSlowStochastic(symbol, "1H").catch(() => null),
-          getSlowStochastic(symbol, "4H").catch(() => null),
-          getMacd(symbol, "5m").catch(() => null),
-          getMacd(symbol, "15m").catch(() => null),
-          getMacd(symbol, "1H").catch(() => null),
-          getMacd(symbol, "4H").catch(() => null),
-          getMovingAverageDistance(symbol, "15m").catch(() => null),
-          getMovingAverageDistance(symbol, "1H").catch(() => null),
-          getMovingAverageState(symbol, "5m").catch(() => null),
-          getMovingAverageState(symbol, "15m").catch(() => null),
-          getMovingAverageState(symbol, "1H").catch(() => null),
-        ]);
-        const mtf = evaluateMtfConfluence(
-          side as "LONG" | "SHORT",
-          { stoch: { "5m": s5, "15m": s15, "1H": s1h, "4H": s4h }, macd: { "5m": m5, "15m": m15, "1H": m1h, "4H": m4h }, ma: { "15m": ma15, "1H": ma1h }, maState: { "5m": mst5, "15m": mst15, "1H": mst1h } },
-          { isReversal: setupType === "REVERSAO" }
-        );
-        console.log(`[MTF-CONFLUENCIA] ${symbol} ${side} ${mtf.blocked ? "BLOQUEADO" : "ok"} -- ${mtf.summary}${mtf.opposing.length ? ` || contra: ${mtf.opposing.join("; ")}` : ""}`);
-        if (mtf.blocked) {
-          return {
-            error:
-              `${symbol}: CONFLUENCIA MULTI-TIMEFRAME REPROVADA -- ${mtf.reason} Leituras (estocastico 5,3,3 / MACD): ${mtf.summary}. ` +
-              `Analise de grafico e um passeio por TODOS os tempos graficos: o tempo maior manda e o 15m so avisa. Posicao NAO aberta. ` +
-              `Espere os tempos maiores alinharem com ${side}, ou avalie outro ativo/lado.`,
-          };
-        }
-      }
       const RAW_STOCH_EXTREME_OVERBOUGHT = 95;
       const RAW_STOCH_EXTREME_OVERSOLD = 5;
       if (stochasticForReversalCheck) {
@@ -2695,12 +2593,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const stopAtrMultiplierForRegime = isWeekendMode()
         ? config.mt5StopAtrMultiplierWeekend
         : config.mt5StopAtrMultiplier;
-      // 2026-12-03 TESTE DEMO do Cleber (medios pontos): entrada e lado continuam 5m/1H; so STOP e ALVO saem do 30m
-      // (stop = 2x ATR do 30m, alvo = R:R do MEDIO x stop), sem os caps de S/R, maxima/minima de 24h e range estreito
-      // e sem breakeven/trailing/parcial depois (saida fixa: stop ou alvo). Replay de 890 entradas 01/09-03/12: ~0R por
-      // entrada contra -0,45R do POUCOS no 5m (sem vantagem provada; o teste e ver se a sangria para). Rollback: MT5_MEDIO_30M_TEST=false.
-      const medio30mTest = process.env.MT5_MEDIO_30M_TEST === "true" && session.userConfig?.targetPoints === "MÉDIO" && !isWeekendMode() && !isFomcBtcPlay;
-      const atrPctForStop = await getAtrPercent(symbol, medio30mTest ? "30m" : openPositionTimeframe);
+      const atrPctForStop = await getAtrPercent(symbol, openPositionTimeframe);
       // 🔴 2026-09-18: piso dedicado no fim de semana -- o stop de fim de
       // semana (0.95x ATR) fica ABAIXO do piso de dia útil, e sem este
       // desvio cairia no fallback (0,500%), ficando maior que o stop que o
@@ -2720,11 +2613,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         ? null
         : (() => {
             const dynamicStopPct = atrPctForStop * stopAtrMultiplierForRegime;
-            // Teste MEDIO 30m: stop do 30m pode passar do teto de dia util (BTC em dia volatil ~3,7%); teto proprio, senao
-            // cairia no stop de reserva (bem menor) e o teste deixaria de ser stop/alvo do 30m. O lote encolhe pelo risco %.
-            const stopMaxForTest = medio30mTest ? Number(process.env.MT5_MEDIO_30M_STOP_MAX_PCT ?? 0.05) : config.mt5StopMaxPct;
-            if (dynamicStopPct < stopMinPctForRegime || dynamicStopPct > stopMaxForTest) return null;
-            return Math.min(dynamicStopPct * scalpStopFactor, stopMaxForTest);
+            if (dynamicStopPct < stopMinPctForRegime || dynamicStopPct > config.mt5StopMaxPct) return null;
+            return Math.min(dynamicStopPct * scalpStopFactor, config.mt5StopMaxPct);
           })();
       let usedFallbackStop = stopPctRaw == null;
       let stopPct: number = stopPctRaw ?? config.mt5StopFallbackPct;
@@ -2842,9 +2732,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const targetReferenceMultiplierForRegime = isWeekendMode()
         ? stopAtrMultiplierForRegime
         : config.mt5TargetReferenceStopAtrMultiplier;
-      const targetReferenceStopPct = medio30mTest && !usedFallbackStop
-        ? stopPct // teste MEDIO 30m: alvo = R:R x o proprio stop do 30m (igual ao replay)
-        : !usedFallbackStop
+      const targetReferenceStopPct = !usedFallbackStop
         ? Math.min(atrPctForStop! * targetReferenceMultiplierForRegime * scalpStopFactor, config.mt5StopMaxPct * scalpStopFactor)
         : stopPct;
       // 🔴 2026-09-18 (pedido direto do Cleber: "arriscar 1,5 pra buscar 3"):
@@ -2882,7 +2770,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           ? supportResistanceForTarget.brokeAboveResistance
           : supportResistanceForTarget.brokeBelowSupport
         : false;
-      if (!medio30mTest && supportResistanceForTarget && !confirmedBreakoutInTradeDirection) {
+      if (supportResistanceForTarget && !confirmedBreakoutInTradeDirection) {
         const distanceToLevelPct =
           (side === "LONG" ? supportResistanceForTarget.distanceToResistancePct : supportResistanceForTarget.distanceToSupportPct) / 100;
         const srCappedTakeProfitPct = distanceToLevelPct * config.mt5SrTargetMarginPct;
@@ -2924,7 +2812,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // curta, so quando o preco JA rompeu de verdade a maxima/minima real
       // das ultimas 24h.
       let takeProfitCappedByDailyLevel = false;
-      if (!medio30mTest && dailyHighLowForTarget) {
+      if (dailyHighLowForTarget) {
         const brokeDailyLevelInTradeDirection =
           side === "LONG" ? dailyHighLowForTarget.brokeAboveDailyHigh : dailyHighLowForTarget.brokeBelowDailyLow;
         if (!brokeDailyLevelInTradeDirection) {
@@ -2966,7 +2854,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // mais do que ele já provou que corre nesta janela. Regime NORMAL/AMPLO
       // ou sem candle suficiente (null) não sofre este cap -- só ESTREITO.
       let takeProfitCappedByRange = false;
-      if (!medio30mTest && regimeForTarget?.range?.label === "ESTREITO" && !confirmedBreakoutInTradeDirection) {
+      if (regimeForTarget?.range?.label === "ESTREITO" && !confirmedBreakoutInTradeDirection) {
         const rangeCappedTakeProfitPct = regimeForTarget.range.pct * config.mt5RangeTargetMarginPct;
         if (!isFomcBtcPlay && rangeCappedTakeProfitPct < takeProfitPct) {
           if (rangeCappedTakeProfitPct < stopPct * config.mt5MinRrAfterSrCap) {
@@ -3139,11 +3027,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // o saldo inteiro -- allocatedCapitalUsd nunca ultrapassa o saldo real
       // (senao a IA arriscaria dinheiro que nao esta de fato liberado pra ela).
       const allocated = session.userConfig?.allocatedCapitalUsd;
-      // 2026-12-02 (Cleber: "conforme o patrimonio evolui, a IA sobe a mao proporcionalmente"): em execucao REAL a conta
-      // inteira e da IA -- a base do tamanho e o saldo real da corretora, que cresce/encolhe com o resultado. O "Capital
-      // para IA" do Setup fica so como teto no DEMO (la ele nunca deveria crescer sozinho).
-      const liveSizing = await isLiveExecutionActive(session.userId);
-      const balance = !liveSizing && allocated != null ? Math.min(allocated, accountBalance) : accountBalance;
+      const balance = allocated != null ? Math.min(allocated, accountBalance) : accountBalance;
       // 🔴 2026-09-05: sizing deixou de partir do risco-% configurado no Setup
       // (session.userConfig.riskPerTradePct) -- ver mt5TargetRewardUsd abaixo.
       // O risco-% do Setup NAO controla mais o tamanho da posicao aqui; o
@@ -3271,13 +3155,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       // 🔴 2026-11-11 (Cleber: "perder pouco, ganhar muito"): TETO DURO de perda no stop, em US$, DEPOIS do piso (o piso de
       // lote tinha empurrado BTC p/ 0,03 e o stop foi a US$ 15,88). Reduz o lote p/ caber (minimo 0,01). 0 = desligado.
-      // 2026-12-02: o teto em US$ escala com o saldo (MT5_HARD_RISK_REF_CAPITAL_USD = saldo em que o teto foi calibrado;
-      // 0 = teto fixo, comportamento antigo). Ex.: teto 2,5 calibrado em 53 -> saldo 106 da teto 5,0.
-      const hardRiskUsd = config.mt5HardRiskRefCapitalUsd > 0
-        ? config.mt5HardRiskUsd * (balance / config.mt5HardRiskRefCapitalUsd)
-        : config.mt5HardRiskUsd;
-      if (config.mt5HardRiskUsd > 0 && actualRiskUsd > hardRiskUsd) {
-        const cappedLots = Math.max(MIN_LOTS, Math.floor(hardRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS);
+      if (config.mt5HardRiskUsd > 0 && actualRiskUsd > config.mt5HardRiskUsd) {
+        const cappedLots = Math.max(MIN_LOTS, Math.floor(config.mt5HardRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS);
         if (cappedLots < lots) {
           lots = Math.round(cappedLots / MIN_LOTS) * MIN_LOTS;
           amountUsd = lots * LOT_SIZE[symbol] * quote.price;
@@ -3574,19 +3453,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         }
         entryFillPrice = freshFillPrice;
       }
-      // 🔴 2026-12-03 (Cleber): no ROMPIMENTO o alvo da ordem é o 1º alvo de
-      // Fibonacci (61,8% da perna a partir do nível rompido); 100% e 161,8%
-      // ficam registrados no reasoning como próximos alvos.
-      if (breakoutTargetsForEntry) {
-        const t1 = breakoutTargetsForEntry.target618;
-        const dist = side === "LONG" ? t1 - entryFillPrice : entryFillPrice - t1;
-        if (dist > 0) {
-          takeProfitPct = dist / entryFillPrice;
-          console.log(`[ROMPIMENTO-ALVOS] ${symbol} ${side} nivel ${breakoutTargetsForEntry.level}: alvos 61,8%=${t1} (ordem), 100%=${breakoutTargetsForEntry.target100}, 161,8%=${breakoutTargetsForEntry.target1618}`);
-        } else {
-          return { error: `ROMPIMENTO em ${symbol}: o preço (${entryFillPrice}) já passou o 1º alvo de 61,8% (${t1}) -- entrada atrasada. Posicao NAO aberta.` };
-        }
-      }
       let stopLoss = side === "LONG" ? entryFillPrice * (1 - stopPct) : entryFillPrice * (1 + stopPct);
       let takeProfit = side === "LONG" ? entryFillPrice * (1 + takeProfitPct) : entryFillPrice * (1 - takeProfitPct);
       let realFillPrice = entryFillPrice;
@@ -3647,7 +3513,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         amountUsd,
         stopLoss,
         takeProfit,
-        reasoning: medio30mTest ? `${MEDIO30M_EXIT_TAG} ${reasoning}` : reasoning,
+        reasoning,
         confidence,
         sessionAtEntry: regimeAtEntry?.session ?? null,
         volumeLabelAtEntry: regimeAtEntry?.volumeLabel ?? null,
@@ -3799,21 +3665,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // acima do spread/2 fatores de invalidacao) fica bloqueada enquanto
       // aiSignalDiscretionaryCloseEnabled=false. Flag unica, reversivel em 1
       // linha (config.ts) quando o periodo de teste terminar.
-      // 🆕 2026-12-04 (Cleber, opcao A): excecao unica a suspensao abaixo -- a posicao A FAVOR da perna de Fibonacci chegou
-      // num degrau (zona de exaustao, ver getFibStepHit). Ali realizar e a regra do metodo, nao "fechamento nervoso".
-      let fibStepRealize = false;
       if (!config.aiSignalDiscretionaryCloseEnabled) {
-        try {
-          const open = await listMt5OpenPositions(session.sessionId);
-          const pos = open.find((p) => p.id === tradeId);
-          const hit = pos ? await getFibStepHit(pos.symbol) : null;
-          if (pos && hit && hit.ladoQueRealiza === pos.side) {
-            fibStepRealize = true;
-            console.log(`[FIB-DEGRAU] ${pos.symbol} ${pos.side}: preco no degrau ${(hit.ratio * 100).toFixed(1)}% do ${hit.tf} (${hit.price}) -- realizacao liberada`);
-          }
-        } catch { /* sem confirmacao do degrau: segue a suspensao normal */ }
-      }
-      if (!config.aiSignalDiscretionaryCloseEnabled && !fibStepRealize) {
         return {
           error:
             `Fechamento discricionario (AI_SIGNAL) suspenso por decisao do llm-council (veredito unanime, ver CLAUDE.md 2026-09-11): ` +
@@ -4070,9 +3922,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       if (Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
         return { error: `Spread de ${position.symbol} esta em ${quote.spreadPct.toFixed(2)}%, acima do teto de ${SPREAD_BLOCK_PCT}%. Reforco NAO aplicado.` };
       }
-
-      const lost = await checkMacdForce(position.symbol, position.side as "LONG" | "SHORT");
-      if (lost) return { error: `${position.symbol}: MACD PERDENDO FORCA contra ${position.side} -- ${lost}. Reforco NAO aplicado.` };
 
       const fillPrice = position.side === "LONG" ? quote.ask : quote.bid;
       const spreadAbs = Math.abs(quote.ask - quote.bid);

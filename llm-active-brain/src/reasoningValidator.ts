@@ -42,15 +42,6 @@ export interface QuoteSnapshot {
   macdCrossing?: string | null;
   macdTurning?: string | null;
   stochasticCrossing?: string | null;
-  // 2026-12-02: estocastico do 1H (a IA le 5m E 1H). Sem isto, "estocastico 1H cruzou
-  // para baixo" era marcado como fato inventado porque o validador so via o cruzamento do 5m.
-  stochasticLongTermLabel?: string | null;
-  stochasticLongTermCrossing?: string | null;
-  // 2026-12-02: "tendencia" do snapshot e a curta (180 min). O LADO do dia vem do 1H
-  // (marketDirectionConsensus) e a tendencia longa (1440 min) e outro campo. Sem eles,
-  // "1H de ALTA / lado COMPRA" era barrado como fato inventado.
-  marketDirectionConsensus?: string | null;
-  trendLongTermLabel?: string | null;
 }
 
 function buildPrompt(params: {
@@ -78,12 +69,7 @@ function buildPrompt(params: {
       `tendencia=${params.realSnapshot.trendLabel ?? "indisponivel"}, ` +
       `volume_elevado=${params.realSnapshot.volumeElevated === null ? "indisponivel" : params.realSnapshot.volumeElevated ? "SIM" : "NAO"}, ` +
       `MACD=${params.realSnapshot.macdLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.macdCrossing ?? "nenhum"}, virada=${params.realSnapshot.macdTurning ?? "nenhuma"}), ` +
-      `lado do dia pelo 1H (MACD 1H)=${params.realSnapshot.marketDirectionConsensus ?? "indisponivel"}, ` +
-      `tendencia longa 24h=${params.realSnapshot.trendLongTermLabel ?? "indisponivel"}. ` +
-      `ATENCAO: "tendencia" acima e a CURTA (180 min); afirmar "1H de ALTA/lado COMPRA" so contradiz o campo "lado do dia pelo 1H", nunca a tendencia curta. ` +
-      `estocastico 5m=${params.realSnapshot.stochasticLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.stochasticCrossing ?? "nenhum"}), ` +
-      `estocastico 1H=${params.realSnapshot.stochasticLongTermLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.stochasticLongTermCrossing ?? "indisponivel"}). ` +
-      `Estocastico 5m e 1H sao leituras DIFERENTES: afirmacao sobre o 1H so contradiz o dado do 1H, nunca o do 5m. ` +
+      `estocastico=${params.realSnapshot.stochasticLabel ?? "indisponivel"} (cruzamento=${params.realSnapshot.stochasticCrossing ?? "nenhum"}). ` +
       `ATENCAO: o rotulo (NEUTRO/ALTA/BAIXA/SOBRECOMPRADO...) e o cruzamento sao informacoes DISTINTAS e ambas reais -- ` +
       `afirmar "MACD/estocastico cruzou para cima/baixo" NAO contradiz rotulo NEUTRO quando o campo cruzamento confirma.`
     : "";
@@ -168,8 +154,7 @@ export async function checkReasoningConsistency(params: {
         // "Confluencia insuficiente para abrir SHORT aqui" seguido do
         // open_position SHORT de verdade). A trava estava, na pratica,
         // sempre desligada. Elevado pra dar espaco pro raciocinio + JSON.
-        // 2026-11-30: o 3.5-super-vl gastou ate 1405 tokens "pensando" num pedido real; acima de 1500 a resposta saia vazia (fail-open).
-        max_tokens: 4000,
+        max_tokens: 1500,
         // 🔴 2026-08-30 (achado ao vivo, sessao aa279c75, monitoramento pos-
         // deploy): confirmado repetidas vezes (5+) que so PEDIR JSON no
         // prompt nao basta -- o modelo frequentemente responde com texto
@@ -191,12 +176,12 @@ export async function checkReasoningConsistency(params: {
       // verdade quando um provedor/modelo mais rapido e configurado
       // explicitamente pra ela. 20s e uma folga razoavel pra esse caso, nao
       // uma promessa de que o Ollama local vai responder a tempo.
-      { signal: AbortSignal.timeout(30000) }
+      { signal: AbortSignal.timeout(20000) }
     );
 
     const raw = response.choices?.[0]?.message?.content?.trim() ?? "";
     if (!raw) {
-      console.warn(`[reasoningValidator] resposta vazia do modelo validador (finish_reason=${response.choices?.[0]?.finish_reason}) -- deixando passar (fail-open).`);
+      console.warn("[reasoningValidator] resposta vazia do modelo validador -- deixando passar (fail-open).");
       return { consistent: true };
     }
 

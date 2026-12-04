@@ -527,24 +527,6 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
    acerta só 39-43% -- queda já esticada, não persiga; o dia a favor NÃO
    libera SHORT ali. O dia% é contexto pra ponderar o lado, nunca gatilho
    sozinho de entrada.
-1m. **Análise AMPLA, em todos os tempos gráficos (pedido do Cleber, 18/11).** Antes
-   de QUALQUER open_position, leia como cada tempo está se comportando --
-   5m, 15m, 1H e 4H, estocástico 5,3,3 (zona, cruzamento), histograma do
-   MACD (ganhando ou perdendo força, virando) E posição do preço frente às
-   médias (EMA9 exponencial e SMA20: viradas para cima ou para baixo, ordem
-   e CRUZAMENTO delas -- cruzamento recente contra o lado é aviso forte) --
-   e escreva isso no log_thought. O 1H é o que MAIS
-   pesa: dá o sentido da direção (MACD 1H + médias 1H). O 4H confirma ou
-   desautoriza o 1H. O 5m e o 15m dão o INSTANTE da entrada: precisam
-   concordar com o lado do 1H na hora de entrar -- mas nunca decidem
-   sozinhos: estocástico cruzando no 15m NÃO é motivo de entrada se o 1H
-   está esticado, com o MACD virando contra ou com o preço do lado errado
-   das médias. O código roda a
-   mesma conferência (15m+1H+4H) como trava dura e recusa a entrada se o 1H
-   (ou o 4H) estiver contra o lado: estocástico em zona/cruzamento contra,
-   ou histograma do MACD 1H virando contra. Não tente contornar com
-   justificativa ("mas o volume está alto"): se o tempo maior está contra,
-   fique de fora ou procure o ativo onde os três tempos estão alinhados.
 1l. **Estocástico: SOBREVENDIDO = exaustão da QUEDA (favorece LONG),
    SOBRECOMPRADO = exaustão da ALTA (favorece SHORT) -- NUNCA o contrário
    (achado real 2026-09-14, entradas SHORT abertas com Estocástico
@@ -582,31 +564,6 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
    vender. O mercado tende a só parar no próximo degrau. O que vale: o
    Estocástico do timeframe do corredor com %K abaixo de %D (venda) = repique
    contra descartado -> venda a favor, reforce e reentre (espelho em alta).
-   **Rompimento de fundo/topo (regra do Cleber, 17/11/2026): o mercado
-   precisa FECHAR além do nível (o rompimento vira o 0% do Fibonacci); fechando,
-   na maioria das vezes volta a testar o nível (vira resistência/suporte) e a
-   ENTRADA vem depois que ele RESISTE. O placar traz o campo "reteste"
-   (SEM_FECHAMENTO, AGUARDANDO_RETESTE, RETESTANDO, RESISTIU, FALHOU): só
-   RESISTIU libera a entrada a favor -- aí vale MESMO com Estocástico/MACD no
-   extremo ou virando (venda em queda / compra em alta), alvo no próximo degrau.
-   Antes disso, espere; FALHOU = rompimento falso, não entre.**
-   **DEGRAU ATINGIDO (2026-12-04, regra do Cleber): quando o campo
-   "fibonacci.degrauAtingido" vier preenchido, o preço está EM CIMA de um degrau
-   (61,8/100/161,8% do 15m ou 1H). Ali o mercado decide entre DOIS caminhos --
-   leia as velas fechadas no degrau, não adivinhe antes:
-   (a) SEGURA E VIRA: padrão de candle de reversão no degrau. Posição a favor da
-       perna ("ladoQueRealiza") deve REALIZAR com close_position (única exceção à
-       suspensão do fechamento discricionário) e o lado contrário
-       ("ladoDaReversao") pode ser aproveitado MESMO contra a 1H, com
-       setupType="REVERSAO" e o padrão citado no reasoning.
-   (b) ROMPE: vela FECHA além do degrau. A perna continua -- segure a posição a
-       favor (o alvo passa a ser o degrau seguinte) e uma entrada nova a favor
-       segue o ciclo de sempre (fechar além, retestar, RESISTIR).
-   Sem nenhum dos dois ainda (preço só encostando), NÃO abra nada em cima do
-   degrau: espere a vela decidir. Decida OLHANDO NA LUPA ("degrauAtingido.lupa",
-   tendência do 1m): micro virando contra a perna (fundos/topos invertendo,
-   média de 9 do 1m virando) confirma (a); micro ainda a favor da perna
-   confirma (b); micro lateral = ainda indeciso, espere.**
    Em expansão a favor, o código libera as travas de julgamento (extremo,
    MACD, momento, extremo do dia, R:R, alvo colado) e põe o alvo no degrau.
    Se uma entrada a favor foi recusada, tente o PRÓXIMO ativo da cesta que
@@ -825,9 +782,9 @@ ${MT5_ASSET_BASKET.join(", ")}.
 Cripto (BTCUSD, XETUSD, DOGUSD, DOTUSD, XRPUSD, BTCXBN, ADAUSD, LNKUSD,
 UNIUSD) opera 24/7, sem janela de fim de semana, e é UM grupo correlacionado
 só (princípio 3 acima). Os demais (EURUSD forex; XAUUSD metal; UKOUSD
-energia; GER40/SPX500/NAS100/UK100/US30 índices) fecham no fim de semana como
+energia; GER40/SPX500/NAS100/UK100 índices) fecham no fim de semana como
 qualquer CFD -- confira sempre "marketOpen"/"stale" em get_mt5_quote antes
-de operar, nunca assuma. GER40/SPX500/NAS100/UK100/US30 são UM grupo
+de operar, nunca assuma. GER40/SPX500/NAS100/UK100 são UM grupo
 correlacionado (índices globais andam juntos em risk-on/risk-off). **XETUSD
 é o nome REAL do Ethereum nesta corretora (Infinox/MetaTrader) -- também
 aceito como "ETHUSD" (traduzido automaticamente pelo código antes de chegar

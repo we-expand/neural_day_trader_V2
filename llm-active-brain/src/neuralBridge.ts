@@ -3,8 +3,6 @@ import { config } from "./config.js";
 import { getAtrPercent, getDeepCandles, getLatestOneMinuteCandle, getOneMinuteCandlesSince } from "./atr.js";
 import { estimateCommissionUsd, estimateMidPriceRoundTripCostUsd } from "./commissionModel.js";
 import { recordPlatformCommission } from "./platformCommissionLedger.js";
-import { getDayRolloverStatus } from "./dayRollover.js";
-import { executeLiveClose, executeLiveModifyStops } from "./liveExecution.js";
 
 /**
  * Ponte pro Neural Day Trader (2026-08-28): espelha cada ordem real de
@@ -492,7 +490,7 @@ export async function getUserTradingConfig(userId: string, fullBasket: string[])
     const value: UserTradingConfig = {
       riskPerTradePct: typeof raw.riskPerTrade === "number" && raw.riskPerTrade > 0 ? raw.riskPerTrade : null,
       allocatedCapitalUsd: typeof raw.allocatedCapital === "number" && raw.allocatedCapital > 0 ? raw.allocatedCapital : null,
-      dailyLossLimitPct: process.env.DAILY_LOSS_LIMIT_DISABLED === "true" ? null : (typeof raw.dailyLossLimit === "number" && raw.dailyLossLimit > 0 ? raw.dailyLossLimit : null),
+      dailyLossLimitPct: typeof raw.dailyLossLimit === "number" && raw.dailyLossLimit > 0 ? raw.dailyLossLimit : null,
       direction: raw.direction === "LONG" || raw.direction === "SHORT" ? raw.direction : "AUTO",
       // cesta do usuario intersectada com a cesta real vazia (nenhum ativo em comum) =
       // sem filtro util, cai pra cesta inteira em vez de travar o motor sem nenhum ativo pra operar.
@@ -706,8 +704,6 @@ export interface Mt5OpenPosition {
   // verdade (ver liveExecution.ts). close_position usa isso pra saber qual
   // posição REAL fechar na corretora.
   broker_position_id: string | null;
-  // 2026-12-02: dono da posicao -- necessario pra fechar/mover stop na corretora (posicao REAL).
-  user_id: string | null;
   // 🔴 2026-09-10 (pedido do Cleber -- medir se a IA "está entrando pro
   // lado certo", nao so o resultado final): maior lucro flutuante (em USD)
   // ja atingido por este trade, atualizado a cada 3s pelo stop-watchdog
@@ -795,26 +791,13 @@ export async function listMt5OpenPositions(sessionId: string): Promise<Mt5OpenPo
   const { data, error } = await sb
     .from("ai_trades")
     .select(
-      "id, symbol, side, entry_price, quantity, entry_time, stop_loss, take_profit, pyramid_adds_count, partial_tp_taken, original_stop_distance, session_id, broker_position_id, user_id, mfe_usd"
+      "id, symbol, side, entry_price, quantity, entry_time, stop_loss, take_profit, pyramid_adds_count, partial_tp_taken, original_stop_distance, session_id, broker_position_id, mfe_usd"
     )
     .eq("session_id", sessionId)
     .eq("status", "OPEN")
     .order("entry_time", { ascending: true });
   if (error) throw error;
-  const rows = (data ?? []) as Mt5OpenPosition[];
-  // 🔴 2026-12-02 (Cleber saiu do LIVE pro DEMO com 2 posições reais ainda abertas no MT5: "não preciso
-  // fechar as duas posições do MetaTrader para que a demo execute perfeitamente"): posição REAL
-  // (broker_position_id) só existe pro motor enquanto a conta real estiver conectada. Desconectado, ela
-  // não pode ser gerida/fechada por aqui (sem credencial) e não pode travar o DEMO: sai do teto por ativo,
-  // do stop/alvo/trailing virtual e do saldo/exposição. Nada é apagado nem fechado no banco -- ao
-  // reconectar, ela volta a aparecer e a reconciliação ao vivo assume.
-  const liveRows = rows.filter((r) => r.broker_position_id);
-  if (liveRows.length === 0) return rows;
-  const { isLiveExecutionActive } = await import("./liveExecution.js");
-  const userIds = [...new Set(liveRows.map((r) => String(r.user_id)))];
-  const connected = new Map<string, boolean>();
-  for (const uid of userIds) connected.set(uid, await isLiveExecutionActive(uid));
-  return rows.filter((r) => !r.broker_position_id || connected.get(String(r.user_id)) === true);
+  return (data ?? []) as Mt5OpenPosition[];
 }
 
 /**
@@ -1296,37 +1279,6 @@ async function isManualOrder(tradeId: string): Promise<boolean> {
 }
 
 /**
- * 2026-12-02 (transicao demo->real): o stop-watchdog fechava posicao REAL so no banco (stop movido por
- * breakeven/trailing, virada do dia, prazo) -- a corretora continuava com a posicao aberta e a reconciliacao
- * a readotava minutos depois como posicao nova SEM stop. Agora fecha na corretora PRIMEIRO; so grava CLOSED se
- * a corretora confirmar. Posicao simulada (sem broker_position_id) segue fechando so no banco, como sempre --
- * inclusive a que ficou aberta no momento em que a conta real foi conectada: nunca vira ordem real.
- * Se a corretora ja fechou sozinha (stop/alvo dela), o fechamento falha aqui e a reconciliacao fecha no banco.
- */
-async function closeOnBrokerFirst(pos: Mt5OpenPosition): Promise<{ proceed: boolean; exitPrice?: number }> {
-  if (!pos.broker_position_id) return { proceed: true };
-  if (!pos.user_id) {
-    console.error(`[neuralBridge/mt5] posicao REAL ${pos.broker_position_id} (${pos.symbol}) sem user_id -- nao da pra fechar na corretora, segue aberta.`);
-    return { proceed: false };
-  }
-  const r = await executeLiveClose(pos.user_id, pos.broker_position_id);
-  if (!r.success || !Number.isFinite(r.exitPrice)) {
-    console.warn(`[neuralBridge/mt5] 🔴 fechamento REAL de ${pos.symbol} (${pos.broker_position_id}) nao confirmado: ${r.error ?? "?"} -- posicao NAO marcada como fechada.`);
-    return { proceed: false };
-  }
-  return { proceed: true, exitPrice: r.exitPrice };
-}
-
-/** Espelha na corretora o stop novo (breakeven/trailing) de uma posicao REAL. Best effort: o motor continua fechando pelo stop do banco via closeOnBrokerFirst mesmo se isto falhar. */
-async function syncBrokerStop(pos: Mt5OpenPosition, newStopLoss: number): Promise<void> {
-  if (!pos.broker_position_id || !pos.user_id) return;
-  const r = await executeLiveModifyStops(pos.user_id, pos.broker_position_id, newStopLoss, pos.take_profit ?? null);
-  if (!r.success) {
-    console.warn(`[neuralBridge/mt5] stop novo ${newStopLoss} de ${pos.symbol} (${pos.broker_position_id}) NAO aplicado na corretora: ${r.error ?? "?"} -- motor segue vigiando pelo stop do banco.`);
-  }
-}
-
-/**
  * Trava MECÂNICA de stop/alvo -- roda a cada ciclo, ANTES do LLM decidir
  * qualquer coisa, independente do que o modelo escolher fazer naquele ciclo.
  *
@@ -1556,9 +1508,6 @@ export async function enforceMt5StopsAndTargets(
     }
     if (reason) {
       if (tpFillPrice != null) price = tpFillPrice;
-      const live = await closeOnBrokerFirst(pos);
-      if (!live.proceed) continue;
-      if (live.exitPrice != null) price = live.exitPrice;
       const ok = await closeMt5Position({
         tradeId: pos.id,
         exitPrice: price,
@@ -1579,31 +1528,11 @@ export async function enforceMt5StopsAndTargets(
     // do usuario fica so com o stop e o alvo que ELE marcou (SL/TP acima continuam valendo). Sem parcial, sem breakeven e sem trailing
     // automaticos. Rollback: MT5_MANUAL_ORDERS_AUTO_MANAGE=true.
     if (process.env.MT5_MANUAL_ORDERS_AUTO_MANAGE !== "true" && (await isManualOrder(pos.id))) continue;
-    // 2026-11-13 (Cleber): zerado na virada do dia do MT5 (17:00 Nova York). So a janela ANTES da virada fecha;
-    // stop/alvo acima ja tiveram a vez. Ordem manual do usuario nao entra (pulada logo acima).
-    if (!quote.stale && getDayRolloverStatus().phase === "BEFORE") {
-      const liveRoll = await closeOnBrokerFirst(pos);
-      if (!liveRoll.proceed) continue;
-      if (liveRoll.exitPrice != null) price = liveRoll.exitPrice;
-      const okRoll = await closeMt5Position({
-        tradeId: pos.id,
-        exitPrice: price,
-        exitReason: "TIMEOUT",
-        reasoning: `Fechamento MECANICO por virada do dia do MT5 (faltam ${getDayRolloverStatus().minutesToRollover} min para 17:00 Nova York): motor fica zerado na virada, preco real ${price}.`,
-      });
-      if (okRoll) {
-        closed.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, reason: "TIMEOUT", entryPrice: pos.entry_price, exitPrice: price });
-      }
-      continue;
-    }
     // 2026-11-03 GESTAO DO CLEBER (ver config.ts mt5CleberMgmt): saida por prazo. Roda antes do teste de
     // "a favor" porque vale tambem para posicao parada ou perdendo.
     if (config.mt5CleberMgmt && !quote.stale) {
       const heldHours = (Date.now() - new Date(pos.entry_time).getTime()) / 3_600_000;
       if (Number.isFinite(heldHours) && heldHours >= config.mt5CleberMaxHoldHours) {
-        const liveTime = await closeOnBrokerFirst(pos);
-        if (!liveTime.proceed) continue;
-        if (liveTime.exitPrice != null) price = liveTime.exitPrice;
         const okTime = await closeMt5Position({
           tradeId: pos.id,
           exitPrice: price,
@@ -1630,8 +1559,6 @@ export async function enforceMt5StopsAndTargets(
     if (
       config.mt5PartialTpEnabled &&
       !pos.partial_tp_taken &&
-      !pos.broker_position_id && // 2026-12-02: parcial so mexia no banco -- em posicao REAL desalinhava o tamanho da corretora
-
       originalStopDistance != null &&
       originalStopDistance > 0 &&
       favorableMove >= originalStopDistance * config.mt5PartialTpTriggerR
@@ -1678,7 +1605,6 @@ export async function enforceMt5StopsAndTargets(
       const breakevenTriggerR = config.mt5CleberMgmt ? config.mt5CleberBreakevenR : config.mt5BreakevenTriggerR;
       if (favorableMove >= stopDistance * breakevenTriggerR) {
         const ok = await updateStopLoss(pos.id, pos.entry_price);
-        if (ok) await syncBrokerStop(pos, pos.entry_price);
         if (ok) {
           breakevens.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, entryPrice: pos.entry_price, oldStopLoss: pos.stop_loss });
         }
@@ -1703,19 +1629,10 @@ export async function enforceMt5StopsAndTargets(
       const tighter = pos.side === "LONG" ? structStop > pos.stop_loss && structStop < price : structStop < pos.stop_loss && structStop > price;
       if (!tighter) continue;
       const okTrail = await updateStopLoss(pos.id, structStop);
-      if (okTrail) await syncBrokerStop(pos, structStop);
       if (okTrail) trails.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, oldStopLoss: pos.stop_loss, newStopLoss: structStop });
       continue;
     }
-    // 2026-12-03 (achado via replay das 115 entradas de 26/11-03/12): o ATR de 5m usado aqui e bem menor que o do
-    // stop de abertura, entao o trailing ficava a ~0,4x a distancia do stop original (o .env pretende 0,8x) e tirava
-    // a posicao antes do alvo (16 TP reais contra 34 no replay com a distancia pretendida). Agora a distancia vem do
-    // stop ORIGINAL da propria entrada: U x (multiplicador do trail / multiplicador do stop). Sem U gravado, cai no
-    // ATR de 5m como antes. Rollback: MT5_TRAIL_FROM_ORIGINAL_STOP=false.
-    const trailFromOriginal = config.mt5TrailFromOriginalStop && originalStopDistance != null && originalStopDistance > 0 && price > 0;
-    const trailPct = trailFromOriginal
-      ? (originalStopDistance! / price) / Math.max(config.mt5StopAtrMultiplier, 0.1)
-      : await getAtrPercent(pos.symbol);
+    const trailPct = await getAtrPercent(pos.symbol);
     if (trailPct == null) continue; // sem ATR real agora -- mantem o stop onde esta, tenta de novo no proximo ciclo
     // 🔴 2026-08-30: multiplicador dedicado (mt5TrailAtrMultiplier), mais
     // apertado que o do stop de abertura (mt5StopAtrMultiplier) -- ver
@@ -1735,7 +1652,6 @@ export async function enforceMt5StopsAndTargets(
     if (!isMoreProtective) continue;
 
     const ok = await updateStopLoss(pos.id, candidateStop);
-    if (ok) await syncBrokerStop(pos, candidateStop);
     if (ok) {
       trails.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, oldStopLoss: pos.stop_loss, newStopLoss: candidateStop });
     }

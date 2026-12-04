@@ -29,6 +29,7 @@ import { LOT_SIZE, MIN_LOTS } from "./assetBasket.js";
 import {
   getSupabaseClient,
   getTrialAbortReason,
+  listMt5OpenPositions,
   logBrainActivity,
   openMt5Position,
 } from "./neuralBridge.js";
@@ -132,19 +133,9 @@ export async function nyOpenTick(sessions: Mt5Session[]): Promise<void> {
           finish(st, session, symbol, `bloqueada pelo aborto automatico do teste: ${abort}`);
           continue;
         }
-        // So posicoes da propria IA (is_test_data=true) contam: a ordem manual do Cleber fica na mesma sessao e
-        // nao pode impedir a entrada da abertura (achado ao vivo em 03/11, venda manual de BTC aberta).
-        const { data: iaOpen, error: iaOpenErr } = await getSupabaseClient()
-          .from("ai_trades")
-          .select("id")
-          .eq("session_id", session.sessionId)
-          .eq("status", "OPEN")
-          .eq("is_test_data", true)
-          .eq("symbol", symbol)
-          .limit(1);
-        if (iaOpenErr) throw iaOpenErr;
-        if ((iaOpen ?? []).length > 0) {
-          finish(st, session, symbol, `a IA ja tem posicao aberta em ${symbol} (1 por simbolo) -- sem entrada da abertura hoje`);
+        const open = await listMt5OpenPositions(session.sessionId);
+        if (open.some((p) => p.symbol === symbol)) {
+          finish(st, session, symbol, `ja existe posicao aberta em ${symbol} nesta sessao (1 por simbolo) -- sem entrada da abertura hoje`);
           continue;
         }
 

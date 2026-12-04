@@ -27,86 +27,6 @@ export async function getFibLive(symbol: string): Promise<FibLive | null> {
   return { m15, h1, principal, texto, maTexto };
 }
 
-/**
- * 🆕 2026-12-04 (Cleber, opcao A): preco em cima de um DEGRAU de Fibonacci (15m ou 1H) = zona de exaustao. Ali a venda/compra
- * a favor da perna pode realizar (ver close_position) e a REVERSAO contra a perna fica liberada SE vier padrao de candle.
- * Nivel = qualquer degrau (61,8/100/161,8%) da expansao; zona = MT5_FIB_STEP_ZONE_PCT (default 0,15%) do preco.
- * Sem validacao estatistica (backtest de 14-15/10: Fibonacci sem vantagem sobre o acaso) -- e leitura do Cleber.
- */
-export interface FibStepHit {
-  tf: string;
-  ratio: number;
-  price: number;
-  distanciaPct: number;
-  /** direcao da perna que chegou no degrau (BAIXA = a queda chegou num degrau de baixo) */
-  pernaDirecao: "BAIXA" | "ALTA";
-  /** lado que vinha a favor da perna (o que realiza aqui) */
-  ladoQueRealiza: "SHORT" | "LONG";
-  /** lado da reversao possivel (so com padrao de candle) */
-  ladoDaReversao: "LONG" | "SHORT";
-}
-
-export async function getFibStepHit(symbol: string): Promise<FibStepHit | null> {
-  const fib = await getFibLive(symbol);
-  if (!fib) return null;
-  const candles = (await getDeepCandles(symbol, "15m")) ?? (await getDeepCandles(symbol, "1H"));
-  const price = candles?.[candles.length - 1]?.close;
-  if (!price || !Number.isFinite(price)) return null;
-  const zone = Number(process.env.MT5_FIB_STEP_ZONE_PCT ?? 0.15);
-  let best: FibStepHit | null = null;
-  for (const c of [fib.m15, fib.h1]) {
-    if (!c || !c.emExpansao) continue;
-    for (const d of c.degraus) {
-      const dist = (Math.abs(price - d.price) / price) * 100;
-      if (dist > zone) continue;
-      if (best && best.distanciaPct <= dist) continue;
-      const baixa = c.direcao === "BAIXA";
-      best = { tf: c.tf, ratio: d.ratio, price: d.price, distanciaPct: Number(dist.toFixed(3)), pernaDirecao: c.direcao,
-        ladoQueRealiza: baixa ? "SHORT" : "LONG", ladoDaReversao: baixa ? "LONG" : "SHORT" };
-    }
-  }
-  return best;
-}
-
-/**
- * 🔍 2026-12-04 (Cleber: "tem que observar tendencia no micro... na lupa"): no degrau, a tendencia do 1m decide entre
- * VIRAR e ROMPER. Le as ultimas 20 velas de 1m: lado da media de 9, inclinacao dela e estrutura (topos/fundos).
- */
-export async function getMicroTrend(symbol: string): Promise<{ direcao: "ALTA" | "BAIXA" | "LATERAL"; detalhe: string } | null> {
-  const c = await getDeepCandles(symbol, "1m", 60);
-  if (!c || c.length < 25) return null;
-  const closes = c.map((x) => x.close);
-  const k = 2 / 10;
-  const ema: number[] = [];
-  closes.forEach((v, i) => ema.push(i === 0 ? v : v * k + ema[i - 1] * (1 - k)));
-  const n = closes.length;
-  const slope = ((ema[n - 1] - ema[n - 6]) / ema[n - 6]) * 100;
-  const last = c.slice(-20);
-  const half = (a: typeof last) => ({ hi: Math.max(...a.map((x) => x.high)), lo: Math.min(...a.map((x) => x.low)) });
-  const a = half(last.slice(0, 10)), b = half(last.slice(10));
-  const acima = closes.slice(-5).filter((v, i) => v > ema[n - 5 + i]).length;
-  const alta = b.lo > a.lo && b.hi >= a.hi, baixa = b.hi < a.hi && b.lo <= a.lo;
-  const pts = (alta ? 1 : baixa ? -1 : 0) + (slope > 0.01 ? 1 : slope < -0.01 ? -1 : 0) + (acima >= 4 ? 1 : acima <= 1 ? -1 : 0);
-  const direcao = pts >= 2 ? "ALTA" : pts <= -2 ? "BAIXA" : "LATERAL";
-  const detalhe = `1m: ${alta ? "fundos e topos subindo" : baixa ? "topos e fundos caindo" : "estrutura sem direcao"}, media 9 ${slope >= 0 ? "subindo" : "caindo"} (${slope.toFixed(3)}%), ${acima}/5 ultimos fechamentos acima dela`;
-  return { direcao, detalhe };
-}
-
-function describeStepHit(h: FibStepHit | null, micro: Awaited<ReturnType<typeof getMicroTrend>> = null) {
-  if (!h) return null;
-  const virando = micro && micro.direcao !== "LATERAL" && micro.direcao === (h.ladoDaReversao === "LONG" ? "ALTA" : "BAIXA");
-  const seguindo = micro && micro.direcao !== "LATERAL" && !virando;
-  return {
-    ...h,
-    lupa: micro ? { ...micro, sinal: virando ? "MICRO_VIRANDO (favorece SEGURA E VIRA)" : seguindo ? "MICRO A FAVOR DA PERNA (favorece ROMPE)" : "MICRO LATERAL (ainda indeciso, espere)" } : null,
-    leitura:
-      `PRECO EM CIMA DO DEGRAU ${(h.ratio * 100).toFixed(1)}% do ${h.tf} (${h.price.toFixed(4)}, a ${h.distanciaPct}%). Dois caminhos, decida pela VELA FECHADA: ` +
-      `(a) SEGURA E VIRA = padrao de candle de reversao no degrau -> posicao ${h.ladoQueRealiza} realiza (close_position liberado so aqui) e ${h.ladoDaReversao} de REVERSAO fica liberado contra a 1H ` +
-      `(setupType="REVERSAO" + padrao: ${h.ladoDaReversao === "LONG" ? "martelo, engolfo de alta, harami de alta, estrela da manha" : "estrela cadente, engolfo de baixa, harami de baixa, estrela da noite"}); ` +
-      `(b) ROMPE = vela fecha alem do degrau -> a perna continua, segure ${h.ladoQueRealiza} (alvo no degrau seguinte). Preco so encostando: nao abra nada, espere a vela. Use a LUPA (tendencia do 1m) pra decidir: micro virando contra a perna = (a); micro seguindo a perna = (b); micro lateral = espere.`,
-  };
-}
-
 /** Estado do Fibonacci pra LLM ler SEMPRE (get_mt5_quote): EXPANSAO (a favor da perna rompida), RETRACAO (devolvendo a perna) ou SEM_ESTRUTURA. */
 export async function getFibState(symbol: string): Promise<Record<string, unknown>> {
   const fib = await getFibLive(symbol);
@@ -123,11 +43,9 @@ export async function getFibState(symbol: string): Promise<Record<string, unknow
       proximoDegrau: p.proximoDegrau ? { ratio: p.proximoDegrau.ratio, price: p.proximoDegrau.price, distanciaPct: Number(p.distanciaProximoPct!.toFixed(3)) } : null,
       degraus: p.degraus.map((d) => ({ ratio: d.ratio, price: d.price, rompido: d.rompido })),
       redesenhar: p.redesenhar,
-      reteste: p.reteste,
-      degrauAtingido: describeStepHit(await getFibStepHit(symbol).catch(() => null), await getMicroTrend(symbol).catch(() => null)),
       leitura:
         `EXPANSAO DE ${p.direcao} no ${p.tf}. Aqui o Estocastico fica colado no extremo e o MACD nao da cruzamento limpo: NAO espere cruzamento nem MACD pra entrar a favor (${baixa ? "SHORT" : "LONG"}). ` +
-        `A entrada a favor E o sinal, MAS so depois do ciclo do rompimento: fechar alem do nivel, voltar a testa-lo e RESISTIR (estado do reteste agora: ${p.reteste}). O alvo vai no proximo degrau e a invalidacao e o preco voltar ao 0. ${describeFibCorridor(p)}`,
+        `A entrada a favor E o sinal; o alvo vai no proximo degrau e a invalidacao e o preco voltar ao 0. ${describeFibCorridor(p)}`,
     };
   }
   for (const [tf, candles] of [["15m", await getDeepCandles(symbol, "15m")], ["1H", await getDeepCandles(symbol, "1H")]] as const) {

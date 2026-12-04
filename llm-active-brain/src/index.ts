@@ -19,7 +19,7 @@ import { startMarketWatcher } from "./watcher.js";
 import { startDeskOutcomeJob } from "./deskStore.js";
 import { hasPendingTrigger, runExclusive, takeTrigger } from "./llmQueue.js";
 import { initTuning, refreshTuning } from "./tuning.js";
-import { isLiveExecutionActive, isUserBrokerConnected, getLivePositions, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { isLiveExecutionActive, getLivePositions, tripLiveCircuitBreaker } from "./liveExecution.js";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -172,8 +172,6 @@ const LIVE_RECONCILE_INTERVAL_MS = 15_000;
 let liveReconcileBusy = false;
 let liveReconcileTimer: ReturnType<typeof setInterval> | undefined;
 let liveReconcileSessions: Mt5Session[] = [];
-const LIVE_ADOPTION_SCAN_INTERVAL_MS = 60_000;
-const liveAdoptionScanAt = new Map<string, number>();
 
 // 🔴 2026-09-09 (achado ao vivo, grave: Stop Out real da corretora --
 // margem esgotada -- fechou as 4 posicoes reais, mas o banco continuou
@@ -204,17 +202,7 @@ async function liveReconcileTick(): Promise<void> {
         continue;
       }
       const expectedLive = expected.filter((p): p is Mt5OpenPosition & { broker_position_id: string } => Boolean(p.broker_position_id));
-      // 2026-12-02 (transicao demo->real): antes, sem nada real esperado, pulava SEMPRE -- entao uma posicao que ja
-      // estava aberta na corretora no momento em que a conta real foi conectada nunca era adotada pelo motor. Agora,
-      // com o kill-switch ligado e a corretora conectada, consulta a corretora mesmo assim (a cada 60s, pra nao
-      // pressionar o rate limit da MetaAPI) e adota o que encontrar.
-      if (expectedLive.length === 0) {
-        if (!config.mt5LiveExecutionEnabled) continue;
-        const lastScan = liveAdoptionScanAt.get(session.userId) ?? 0;
-        if (Date.now() - lastScan < LIVE_ADOPTION_SCAN_INTERVAL_MS) continue;
-        if (!(await isUserBrokerConnected(session.userId))) continue;
-        liveAdoptionScanAt.set(session.userId, Date.now());
-      }
+      if (expectedLive.length === 0) continue; // nada real aberto pra este usuario -- nada pra reconciliar.
 
       let real: Awaited<ReturnType<typeof getLivePositions>>;
       try {
