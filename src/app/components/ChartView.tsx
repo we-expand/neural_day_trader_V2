@@ -584,6 +584,25 @@ try {
 // dentro da faixa estreita do eixo de preço, truncando qualquer rótulo longo
 // (ex: "SL 2440.00 · −$24.68 · 26.14 pts"). Este overlay usa a largura cheia
 // do painel pra caber o rótulo completo.
+// 📱 2026-12-04 (Cleber: etiquetas de entrada/alvo/stop cobriam o gráfico no celular): no telefone a
+// linha vira um fio fino e a informação mora numa CÁPSULA curta encostada no eixo de preço
+// ("▲ −$1.14", "🎯 +$2.82", "⛔ −$4.02"). Tocar numa cápsula abre todas as etiquetas completas por
+// 5 s ("espiar") e elas recolhem sozinhas — mesma informação, gráfico livre o resto do tempo.
+export const positionLabelMode = { compact: false, peekUntil: 0, onPeek: null as null | (() => void) };
+let peekTimer: ReturnType<typeof setTimeout> | null = null;
+export function peekPositionLabels() {
+  positionLabelMode.peekUntil = Date.now() + 5000;
+  positionLabelMode.onPeek?.();
+  if (peekTimer) clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => positionLabelMode.onPeek?.(), 5050);
+}
+function compactPositionLabel(label: string): string {
+  const head = label.startsWith('🎯') ? '🎯' : /^[⛔🔒]/u.test(label) ? label.slice(0, 1 + (label.codePointAt(0)! > 0xffff ? 1 : 0)) : label.startsWith('▲') ? '▲' : label.startsWith('▼') ? '▼' : '';
+  const money = label.match(/[+−-]?\$-?[\d.,]+/);
+  if (head && money) return `${head} ${money[0].replace('$-', '−$')}`;
+  return label.length > 16 ? `${label.slice(0, 15)}…` : label;
+}
+
 const PositionLabelLineOverlay: OverlayTemplate = {
   name: 'positionLabelLine',
   totalStep: 2,
@@ -593,6 +612,17 @@ const PositionLabelLineOverlay: OverlayTemplate = {
   createPointFigures: ({ coordinates, bounding, overlay }: any) => {
     const y = coordinates[0].y;
     const label = typeof overlay.extendData === 'function' ? overlay.extendData(overlay) : (overlay.extendData ?? '');
+    if (positionLabelMode.compact && Date.now() > positionLabelMode.peekUntil) {
+      const color = overlay.styles?.line?.color ?? 'rgba(148,163,184,0.9)';
+      return [
+        { type: 'line', attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] }, styles: { size: 1, style: 'dashed', dashedValue: [2, 4] } },
+        {
+          type: 'text', key: 'chip', ignoreEvent: false,
+          attrs: { x: bounding.width - 6, y, text: compactPositionLabel(String(label)), align: 'right', baseline: 'middle' },
+          styles: { color: '#fff', size: 11, weight: 'bold', backgroundColor: color, borderColor: 'rgba(255,255,255,0.18)', borderSize: 1, borderRadius: 9, paddingLeft: 7, paddingRight: 7, paddingTop: 3, paddingBottom: 3 },
+        },
+      ];
+    }
     return [
       { type: 'line', attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] } },
       {
@@ -2151,6 +2181,14 @@ export function ChartView({
 
   // 📱 Celular: gráfico em tela cheia, boleta recolhível e desenho sob demanda.
   const isPhone = useIsPhone();
+  // 📱 Etiquetas compactas de posição no celular (ver positionLabelMode); o tique força o redesenho ao espiar/recolher.
+  const [labelPeekTick, setLabelPeekTick] = useState(0);
+  useEffect(() => {
+    positionLabelMode.compact = isPhone;
+    positionLabelMode.onPeek = () => setLabelPeekTick((t) => t + 1);
+    setLabelPeekTick((t) => t + 1);
+    return () => { positionLabelMode.onPeek = null; };
+  }, [isPhone]);
   const [mobileTicketOpen, setMobileTicketOpen] = useState(() => localStorage.getItem('chart.mobileTicketOpen') !== '0');
   const [mobileDrawingOpen, setMobileDrawingOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -5638,6 +5676,7 @@ export function ChartView({
             points: [{ value: displayEntryPrice }],
             // 🆕 2026-11-08 (Cleber: "arrastando o preço eu consiga criar um alvo ou um stop"): arrastar a linha de ENTRADA
             // cria o stop (soltando do lado da perda) ou o alvo (do lado do ganho); a linha de entrada volta ao lugar.
+            onClick: (event: any) => { if (event?.figureKey === 'chip') peekPositionLabels(); return false; },
             onPressedMoveStart: () => { draggingPositionLineRef.current = { id: entryId, at: Date.now() }; return false; },
             onPressedMoveEnd: (event: any) => {
               draggingPositionLineRef.current = null;
@@ -5733,6 +5772,7 @@ export function ChartView({
               extendData: slExtendData,
               // 🔴 2026-10-21: soltar o arraste GRAVA o stop (mesma regra do campo digitavel da boleta: venda acima do preco, compra abaixo).
               onClick: (event: any) => {
+                if (event?.figureKey === 'chip') { peekPositionLabels(); return false; }
                 if (event?.figureKey !== 'closeX') return false;
                 const r = clearOpenPositionLevelRef.current(order.id, 'stop');
                 if (r.success) toast.success('Stop removido', { description: order.symbol });
@@ -5809,6 +5849,7 @@ export function ChartView({
               extendData: tpExtendData,
               // 🔴 2026-10-21: soltar o arraste GRAVA o alvo (venda: abaixo do preco; compra: acima).
               onClick: (event: any) => {
+                if (event?.figureKey === 'chip') { peekPositionLabels(); return false; }
                 if (event?.figureKey !== 'closeX') return false;
                 const r = clearOpenPositionLevelRef.current(order.id, 'target');
                 if (r.success) toast.success('Alvo removido', { description: order.symbol });
@@ -5918,7 +5959,7 @@ export function ChartView({
   // manual, já que todas passam pelo mesmo TradingContext.
   useEffect(() => {
     renderPositionOverlays(activeOrders, selectedSymbol, pendingOrders);
-  }, [activeOrders, pendingOrders, selectedSymbol]);
+  }, [activeOrders, pendingOrders, selectedSymbol, labelPeekTick]);
 
   // Verifica a cada tick de preço se alguma ordem pendente (limit/stop) do
   // ativo selecionado cruzou o gatilho — único lugar do app que tem o preço
@@ -9313,8 +9354,9 @@ export function ChartView({
               return userDrawingOverlayIdsRef.current
                 .map((id) => ({ id, overlay: chart.getOverlayById(id) }))
                 .filter((x) => x.overlay)
-                .map((x, i) => ({ id: x.id, label: `${i + 1}. ${DRAWING_LABELS[x.overlay.name] ?? x.overlay.name}` }));
+                .map((x) => ({ id: x.id, type: x.overlay.name, label: `${timeframe.toUpperCase()} ${DRAWING_LABELS[x.overlay.name] ?? x.overlay.name}`, kind: DRAWING_LABELS[x.overlay.name] ?? x.overlay.name }));
             }}
+            onSelectTool={(tool) => { setMobileMenuOpen(false); handleDrawingToolSelect(tool); }}
             onClose={() => setMobileMenuOpen(false)}
             onToggleTicket={toggleMobileTicket}
             onIndicators={() => setShowIndicators(true)}

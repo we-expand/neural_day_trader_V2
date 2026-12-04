@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { FibExtensionIcon, FibRetracementIcon } from '../FibonacciIcons';
 import {
   Activity, ArrowDownUp, ChevronLeft, ChevronRight, EyeOff, FlaskConical, Grid3x3,
-  Layers, Lock, PenLine, Rewind, Settings2, Shapes, Trash2, X,
+  Eye, Layers, Lock, LockOpen, Minus, PenLine, Slash, TriangleRight, Type, Rewind, Settings2, Shapes, Trash2, X,
 } from 'lucide-react';
 
-export interface DrawingItem { id: string; label: string }
+export interface DrawingItem { id: string; label: string; type?: string; kind?: string }
 
 interface MenuProps {
   symbol: string;
@@ -27,6 +28,8 @@ interface MenuProps {
   onToggleSr: () => void;
   onReplay: () => void;
   onBacktest: () => void;
+  /** Liga uma ferramenta de desenho pelo id da barra (ex.: 'fib-extension', 'text'). */
+  onSelectTool: (tool: string) => void;
 }
 
 type Tone = 'blue' | 'violet' | 'amber' | 'emerald' | 'cyan' | 'rose' | 'slate';
@@ -152,6 +155,17 @@ export function MobileChartMenu(p: MenuProps) {
         {/* brilho sutil no topo */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_70%)]" />
 
+        {page === 'objects' ? (
+        <header className="relative grid grid-cols-[44px_1fr_44px] items-center px-4 pb-3 pt-4">
+          <button type="button" onClick={() => setPage('main')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.06] text-slate-200 active:bg-white/15">
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <p className="text-center text-[17px] font-bold text-white">Objetos</p>
+          <button type="button" disabled={drawings.length === 0} onClick={() => { p.onDeleteAll(); refresh(); }} aria-label="Apagar todos os objetos" className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-500 text-white shadow-[0_0_16px_rgba(59,130,246,0.45)] transition-opacity active:bg-blue-600 disabled:opacity-30 disabled:shadow-none">
+            <Trash2 className="h-[18px] w-[18px]" />
+          </button>
+        </header>
+        ) : (
         <header className="relative flex items-center gap-2 px-5 pb-3 pt-5">
           {page !== 'main' ? (
             <button type="button" onClick={() => setPage('main')} aria-label="Voltar" className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-slate-300 active:bg-white/15">
@@ -170,6 +184,7 @@ export function MobileChartMenu(p: MenuProps) {
             <X className="h-[18px] w-[18px]" />
           </button>
         </header>
+        )}
 
         <div className="relative max-h-[68dvh] space-y-4 overflow-y-auto px-4 pb-5">
           {page === 'main' && (
@@ -194,37 +209,75 @@ export function MobileChartMenu(p: MenuProps) {
 
           {page === 'objects' && (
             <>
+              {/* Ações em massa */}
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  { on: p.drawingsLocked, onIcon: LockOpen, offIcon: Lock, onText: 'Desbloquear', offText: 'Bloquear tudo', run: p.onToggleLocked },
+                  { on: p.drawingsHidden, onIcon: Eye, offIcon: EyeOff, onText: 'Mostrar tudo', offText: 'Ocultar tudo', run: p.onToggleHidden },
+                ].map((b) => {
+                  const Icon = b.on ? b.onIcon : b.offIcon;
+                  return (
+                    <button key={b.offText} type="button" onClick={b.run} className={`flex h-11 items-center justify-center gap-2 rounded-2xl border text-[14px] font-semibold transition-colors ${b.on ? 'border-blue-400/30 bg-blue-500/15 text-blue-200' : 'border-white/[0.06] bg-white/[0.05] text-white active:bg-white/10'}`}>
+                      <Icon className="h-[18px] w-[18px]" /> {b.on ? b.onText : b.offText}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Adicionar */}
               <Group>
-                <Row icon={PenLine} tone="violet" title="Ferramentas de desenho" subtitle="Barra de desenho no gráfico" trailing={<Pill on={p.drawingToolsOpen} labels={['VISÍVEL', 'OCULTA']} />} onClick={act(p.onToggleDrawingTools)} />
-                <Row icon={EyeOff} tone="slate" title="Ocultar objetos" trailing={<Toggle on={p.drawingsHidden} />} onClick={p.onToggleHidden} />
-                <Row icon={Lock} tone="amber" title="Travar objetos" trailing={<Toggle on={p.drawingsLocked} />} onClick={p.onToggleLocked} />
+                <Row icon={PenLine} tone="violet" title="Adicionar objeto" subtitle="Abre a barra de desenho" onClick={act(() => { if (!p.drawingToolsOpen) p.onToggleDrawingTools(); })} />
+                <Row icon={Type} tone="slate" title="Adicionar texto" subtitle="Toque no gráfico para escrever" onClick={() => p.onSelectTool('text')} />
               </Group>
 
-              <Group label={`No gráfico · ${drawings.length}`}>
+              {/* Atalhos das ferramentas mais usadas */}
+              <div className="grid grid-cols-5 gap-1.5">
+                {[
+                  { id: 'fib-extension', label: 'Fibonacci', el: <FibExtensionIcon className="h-5 w-5" /> },
+                  { id: 'horizontal-line', label: 'Horizontal', el: <Minus className="h-5 w-5" strokeWidth={2.4} /> },
+                  { id: 'vertical-line', label: 'Vertical', el: <Minus className="h-5 w-5 rotate-90" strokeWidth={2.4} /> },
+                  { id: 'trendline', label: 'Tendência', el: <Slash className="h-5 w-5" strokeWidth={2.4} /> },
+                  { id: 'trend-angle', label: 'Ângulo', el: <TriangleRight className="h-5 w-5" strokeWidth={2} /> },
+                ].map((t) => (
+                  <button key={t.id} type="button" onClick={() => p.onSelectTool(t.id)} aria-label={t.label} className="flex flex-col items-center gap-1 rounded-2xl py-2 text-blue-400 transition-transform active:scale-90 active:bg-white/[0.06]">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 ring-1 ring-inset ring-blue-400/15">{t.el}</span>
+                    <span className="text-[10px] font-medium text-slate-500">{t.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <p className="px-1 text-[13px] leading-snug text-slate-500">Toque longo no objeto gráfico para editar ou apagá-lo.</p>
+
+              {/* Objetos do ativo */}
+              <section>
+                <p className="mb-2 px-1 text-[15px] font-bold text-slate-400">{p.symbol}</p>
                 {drawings.length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 px-4 py-7 text-center">
+                  <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/[0.08] px-4 py-7 text-center">
                     <Layers className="h-7 w-7 text-slate-600" />
                     <p className="text-sm text-slate-500">Nenhum objeto desenhado.</p>
                   </div>
                 ) : (
-                  <div className="max-h-[30dvh] divide-y divide-white/[0.05] overflow-y-auto">
-                    {drawings.map((d) => (
-                      <div key={d.id} className="flex h-12 items-center justify-between gap-2 pl-4 pr-1.5">
-                        <span className="truncate text-sm font-medium text-slate-200">{d.label}</span>
-                        <button type="button" aria-label={`Apagar ${d.label}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-rose-400 active:bg-rose-500/15" onClick={() => { p.onDeleteDrawing(d.id); refresh(); }}>
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ))}
+                  <div className="max-h-[32dvh] space-y-2 overflow-y-auto">
+                    {drawings.map((d) => {
+                      const isFib = (d.type ?? '').toLowerCase().includes('fib');
+                      return (
+                        <div key={d.id} className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.04] pl-3.5 pr-1.5">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center text-blue-400">
+                            {isFib ? <FibRetracementIcon className="h-5 w-5" /> : <PenLine className="h-[18px] w-[18px]" />}
+                          </span>
+                          <span className="min-w-0 flex-1 py-2">
+                            <span className="block truncate text-[15px] font-semibold text-white">{d.label}</span>
+                            {d.kind && <span className="block truncate text-[12px] text-slate-500">{d.kind}</span>}
+                          </span>
+                          <button type="button" aria-label={`Apagar ${d.label}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-rose-400 active:bg-rose-500/15" onClick={() => { p.onDeleteDrawing(d.id); refresh(); }}>
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
-              </Group>
-
-              {drawings.length > 0 && (
-                <button type="button" className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-rose-500/20 bg-rose-500/10 text-[15px] font-bold text-rose-300 active:bg-rose-500/20" onClick={() => { p.onDeleteAll(); refresh(); }}>
-                  <Trash2 className="h-4 w-4" /> Apagar todos
-                </button>
-              )}
+              </section>
             </>
           )}
 
