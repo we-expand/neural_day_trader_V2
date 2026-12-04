@@ -27,6 +27,59 @@ export async function getFibLive(symbol: string): Promise<FibLive | null> {
   return { m15, h1, principal, texto, maTexto };
 }
 
+/**
+ * 🆕 2026-12-04 (Cleber, opcao A): preco em cima de um DEGRAU de Fibonacci (15m ou 1H) = zona de exaustao. Ali a venda/compra
+ * a favor da perna pode realizar (ver close_position) e a REVERSAO contra a perna fica liberada SE vier padrao de candle.
+ * Nivel = qualquer degrau (61,8/100/161,8%) da expansao; zona = MT5_FIB_STEP_ZONE_PCT (default 0,15%) do preco.
+ * Sem validacao estatistica (backtest de 14-15/10: Fibonacci sem vantagem sobre o acaso) -- e leitura do Cleber.
+ */
+export interface FibStepHit {
+  tf: string;
+  ratio: number;
+  price: number;
+  distanciaPct: number;
+  /** direcao da perna que chegou no degrau (BAIXA = a queda chegou num degrau de baixo) */
+  pernaDirecao: "BAIXA" | "ALTA";
+  /** lado que vinha a favor da perna (o que realiza aqui) */
+  ladoQueRealiza: "SHORT" | "LONG";
+  /** lado da reversao possivel (so com padrao de candle) */
+  ladoDaReversao: "LONG" | "SHORT";
+}
+
+export async function getFibStepHit(symbol: string): Promise<FibStepHit | null> {
+  const fib = await getFibLive(symbol);
+  if (!fib) return null;
+  const candles = (await getDeepCandles(symbol, "15m")) ?? (await getDeepCandles(symbol, "1H"));
+  const price = candles?.[candles.length - 1]?.close;
+  if (!price || !Number.isFinite(price)) return null;
+  const zone = Number(process.env.MT5_FIB_STEP_ZONE_PCT ?? 0.15);
+  let best: FibStepHit | null = null;
+  for (const c of [fib.m15, fib.h1]) {
+    if (!c || !c.emExpansao) continue;
+    for (const d of c.degraus) {
+      const dist = (Math.abs(price - d.price) / price) * 100;
+      if (dist > zone) continue;
+      if (best && best.distanciaPct <= dist) continue;
+      const baixa = c.direcao === "BAIXA";
+      best = { tf: c.tf, ratio: d.ratio, price: d.price, distanciaPct: Number(dist.toFixed(3)), pernaDirecao: c.direcao,
+        ladoQueRealiza: baixa ? "SHORT" : "LONG", ladoDaReversao: baixa ? "LONG" : "SHORT" };
+    }
+  }
+  return best;
+}
+
+function describeStepHit(h: FibStepHit | null) {
+  if (!h) return null;
+  return {
+    ...h,
+    leitura:
+      `PRECO EM CIMA DO DEGRAU ${(h.ratio * 100).toFixed(1)}% do ${h.tf} (${h.price.toFixed(4)}, a ${h.distanciaPct}%). Dois caminhos, decida pela VELA FECHADA: ` +
+      `(a) SEGURA E VIRA = padrao de candle de reversao no degrau -> posicao ${h.ladoQueRealiza} realiza (close_position liberado so aqui) e ${h.ladoDaReversao} de REVERSAO fica liberado contra a 1H ` +
+      `(setupType="REVERSAO" + padrao: ${h.ladoDaReversao === "LONG" ? "martelo, engolfo de alta, harami de alta, estrela da manha" : "estrela cadente, engolfo de baixa, harami de baixa, estrela da noite"}); ` +
+      `(b) ROMPE = vela fecha alem do degrau -> a perna continua, segure ${h.ladoQueRealiza} (alvo no degrau seguinte). Preco so encostando: nao abra nada, espere a vela.`,
+  };
+}
+
 /** Estado do Fibonacci pra LLM ler SEMPRE (get_mt5_quote): EXPANSAO (a favor da perna rompida), RETRACAO (devolvendo a perna) ou SEM_ESTRUTURA. */
 export async function getFibState(symbol: string): Promise<Record<string, unknown>> {
   const fib = await getFibLive(symbol);
@@ -44,6 +97,7 @@ export async function getFibState(symbol: string): Promise<Record<string, unknow
       degraus: p.degraus.map((d) => ({ ratio: d.ratio, price: d.price, rompido: d.rompido })),
       redesenhar: p.redesenhar,
       reteste: p.reteste,
+      degrauAtingido: describeStepHit(await getFibStepHit(symbol).catch(() => null)),
       leitura:
         `EXPANSAO DE ${p.direcao} no ${p.tf}. Aqui o Estocastico fica colado no extremo e o MACD nao da cruzamento limpo: NAO espere cruzamento nem MACD pra entrar a favor (${baixa ? "SHORT" : "LONG"}). ` +
         `A entrada a favor E o sinal, MAS so depois do ciclo do rompimento: fechar alem do nivel, voltar a testa-lo e RESISTIR (estado do reteste agora: ${p.reteste}). O alvo vai no proximo degrau e a invalidacao e o preco voltar ao 0. ${describeFibCorridor(p)}`,

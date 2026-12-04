@@ -16,7 +16,7 @@ import { checkReasoningConsistency } from "./reasoningValidator.js";
 import { runTradingDesk, getRecentDeskRejection, rememberDeskRejection, type DeskRiskFacts } from "./desk.js";
 import { linkDeskDecisionToTrade } from "./deskStore.js";
 import { estimateCommissionUsd } from "./commissionModel.js";
-import { getFibLive, getFibState } from "./fibLive.js";
+import { getFibLive, getFibState, getFibStepHit } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
 import { getDayRolloverStatus } from "./dayRollover.js";
 import { planExpansion } from "./expansionPlan.js";
@@ -28,6 +28,9 @@ import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiv
  * indicadores, S/R, ATR do stop e alvo saem todos da 1H, e o 5m fica so de consulta de timing (ja entra pela cadeia de direcao).
  * Demais alvos seguem o "Timeframe Operacional" do Setup. Rollback: MT5_BIG_TARGET_MEASURE_1H=false.
  */
+/** Marca no raciocinio da entrada: posicao do teste MEDIO 30m tem saida FIXA (neuralBridge pula breakeven/trailing/parcial). */
+export const MEDIO30M_EXIT_TAG = "[SAIDA_FIXA_MEDIO30M]";
+
 function measurementTimeframe(userConfig: { timeframe?: string | null; targetPoints?: string | null } | null | undefined, setupType?: string | null): import("./atr.js").SupportedTimeframe {
   if (setupType === "PMI_REACAO" && process.env.MT5_BIG_TARGET_MEASURE_1H !== "false") return "1H"; // PMI: stop/alvo de pontos medios/grandes, medidos na 1H
   if (userConfig?.targetPoints === "MUITOS" && process.env.MT5_BIG_TARGET_MEASURE_1H !== "false") return "1H";
@@ -2692,7 +2695,12 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const stopAtrMultiplierForRegime = isWeekendMode()
         ? config.mt5StopAtrMultiplierWeekend
         : config.mt5StopAtrMultiplier;
-      const atrPctForStop = await getAtrPercent(symbol, openPositionTimeframe);
+      // 2026-12-03 TESTE DEMO do Cleber (medios pontos): entrada e lado continuam 5m/1H; so STOP e ALVO saem do 30m
+      // (stop = 2x ATR do 30m, alvo = R:R do MEDIO x stop), sem os caps de S/R, maxima/minima de 24h e range estreito
+      // e sem breakeven/trailing/parcial depois (saida fixa: stop ou alvo). Replay de 890 entradas 01/09-03/12: ~0R por
+      // entrada contra -0,45R do POUCOS no 5m (sem vantagem provada; o teste e ver se a sangria para). Rollback: MT5_MEDIO_30M_TEST=false.
+      const medio30mTest = process.env.MT5_MEDIO_30M_TEST === "true" && session.userConfig?.targetPoints === "MÉDIO" && !isWeekendMode() && !isFomcBtcPlay;
+      const atrPctForStop = await getAtrPercent(symbol, medio30mTest ? "30m" : openPositionTimeframe);
       // 🔴 2026-09-18: piso dedicado no fim de semana -- o stop de fim de
       // semana (0.95x ATR) fica ABAIXO do piso de dia útil, e sem este
       // desvio cairia no fallback (0,500%), ficando maior que o stop que o
@@ -2712,8 +2720,11 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         ? null
         : (() => {
             const dynamicStopPct = atrPctForStop * stopAtrMultiplierForRegime;
-            if (dynamicStopPct < stopMinPctForRegime || dynamicStopPct > config.mt5StopMaxPct) return null;
-            return Math.min(dynamicStopPct * scalpStopFactor, config.mt5StopMaxPct);
+            // Teste MEDIO 30m: stop do 30m pode passar do teto de dia util (BTC em dia volatil ~3,7%); teto proprio, senao
+            // cairia no stop de reserva (bem menor) e o teste deixaria de ser stop/alvo do 30m. O lote encolhe pelo risco %.
+            const stopMaxForTest = medio30mTest ? Number(process.env.MT5_MEDIO_30M_STOP_MAX_PCT ?? 0.05) : config.mt5StopMaxPct;
+            if (dynamicStopPct < stopMinPctForRegime || dynamicStopPct > stopMaxForTest) return null;
+            return Math.min(dynamicStopPct * scalpStopFactor, stopMaxForTest);
           })();
       let usedFallbackStop = stopPctRaw == null;
       let stopPct: number = stopPctRaw ?? config.mt5StopFallbackPct;
@@ -2831,7 +2842,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const targetReferenceMultiplierForRegime = isWeekendMode()
         ? stopAtrMultiplierForRegime
         : config.mt5TargetReferenceStopAtrMultiplier;
-      const targetReferenceStopPct = !usedFallbackStop
+      const targetReferenceStopPct = medio30mTest && !usedFallbackStop
+        ? stopPct // teste MEDIO 30m: alvo = R:R x o proprio stop do 30m (igual ao replay)
+        : !usedFallbackStop
         ? Math.min(atrPctForStop! * targetReferenceMultiplierForRegime * scalpStopFactor, config.mt5StopMaxPct * scalpStopFactor)
         : stopPct;
       // 🔴 2026-09-18 (pedido direto do Cleber: "arriscar 1,5 pra buscar 3"):
@@ -2869,7 +2882,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           ? supportResistanceForTarget.brokeAboveResistance
           : supportResistanceForTarget.brokeBelowSupport
         : false;
-      if (supportResistanceForTarget && !confirmedBreakoutInTradeDirection) {
+      if (!medio30mTest && supportResistanceForTarget && !confirmedBreakoutInTradeDirection) {
         const distanceToLevelPct =
           (side === "LONG" ? supportResistanceForTarget.distanceToResistancePct : supportResistanceForTarget.distanceToSupportPct) / 100;
         const srCappedTakeProfitPct = distanceToLevelPct * config.mt5SrTargetMarginPct;
@@ -2911,7 +2924,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // curta, so quando o preco JA rompeu de verdade a maxima/minima real
       // das ultimas 24h.
       let takeProfitCappedByDailyLevel = false;
-      if (dailyHighLowForTarget) {
+      if (!medio30mTest && dailyHighLowForTarget) {
         const brokeDailyLevelInTradeDirection =
           side === "LONG" ? dailyHighLowForTarget.brokeAboveDailyHigh : dailyHighLowForTarget.brokeBelowDailyLow;
         if (!brokeDailyLevelInTradeDirection) {
@@ -2953,7 +2966,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // mais do que ele já provou que corre nesta janela. Regime NORMAL/AMPLO
       // ou sem candle suficiente (null) não sofre este cap -- só ESTREITO.
       let takeProfitCappedByRange = false;
-      if (regimeForTarget?.range?.label === "ESTREITO" && !confirmedBreakoutInTradeDirection) {
+      if (!medio30mTest && regimeForTarget?.range?.label === "ESTREITO" && !confirmedBreakoutInTradeDirection) {
         const rangeCappedTakeProfitPct = regimeForTarget.range.pct * config.mt5RangeTargetMarginPct;
         if (!isFomcBtcPlay && rangeCappedTakeProfitPct < takeProfitPct) {
           if (rangeCappedTakeProfitPct < stopPct * config.mt5MinRrAfterSrCap) {
@@ -3634,7 +3647,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         amountUsd,
         stopLoss,
         takeProfit,
-        reasoning,
+        reasoning: medio30mTest ? `${MEDIO30M_EXIT_TAG} ${reasoning}` : reasoning,
         confidence,
         sessionAtEntry: regimeAtEntry?.session ?? null,
         volumeLabelAtEntry: regimeAtEntry?.volumeLabel ?? null,
@@ -3786,7 +3799,21 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // acima do spread/2 fatores de invalidacao) fica bloqueada enquanto
       // aiSignalDiscretionaryCloseEnabled=false. Flag unica, reversivel em 1
       // linha (config.ts) quando o periodo de teste terminar.
+      // 🆕 2026-12-04 (Cleber, opcao A): excecao unica a suspensao abaixo -- a posicao A FAVOR da perna de Fibonacci chegou
+      // num degrau (zona de exaustao, ver getFibStepHit). Ali realizar e a regra do metodo, nao "fechamento nervoso".
+      let fibStepRealize = false;
       if (!config.aiSignalDiscretionaryCloseEnabled) {
+        try {
+          const open = await listMt5OpenPositions(session.sessionId);
+          const pos = open.find((p) => p.id === tradeId);
+          const hit = pos ? await getFibStepHit(pos.symbol) : null;
+          if (pos && hit && hit.ladoQueRealiza === pos.side) {
+            fibStepRealize = true;
+            console.log(`[FIB-DEGRAU] ${pos.symbol} ${pos.side}: preco no degrau ${(hit.ratio * 100).toFixed(1)}% do ${hit.tf} (${hit.price}) -- realizacao liberada`);
+          }
+        } catch { /* sem confirmacao do degrau: segue a suspensao normal */ }
+      }
+      if (!config.aiSignalDiscretionaryCloseEnabled && !fibStepRealize) {
         return {
           error:
             `Fechamento discricionario (AI_SIGNAL) suspenso por decisao do llm-council (veredito unanime, ver CLAUDE.md 2026-09-11): ` +

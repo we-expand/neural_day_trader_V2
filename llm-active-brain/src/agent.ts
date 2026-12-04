@@ -590,6 +590,20 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
    RESISTIU libera a entrada a favor -- aí vale MESMO com Estocástico/MACD no
    extremo ou virando (venda em queda / compra em alta), alvo no próximo degrau.
    Antes disso, espere; FALHOU = rompimento falso, não entre.**
+   **DEGRAU ATINGIDO (2026-12-04, regra do Cleber): quando o campo
+   "fibonacci.degrauAtingido" vier preenchido, o preço está EM CIMA de um degrau
+   (61,8/100/161,8% do 15m ou 1H). Ali o mercado decide entre DOIS caminhos --
+   leia as velas fechadas no degrau, não adivinhe antes:
+   (a) SEGURA E VIRA: padrão de candle de reversão no degrau. Posição a favor da
+       perna ("ladoQueRealiza") deve REALIZAR com close_position (única exceção à
+       suspensão do fechamento discricionário) e o lado contrário
+       ("ladoDaReversao") pode ser aproveitado MESMO contra a 1H, com
+       setupType="REVERSAO" e o padrão citado no reasoning.
+   (b) ROMPE: vela FECHA além do degrau. A perna continua -- segure a posição a
+       favor (o alvo passa a ser o degrau seguinte) e uma entrada nova a favor
+       segue o ciclo de sempre (fechar além, retestar, RESISTIR).
+   Sem nenhum dos dois ainda (preço só encostando), NÃO abra nada em cima do
+   degrau: espere a vela decidir.**
    Em expansão a favor, o código libera as travas de julgamento (extremo,
    MACD, momento, extremo do dia, R:R, alvo colado) e põe o alvo no degrau.
    Se uma entrada a favor foi recusada, tente o PRÓXIMO ativo da cesta que
