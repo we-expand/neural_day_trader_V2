@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FibChannelIcon, FibExtensionIcon, FibRetracementIcon, FibSpeedArcsIcon, FibSpeedFanIcon } from '../FibonacciIcons';
 import {
-  Activity, ArrowDownUp, ChevronLeft, ChevronRight, EyeOff, FlaskConical, Grid3x3,
+  Activity, ArrowDownUp, Check, Loader2, Save, ChevronLeft, ChevronRight, EyeOff, FlaskConical, Grid3x3,
   ArrowUpRight, Circle, Eye, GitFork, Layers, Ruler, Square, Triangle, Lock, LockOpen, Minus, PenLine, Slash, TriangleRight, Type, Rewind, Settings2, Shapes, Trash2, X,
 } from 'lucide-react';
 
@@ -30,6 +30,8 @@ interface MenuProps {
   onBacktest: () => void;
   /** Liga uma ferramenta de desenho pelo id da barra (ex.: 'fib-extension', 'text'). */
   onSelectTool: (tool: string) => void;
+  /** Salva indicadores, objetos e ajustes no servidor. true = salvou. */
+  onSaveLayout: () => Promise<boolean>;
 }
 
 type Tone = 'blue' | 'violet' | 'amber' | 'emerald' | 'cyan' | 'rose' | 'slate';
@@ -165,6 +167,14 @@ export function MobileChartMenu(p: MenuProps) {
   const [shown, setShown] = useState(false);
   const act = (fn: () => void) => () => { p.onClose(); fn(); };
   const refresh = () => setDrawings(p.getDrawings());
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const save = async () => {
+    if (saveState === 'saving') return;
+    setSaveState('saving');
+    const ok = await p.onSaveLayout().catch(() => false);
+    setSaveState(ok ? 'saved' : 'error');
+    setTimeout(() => setSaveState('idle'), 2200);
+  };
 
   // Entrada suave: um quadro depois de montar, para a transição pegar.
   useEffect(() => {
@@ -213,6 +223,16 @@ export function MobileChartMenu(p: MenuProps) {
             <p className="truncate text-[17px] font-bold leading-tight text-white">{title}</p>
             <p className="text-[11px] font-medium text-slate-500">{page === 'main' ? 'Opções do gráfico' : p.symbol}</p>
           </div>
+          <button
+            type="button"
+            onClick={save}
+            aria-label="Salvar configuração do gráfico"
+            title="Salvar indicadores, objetos e ajustes"
+            className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition-colors ${saveState === 'saved' ? 'bg-emerald-500/20 text-emerald-300' : saveState === 'error' ? 'bg-rose-500/20 text-rose-300' : 'bg-blue-500 text-white active:bg-blue-600'}`}
+          >
+            {saveState === 'saving' ? <Loader2 className="h-4 w-4 animate-spin" /> : saveState === 'saved' ? <Check className="h-4 w-4" /> : <Save className="h-4 w-4" />}
+            {saveState === 'saved' ? 'Salvo' : saveState === 'error' ? 'Falhou' : 'Salvar'}
+          </button>
           <button type="button" onClick={p.onClose} aria-label="Fechar" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-slate-400 active:bg-white/15">
             <X className="h-[18px] w-[18px]" />
           </button>

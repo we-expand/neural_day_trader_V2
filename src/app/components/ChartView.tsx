@@ -1971,7 +1971,11 @@ export function ChartView({
   // 🆕 Setup favorito do gráfico (indicadores + parâmetros, grade, S/R) — salvo
   // via "Salvar configuração atual como favorita" no menu de botão direito,
   // aplicado automaticamente na 1ª carga do gráfico (ver useEffect de init mais abaixo).
-  const { favoriteSetup, saveFavoriteSetup } = useFavoriteChartSetup();
+  const { favoriteSetup, saveFavoriteSetup, remoteLoaded: favoriteRemoteLoaded } = useFavoriteChartSetup();
+  const favoriteSetupRef = useRef(favoriteSetup);
+  favoriteSetupRef.current = favoriteSetup;
+  // Ativos cujos desenhos salvos no servidor já foram recriados nesta montagem (não recria a cada refresh de 30s).
+  const serverDrawingsAppliedRef = useRef<Set<string>>(new Set());
   const favoriteSetupAppliedRef = useRef(false);
   // 🆕 Estado "ao vivo" do gráfico (sessionStorage) — ver useChartSessionState.ts.
   // `sessionStateAppliedRef` segue o mesmo padrão do favorito: aplica só na 1ª
@@ -3802,6 +3806,125 @@ export function ChartView({
   // roda no DESMONTE de verdade (deps `[]`), gravando de forma síncrona e imediata
   // (sem debounce) o estado mais recente via ref -- garante que a última mudança
   // sempre sobrevive à troca de seção, mesmo que tenha acontecido um instante antes.
+  // 🆕 2026-12-04: botão Salvar do menu do gráfico no celular — grava indicadores, ajustes e os objetos
+  // desenhados (por ativo) no Supabase (`chart_favorite_setup`), pra reabrir o app e encontrar tudo igual.
+  const handleSaveLayoutToServer = async (): Promise<boolean> => {
+    const chart = chartInstanceRef.current;
+    let drawings: Array<{ name: string; points: any; styles: any; extendData: any; lock: boolean; visible: boolean }> = [];
+    if (chart) {
+      try {
+        drawings = userDrawingOverlayIdsRef.current
+          .map(id => chart.getOverlayById(id))
+          .filter(Boolean)
+          .map((o: any) => ({
+            name: o.name, points: capturePointsForSnapshot(o.points, chart.getDataList()), styles: o.styles,
+            extendData: o.extendData, lock: !!o.lock, visible: o.visible !== false,
+          }));
+      } catch (e) {
+        console.warn('[ChartView] ⚠️ Falha ao capturar desenhos pra salvar:', e);
+      }
+    }
+    const config = captureCurrentChartConfig();
+    const drawingsBySymbol = { ...(favoriteSetupRef.current?.drawingsBySymbol ?? {}), [selectedSymbol]: drawings };
+    serverDrawingsAppliedRef.current.add(selectedSymbol);
+    return saveFavoriteSetup({
+      timeframe: config.timeframe,
+      indicatorIds: config.indicatorIds,
+      indicatorParamsById: config.indicatorParamsById,
+      indicatorPlacement: config.indicatorPlacement,
+      indicatorMASettings: config.indicatorMASettings,
+      showGridOverlay: config.showGridOverlay,
+      showSrOverlay: config.showSrOverlay,
+      drawingsBySymbol,
+    });
+  };
+
+  // 🆕 2026-12-05 (Cleber: "tudo que o usuário fizer no mobile tem que estar salvo quando ele voltar"):
+  // salvamento AUTOMÁTICO no celular. A cada 4 s compara indicadores/ajustes/objetos com o último salvo e,
+  // se mudou, grava no servidor; também grava ao sair do app (aba escondida/fechada). Só começa depois de
+  // o setup do servidor ter sido lido e o gráfico restaurado — nunca sobrescreve o servidor com gráfico vazio.
+  const handleSaveLayoutToServerRef = useRef(handleSaveLayoutToServer);
+  handleSaveLayoutToServerRef.current = handleSaveLayoutToServer;
+  const lastAutoSavedSignatureRef = useRef<string | null>(null);
+  const autoSaveInFlightRef = useRef(false);
+  useEffect(() => {
+    if (!user?.id || !favoriteRemoteLoaded) return;
+    if (typeof window === 'undefined' || window.innerWidth >= 768) return;
+    lastAutoSavedSignatureRef.current = null; // ativo novo: nova linha de base
+    const signatureNow = (): string | null => {
+      const chart = chartInstanceRef.current;
+      if (!chart || !initialRestoreDoneRef.current) return null;
+      try {
+        const cfg = captureCurrentChartConfig();
+        const drawings = userDrawingOverlayIdsRef.current
+          .map(id => chart.getOverlayById(id)).filter(Boolean)
+          .map((o: any) => [o.name, (o.points ?? []).map((pt: any) => [pt.timestamp, pt.value]), o.styles, o.extendData, !!o.lock, o.visible !== false]);
+        return JSON.stringify([selectedSymbol, cfg.timeframe, cfg.indicatorIds, cfg.indicatorParamsById, cfg.indicatorPlacement,
+          cfg.indicatorMASettings, cfg.showGridOverlay, cfg.showSrOverlay, drawings]);
+      } catch { return null; }
+    };
+    const trySave = () => {
+      if (autoSaveInFlightRef.current) return;
+      const sig = signatureNow();
+      if (!sig) return;
+      if (lastAutoSavedSignatureRef.current === null) { lastAutoSavedSignatureRef.current = sig; return; } // linha de base, nada mudou ainda
+      if (sig === lastAutoSavedSignatureRef.current) return;
+      autoSaveInFlightRef.current = true;
+      handleSaveLayoutToServerRef.current()
+        .then(ok => { if (ok) lastAutoSavedSignatureRef.current = sig; })
+        .catch(() => {})
+        .finally(() => { autoSaveInFlightRef.current = false; });
+    };
+    const interval = window.setInterval(trySave, 4000);
+    const onHide = () => { if (document.visibilityState === 'hidden') trySave(); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', trySave);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', trySave);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, favoriteRemoteLoaded, selectedSymbol]);
+
+  // 🆕 2026-12-04: num aparelho sem cache local, o setup salvo chega do Supabase DEPOIS do gráfico já ter carregado.
+  // Aplica nessa hora (indicadores + desenhos do ativo), uma vez, só se nada de sessão já foi restaurado.
+  useEffect(() => {
+    const chart = chartInstanceRef.current;
+    if (!chart || !favoriteSetup || !initialRestoreDoneRef.current) return;
+    if (favoriteSetupAppliedRef.current) {
+      // indicadores já aplicados; ainda podem faltar os desenhos deste ativo
+    } else {
+      favoriteSetupAppliedRef.current = true;
+      try {
+        applyChartTemplateConfig(chart, { ...favoriteSetup, barSpace: null, offsetRightDistance: null, anchorTimestamp: null, anchorX: null });
+      } catch (e) {
+        console.error('[ChartView] ❌ Erro aplicando setup salvo (chegada tardia):', e);
+      }
+    }
+    const saved = favoriteSetup.drawingsBySymbol?.[selectedSymbol];
+    if (!saved?.length || serverDrawingsAppliedRef.current.has(selectedSymbol) || userDrawingOverlayIdsRef.current.length > 0) return;
+    if (readSessionState(user?.id)?.userDrawings?.length) return;
+    const candles = chart.getDataList();
+    if (!candles?.length) return;
+    serverDrawingsAppliedRef.current.add(selectedSymbol);
+    const restored: string[] = [];
+    saved.forEach((d: any) => {
+      try {
+        const newId = chart.createOverlay({
+          name: d.name, groupId: USER_DRAWINGS_GROUP, points: restorePointsFromSnapshot(d.points, candles),
+          styles: d.styles, extendData: d.extendData, lock: d.lock, visible: d.visible,
+          onClick: buildDrawingOnClickHandler(d.name), ...buildStraightenHandlers(d.name),
+        });
+        if (newId) restored.push(newId as string);
+      } catch (e) {
+        console.warn('[ChartView] ⚠️ Falha ao restaurar desenho salvo:', d?.name, e);
+      }
+    });
+    userDrawingOverlayIdsRef.current = [...userDrawingOverlayIdsRef.current, ...restored];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [favoriteSetup, selectedSymbol]);
+
   const captureCurrentChartConfigRef = useRef(captureCurrentChartConfig);
   const userIdRef = useRef(user?.id);
   useEffect(() => {
@@ -7155,6 +7278,20 @@ export function ChartView({
               userDrawingsSnapshotRef.current = savedSession.userDrawings as any;
             }
           }
+          // 🆕 2026-12-04 (Cleber: "salvar o gráfico no servidor; sai do app e volta, tem que estar lá"): sem desenho na sessão
+          // (app reaberto), semeia com os desenhos salvos no servidor pelo botão Salvar — uma vez por ativo nesta montagem.
+          if (
+            userDrawingsSnapshotRef.current.length === 0 &&
+            userDrawingOverlayIdsRef.current.length === 0 &&
+            !serverDrawingsAppliedRef.current.has(selectedSymbol)
+          ) {
+            const savedSession = readSessionState(user?.id);
+            const fromServer = favoriteSetupRef.current?.drawingsBySymbol?.[selectedSymbol];
+            if (!savedSession?.userDrawings?.length && fromServer?.length) {
+              userDrawingsSnapshotRef.current = fromServer as any;
+              serverDrawingsAppliedRef.current.add(selectedSymbol);
+            }
+          }
 
           // 🔧 FIX: recria os desenhos do usuário capturados no snapshot antes do dispose()
           // (ver cleanup do effect, onde `userDrawingsSnapshotRef` é preenchido). Sem isso,
@@ -9372,6 +9509,7 @@ export function ChartView({
                 .filter((x) => x.overlay)
                 .map((x) => ({ id: x.id, type: x.overlay.name, label: `${timeframe.toUpperCase()} ${DRAWING_LABELS[x.overlay.name] ?? x.overlay.name}`, kind: DRAWING_LABELS[x.overlay.name] ?? x.overlay.name }));
             }}
+            onSaveLayout={handleSaveLayoutToServer}
             onSelectTool={(tool) => { setMobileMenuOpen(false); handleDrawingToolSelect(tool); }}
             onClose={() => setMobileMenuOpen(false)}
             onToggleTicket={toggleMobileTicket}
