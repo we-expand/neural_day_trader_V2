@@ -15,6 +15,10 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-04, noite] Experimento do fim de semana: o dia anterior (topo/meio/fundo, horário de Brasília) dá o lado da LLM — veto `DIA_ANTERIOR_MEIO` em `open_position` (`prevDayRange.ts`, seção 14 do método), motor reiniciado, 1ª leitura no log ainda não confirmada, commit pendente. EURUSD aberta sem proteção no fim de semana. Teste Fib 100%→61,8%+martelo 1H: vira 55–59% mas como trade perde com custo.** Detalhe: [SESSAO_2026-12-04_EXPERIMENTO_DIA_ANTERIOR_E_TESTE_FIB_MARTELO_XETUSD.md](SESSAO_2026-12-04_EXPERIMENTO_DIA_ANTERIOR_E_TESTE_FIB_MARTELO_XETUSD.md).
+
+**[2026-12-04, manhã] Motor VOLTOU a 12/11: código `9f9ce6b06` + `.env.bak-20261111-congelado` (Ollama local qwen35-trading-48k), mantendo as seções 10-13 (vídeos) do método. UK100 LONG comprou com estocástico 5m/1H sobrecomprado (trava estava off). 2 BTCUSD reais de 02/12 na sessão DEMO — cuidar no MT5. Config parada por rodada de 10. Commit pendente.** Detalhe: [SESSAO_2026-12-04_UK100_ESTOCASTICO_E_VOLTA_A_12-11.md](SESSAO_2026-12-04_UK100_ESTOCASTICO_E_VOLTA_A_12-11.md).
+
 **[2026-12-04, madrugada] Mobile: folha nova de Indicadores, linhas de posição viram cápsulas no eixo (toque espia 5 s), página de Objetos refeita; UKOUSD SHORT aberto com a mesma tese do stop de −US$9,04 de 03/12. Motor: degrau de Fibonacci atingido + lupa no 1m (vira = realiza/reversão com candle; rompe = segura), reiniciado ~01:00 de 04/12. Mobile: Adicionar objeto no menu, eixo mais justo, linha de entrada escura tracejada. Nada testado na tela, commits pendentes.** Detalhe: [SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md](SESSAO_2026-12-04_MOBILE_INDICADORES_CAPSULAS_OBJETOS_E_UKOUSD.md).
 
 **[2026-12-03] LLM de volta à config de 01/12 (`.env.bak-20261202-pre-risco15`: NVIDIA Ultra, risco 3%, teto US$8, LIVE off); meta do Cleber = 70% de acerto, julgar em rodadas de 10 (acerto + líquido). Referência 01/12: 9/16 (56%), +US$25. Motor reiniciado ~12h20.** Detalhe: [SESSAO_2026-12-03_VOLTA_A_CONFIG_DE_01-12_E_META_70.md](SESSAO_2026-12-03_VOLTA_A_CONFIG_DE_01-12_E_META_70.md).
