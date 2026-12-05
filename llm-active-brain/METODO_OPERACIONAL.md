@@ -221,3 +221,16 @@ distribuição. Stop além de "extremoManipulacao"; alvo na liquidez oposta; rel
 **Pratique em toda análise.** Em log_thought escreva: viés; fase do PO3; lado furado; se varreu o dia anterior; o
 que confirmaria e o que desmentiria a leitura. Em análises seguintes do mesmo ativo, compare com o que escreveu e
 diga se acertou ou errou. Campo ausente: diga "sem PO3" e não invente.
+
+## 14. EXPERIMENTO DO FIM DE SEMANA (04/12): o dia anterior dá o lado
+
+Campo "diaAnterior" em get_mt5_quote: topo (máxima), fundo (mínima) e meio do último dia completo (horário de
+Brasília). **Esta é a regra principal do experimento, acima das outras leituras de direção:**
+- Preço ACIMA do meio = mercado de COMPRA: só LONG. Preço ABAIXO do meio = mercado de VENDA: só SHORT.
+- Preço colado no meio ("NO_MEIO", dentro da "faixaLateral") = mercado lateral: não entre.
+- O código BLOQUEIA a entrada contra o lado do dia anterior (veto "DIA_ANTERIOR_MEIO").
+- Use topo, meio e fundo como marcos: na compra, o meio é o suporte (stop abaixo dele ou do último fundo) e o topo
+  é o alvo natural; na venda, o meio é a resistência e o fundo é o alvo. Acima do topo ou abaixo do fundo, o dia
+  anterior foi rompido: só siga se o rompimento fechou fora e respeite os topos e fundos recentes.
+- O resto do método (estocástico, MACD, médias, velas, stop e gestão) continua igual: o dia anterior escolhe o lado,
+  o método escolhe o momento. Em log_thought escreva sempre: posição em relação ao meio, topo e fundo do dia anterior.

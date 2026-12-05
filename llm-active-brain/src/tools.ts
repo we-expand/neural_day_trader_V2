@@ -6,6 +6,7 @@ import { applyEconomyChange, getBalanceUsd } from "./economy.js";
 import { getAccount, getQuote as getBinanceQuote, placeMarketOrder } from "./broker.js";
 import { mirrorBuy, mirrorSell, openMt5Position, closeMt5Position, increaseMt5Position, listMt5OpenPositions, getRecentClosedTrades, getMt5AccountBalance, getTodayRealizedPnl, getTrialAbortReason, getEntriesCountLast24h, getEntriesTodayBySymbol, enforceMt5StopsAndTargets, type UserTradingConfig } from "./neuralBridge.js";
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
+import { getPrevDayRange, prevDaySideBlock, prevDayMidGateActive } from "./prevDayRange.js";
 import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow } from "./atr.js";
 import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from "./hmmRegime.js";
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
@@ -1106,6 +1107,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         movingAverages,
         smcZones,
         fibonacci: await getFibState(symbol).catch(() => ({ estado: "SEM_DADO" })),
+        // 2026-12-04: experimento do fim de semana -- topo/meio/fundo do dia anterior (BRT) dao o lado.
+        diaAnterior: await getPrevDayRange(symbol, quote.price).catch(() => null),
         hmmRegime: hmmRegimeSlim,
         ...(avisos.length > 0 ? { aviso: avisos.join(" | ") } : {}),
       };
@@ -1375,6 +1378,16 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 8/8 trades fechados desde o restart de hoje saíram por STOP (zero
       // por alvo), com a IA invertendo direção 3x no mesmo ativo em ~7h --
       // padrão de whipsaw de véspera de evento de alto impacto.
+      // 2026-12-04 (experimento do Cleber): lado so a favor do dia anterior. Acima do meio = so LONG,
+      // abaixo = so SHORT, colado no meio = lateral, nada. Sem dado real do dia anterior: nao bloqueia.
+      // Desliga com MT5_PREV_DAY_MID_GATE=false.
+      if (prevDayMidGateActive) {
+        const prevDay = await getPrevDayRange(symbol).catch(() => null);
+        const msg = prevDay ? prevDaySideBlock(prevDay, side) : null;
+        if (msg) {
+          { const __blocked = gateResult("DIA_ANTERIOR_MEIO", { error: msg }); if (__blocked) return __blocked; }
+        }
+      }
       if (config.highImpactNewsGateActive) {
         const activeNewsWindow = await getActiveHighImpactNewsWindow(
           config.highImpactNewsGateMinutesBefore,
