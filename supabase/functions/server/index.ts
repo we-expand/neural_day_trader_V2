@@ -1370,6 +1370,52 @@ app.delete('/broker/credentials', async (c) => {
         // credencial. Uma conta que fica deployed sem uso não quebra nada
         // (ensureAccountDeployed é idempotente), só o streaming-relay
         // continua precisando dela de qualquer forma.
+
+        // 🔴 2026-12-05 (achado do Cleber: 2 BTCUSD reais fechadas no MT5 em
+        // 02/12 seguiam OPEN no banco 3 dias depois): sem credencial, ninguém
+        // mais consegue conferir posição real contra a corretora — a
+        // reconciliação do motor fica cega. Então ANTES de apagar a credencial
+        // fazemos a última conferência: posição real que o banco acha aberta e
+        // que NÃO existe mais na corretora é fechada aqui. Preço/PnL de saída
+        // ficam nulos (MetaAPI não expõe o deal nesta integração — nunca
+        // fabricar). Falha na leitura não fecha nada (fail-closed) e não impede
+        // a desconexão.
+        try {
+            const credentials = await loadDecryptedBrokerCredentials(authenticatedUserId);
+            const { data: expected } = await supabaseAdmin
+                .from('ai_trades')
+                .select('id, symbol, broker_position_id, ai_reasoning')
+                .eq('user_id', authenticatedUserId)
+                .eq('status', 'OPEN')
+                .not('broker_position_id', 'is', null);
+            if (credentials && expected && expected.length > 0) {
+                const { token, accountId } = credentials;
+                const clientApiBase = await getMetaApiClientApiBase(token, accountId);
+                const res = await fetch(`${clientApiBase}/users/current/accounts/${accountId}/positions`, {
+                    headers: { 'auth-token': token },
+                });
+                if (res.ok) {
+                    const real = (await res.json()) as Array<{ id: string | number }>;
+                    const realIds = new Set(real.map((p) => String(p.id)));
+                    for (const t of expected) {
+                        if (realIds.has(String(t.broker_position_id))) continue;
+                        const note = `SAIDA: fechada na reconciliação da desconexão — posição real ${t.broker_position_id} não existe mais no MT5. Preço/PnL de saída desconhecidos (não fabricados).`;
+                        await supabaseAdmin.from('ai_trades').update({
+                            status: 'CLOSED',
+                            exit_reason: 'MANUAL',
+                            exit_time: new Date().toISOString(),
+                            ai_reasoning: t.ai_reasoning ? `${t.ai_reasoning} || ${note}` : note,
+                        }).eq('id', t.id).eq('status', 'OPEN');
+                        console.warn(`[BROKER] Desconexão: ${t.symbol} ${t.broker_position_id} sumiu do MT5 — fechada no banco.`);
+                    }
+                } else {
+                    console.warn(`[BROKER] Desconexão: leitura de posições falhou (HTTP ${res.status}) — nada fechado.`);
+                }
+            }
+        } catch (e) {
+            console.warn('[BROKER] Desconexão: reconciliação final falhou — nada fechado:', e);
+        }
+
         const { error } = await supabaseAdmin
             .from('broker_credentials')
             .delete()

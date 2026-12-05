@@ -19,7 +19,7 @@ import { startMarketWatcher } from "./watcher.js";
 import { startDeskOutcomeJob } from "./deskStore.js";
 import { hasPendingTrigger, runExclusive, takeTrigger } from "./llmQueue.js";
 import { initTuning, refreshTuning } from "./tuning.js";
-import { isLiveExecutionActive, getLivePositions, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { isLiveExecutionActive, isUserBrokerConnected, getLivePositions, tripLiveCircuitBreaker } from "./liveExecution.js";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -203,6 +203,13 @@ async function liveReconcileTick(): Promise<void> {
       }
       const expectedLive = expected.filter((p): p is Mt5OpenPosition & { broker_position_id: string } => Boolean(p.broker_position_id));
       if (expectedLive.length === 0) continue; // nada real aberto pra este usuario -- nada pra reconciliar.
+
+      // 🔴 2026-12-05: sem conta real conectada nao da pra ler a corretora.
+      // Antes, isso caia no catch abaixo e disparava o circuit breaker a cada
+      // 15s, pra sempre, sem nunca fechar nada. Agora so espera: a conferencia
+      // final roda na desconexao (Edge Function) e, ao reconectar, este tick
+      // volta a fechar o que tiver sumido do MT5.
+      if (!(await isUserBrokerConnected(session.userId))) continue;
 
       let real: Awaited<ReturnType<typeof getLivePositions>>;
       try {
