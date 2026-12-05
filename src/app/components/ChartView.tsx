@@ -3252,6 +3252,19 @@ export function ChartView({
   // a ver com a escala de preço). Sem escolha explícita do usuário, cai no padrão de
   // cada indicador (`indicator.isPaneIndicator`) — osciladores nascem em painel próprio,
   // médias/bandas nascem sobre o preço.
+  // 🆕 Recolher/expandir a legenda dos indicadores (EMA/SMA/MACD...) no topo do gráfico.
+  // Recolhida = klinecharts não desenha a legenda (showRule 'none'); a seta fica sempre visível.
+  const [indicatorLegendCollapsed, setIndicatorLegendCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('neural_chart_indicator_legend_collapsed') === '1'; } catch { return false; }
+  });
+  const indicatorLegendCollapsedRef = useRef(indicatorLegendCollapsed);
+  useEffect(() => {
+    indicatorLegendCollapsedRef.current = indicatorLegendCollapsed;
+    try { localStorage.setItem('neural_chart_indicator_legend_collapsed', indicatorLegendCollapsed ? '1' : '0'); } catch { /* ignore */ }
+    try {
+      chartInstanceRef.current?.setStyles({ indicator: { tooltip: { showRule: indicatorLegendCollapsed ? 'none' : 'always' } } } as any);
+    } catch { /* ignore */ }
+  }, [indicatorLegendCollapsed]);
   const [indicatorPlacement, setIndicatorPlacement] = useState<Record<string, 'overlay' | 'pane'>>({});
   const getIndicatorPlacement = (indicator: IndicatorConfig): 'overlay' | 'pane' =>
     indicatorPlacement[indicator.id] ?? (indicator.isPaneIndicator ? 'pane' : 'overlay');
@@ -6581,6 +6594,7 @@ export function ChartView({
         indicator: {
           tooltip: {
             icons: [INDICATOR_SETTINGS_ICON, INDICATOR_CLOSE_ICON],
+            showRule: indicatorLegendCollapsedRef.current ? 'none' : 'always',
             // ⚠️ marginTop igual ao marginTop dos ícones (6, ver INDICATOR_SETTINGS_ICON/
             // INDICATOR_CLOSE_ICON) -- a klinecharts desenha o texto e cada ícone em
             // `y: coordinate.y + marginTop` de forma independente (mesmo baseline "y" de
@@ -6590,6 +6604,7 @@ export function ChartView({
             // os dois na mesma linha de base.
             text: {
               marginTop: 6,
+              marginLeft: 24, // espaço pra seta de recolher/expandir a legenda
               format: (value: number) => value.toFixed(2)
             }
           }
@@ -8897,6 +8912,17 @@ export function ChartView({
               adicionar indicador). Os chips agora são um IRMÃO do container da klinecharts,
               nunca um filho dele. */}
           <div className="flex-1 relative min-w-0 min-h-0">
+            {/* 🆕 Seta de recolher/expandir a legenda dos indicadores — irmã do container da
+                klinecharts (nunca filha, ver comentário acima). */}
+            <button
+              type="button"
+              onClick={() => setIndicatorLegendCollapsed(v => !v)}
+              title={indicatorLegendCollapsed ? 'Mostrar indicadores' : 'Recolher indicadores'}
+              aria-label={indicatorLegendCollapsed ? 'Mostrar indicadores' : 'Recolher indicadores'}
+              className="absolute left-1 top-1 z-[60] flex items-center justify-center w-6 h-6 rounded bg-black/60 text-gray-400 hover:text-white hover:bg-white/10"
+            >
+              {indicatorLegendCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+            </button>
             {showMultiChart && (
               <MultiChartGrid initialSymbol={selectedSymbol} onClose={() => setShowMultiChart(false)} />
             )}
