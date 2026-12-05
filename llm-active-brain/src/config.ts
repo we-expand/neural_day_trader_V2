@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { isWeekendMode } from "./assetBasket.js";
 import { baseSepolia } from "viem/chains";
 
 // Guardrail de design: este projeto so conhece uma chain, e e testnet.
@@ -270,7 +271,13 @@ export const config = {
   // e tambem os tetos de risco/lote/exposicao (senao eles cortariam de volta). 1 = comportamento normal. Rollback: MT5_LOT_MULTIPLIER=1.
   // 2026-11-11: teto duro de perda no stop (US$), aplicado depois do piso de lote. 0 = desligado.
   mt5HardRiskUsd: Math.max(0, Number(process.env.MT5_HARD_RISK_USD ?? 0) || 0),
-  mt5LotMultiplier:Math.max(0.01, Number(process.env.MT5_LOT_MULTIPLIER ?? 1) || 1),
+  // 2026-12-05 (pedido do Cleber): no modo fim de semana o tamanho sobe 75% (1 BTC -> 1,75 BTC), junto com os
+  // tetos que ja escalam por este multiplicador. Rollback: MT5_LOT_MULTIPLIER_WEEKEND_FACTOR=1.
+  get mt5LotMultiplier(): number {
+    const base = Math.max(0.01, Number(process.env.MT5_LOT_MULTIPLIER ?? 1) || 1);
+    const weekend = Math.max(0.01, Number(process.env.MT5_LOT_MULTIPLIER_WEEKEND_FACTOR ?? 1.75) || 1);
+    return isWeekendMode() ? base * weekend : base;
+  },
   // 2026-11-01 (pedido do Cleber, "perde pouco, ganha muito"): MODO ASSIMETRIA. Lote por RISCO fixo em US$
   // (nao mais por ganho-alvo fixo), stop no topo/fundo das ultimas velas de 1H (nunca mais curto que o
   // calculado) e piso de valor trocado por limite de custo sobre o risco. O ALVO continua obedecendo o Setup
