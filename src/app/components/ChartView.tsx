@@ -3859,6 +3859,8 @@ export function ChartView({
   const handleSaveLayoutToServerRef = useRef(handleSaveLayoutToServer);
   handleSaveLayoutToServerRef.current = handleSaveLayoutToServer;
   const lastAutoSavedSignatureRef = useRef<string | null>(null);
+  // Momento (ms) a partir do qual o gráfico atual terminou de restaurar indicadores/desenhos e pode ser salvo. 0 = remontando.
+  const layoutReadyAtRef = useRef(0);
   const autoSaveInFlightRef = useRef(false);
   useEffect(() => {
     if (!user?.id || !favoriteRemoteLoaded) return;
@@ -3867,8 +3869,12 @@ export function ChartView({
     const signatureNow = (): string | null => {
       const chart = chartInstanceRef.current;
       if (!chart || !initialRestoreDoneRef.current) return null;
+      // Gráfico recém-recriado (troca de ativo/timeframe) ainda restaurando indicadores e desenhos: não é um estado do usuário.
+      if (!layoutReadyAtRef.current || Date.now() < layoutReadyAtRef.current) return null;
       try {
-        const cfg = captureCurrentChartConfig();
+        // 🐛 2026-12-06: antes usava a `captureCurrentChartConfig` DESTE render (função congelada no closure do efeito) —
+        // indicadores/timeframe ficavam velhos, a assinatura nunca mudava ao adicionar indicador e nada era salvo.
+        const cfg = captureCurrentChartConfigRef.current();
         const drawings = userDrawingOverlayIdsRef.current
           .map(id => chart.getOverlayById(id)).filter(Boolean)
           .map((o: any) => [o.name, (o.points ?? []).map((pt: any) => [pt.timestamp, pt.value]), o.styles, o.extendData, !!o.lock, o.visible !== false]);
@@ -3879,7 +3885,7 @@ export function ChartView({
     const trySave = () => {
       if (autoSaveInFlightRef.current) return;
       const sig = signatureNow();
-      if (!sig) return;
+      if (!sig) { lastAutoSavedSignatureRef.current = null; return; } // gráfico remontando: refaz a linha de base quando assentar
       if (lastAutoSavedSignatureRef.current === null) { lastAutoSavedSignatureRef.current = sig; return; } // linha de base, nada mudou ainda
       if (sig === lastAutoSavedSignatureRef.current) return;
       autoSaveInFlightRef.current = true;
@@ -3888,7 +3894,7 @@ export function ChartView({
         .catch(() => {})
         .finally(() => { autoSaveInFlightRef.current = false; });
     };
-    const interval = window.setInterval(trySave, 4000);
+    const interval = window.setInterval(trySave, 2000);
     const onHide = () => { if (document.visibilityState === 'hidden') trySave(); };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', trySave);
@@ -6183,6 +6189,7 @@ export function ChartView({
     // símbolo/timeframe, antes de `fetchData()`.
     sessionStateAppliedRef.current = false;
     favoriteSetupAppliedRef.current = false;
+    layoutReadyAtRef.current = 0; // chart novo: só salva no servidor depois de restaurar tudo
     // 🛡️ Limpa o buffer de candles da carga anterior — sem isso, o tick de streaming
     // que chega ANTES do histórico novo carregar via um candle velho (de outro
     // símbolo/timeframe) no ref, passava na checagem length > 0 e aplicava
@@ -7264,6 +7271,7 @@ export function ChartView({
           // sobrescrever um estado salvo com o gráfico ainda em branco ANTES deste
           // bloco aplicar o que tinha sido restaurado.
           initialRestoreDoneRef.current = true;
+          if (!layoutReadyAtRef.current) layoutReadyAtRef.current = Date.now() + 2500; // folga p/ restaurar desenhos/indicadores abaixo
 
           // 🐛 BUG REAL achado nesta sessão (causa raiz #2 do Fibonacci sumindo ao trocar
           // de timeframe, além do problema de dataIndex já corrigido acima): este cleanup
