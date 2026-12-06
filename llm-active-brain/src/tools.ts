@@ -1276,7 +1276,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 🔴 2026-10-20: aborto automatico pre-combinado do periodo de teste (ver getTrialAbortReason). Nunca sai por modo (so-LLM/veto/expansao):
       // e protecao de capital, nao trava de julgamento.
       {
-        const trialAbort = await getTrialAbortReason(session.sessionId);
+        // 2026-12-06 (Cleber, de novo): travas que bloqueiam entrada valem SO no dinheiro real; em DEMO nunca barram.
+        const trialAbort = liveExecActive ? await getTrialAbortReason(session.sessionId) : null;
         if (trialAbort) {
           console.warn(`[TESTE-ABORTADO] ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")} recusado: ${trialAbort}`);
           return {
@@ -1779,8 +1780,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // verdade por -$7,12 -- maior perda da sessao ate entao. Agora conta
       // QUALQUER fechamento com resultado negativo (SL ou AI_SIGNAL), nao so
       // stop mecanico.
+      // 2026-12-06 (Cleber): cooldown por perdas seguidas so vale no dinheiro real; em DEMO a IA tem que operar.
       try {
-        const recentClosed = await getRecentClosedTrades(session.sessionId, symbol, config.mt5LossStreakThreshold);
+        const recentClosed = liveExecActive ? await getRecentClosedTrades(session.sessionId, symbol, config.mt5LossStreakThreshold) : [];
         const cooldownMs = config.mt5LossStreakCooldownMinutes * 60 * 1000;
         const isLoss = (t: Awaited<ReturnType<typeof getRecentClosedTrades>>[number]) => {
           const result = t.net_pnl ?? t.pnl;
