@@ -3871,6 +3871,9 @@ export function ChartView({
       if (!chart || !initialRestoreDoneRef.current) return null;
       // Gráfico recém-recriado (troca de ativo/timeframe) ainda restaurando indicadores e desenhos: não é um estado do usuário.
       if (!layoutReadyAtRef.current || Date.now() < layoutReadyAtRef.current) return null;
+      // Há setup salvo com indicadores que ainda NÃO foi aplicado a este gráfico: o que está na tela é o "original", não a escolha
+      // do usuário — nunca grava por cima do salvo.
+      if (!favoriteSetupAppliedRef.current && (favoriteSetupRef.current?.indicatorIds?.length ?? 0) > 0) return null;
       try {
         // 🐛 2026-12-06: antes usava a `captureCurrentChartConfig` DESTE render (função congelada no closure do efeito) —
         // indicadores/timeframe ficavam velhos, a assinatura nunca mudava ao adicionar indicador e nada era salvo.
@@ -7423,7 +7426,10 @@ export function ChartView({
             } catch (error) {
               console.error('[ChartView] ❌ Erro restaurando estado de sessão:', error);
             }
-          } else if (favoriteSetup && !favoriteSetupAppliedRef.current) {
+          } else if (favoriteSetupRef.current && !favoriteSetupAppliedRef.current) {
+            // 🐛 2026-12-07: este bloco lia `favoriteSetup` do closure do efeito (deps [timeframe, selectedSymbol]) = valor do
+            // 1º render, sempre null (o setup chega depois, por efeito). Reabrir o app nunca restaurava os indicadores salvos.
+            const favoriteSetup = favoriteSetupRef.current;
             // 🆕 Aplica o setup favorito do usuário (indicadores + parâmetros, grade, S/R)
             // uma única vez por montagem do componente — não repete a cada refresh de 30s
             // nem a cada troca de símbolo/timeframe (favoriteSetupAppliedRef nunca reseta).
