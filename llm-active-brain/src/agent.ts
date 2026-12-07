@@ -1370,7 +1370,8 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
     // Espaca as chamadas dentro do ciclo pra nao estourar de cara o TPM
     // baixo do free tier do Groq (o historico + as tools crescem a cada
     // iteracao e cada request sozinha ja custa uma fatia relevante do limite).
-    if (iteration > 1) await sleep(3000);
+    // 2026-12-07: a pausa de 3 s por iteração era só pro TPM do Groq; no Ollama local só atrasa o ciclo.
+    if (iteration > 1 && config.llmProvider !== "ollama") await sleep(3000);
     // Ciclo GERAL cede o slot do LLM quando o vigia acha gatilho pendente
     // (senao um ciclo de ~16min seguraria a fila). Nada se perde: o ciclo
     // geral recomeca logo depois e as posicoes seguem protegidas pelo watchdog.
@@ -1511,6 +1512,32 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
       break;
     }
 
+    // 🆕 2026-12-07 (Cleber: "cada ciclo tem que ser muito rápido"): o modelo pede as cotações da cesta TODAS na mesma rodada
+    // (9 get_mt5_quote), mas elas rodavam uma por vez (12-50 s cada = 4-5 min). Só leitura de mercado, sem efeito colateral:
+    // dispara em paralelo (limite MT5_QUOTE_CONCURRENCY, default 4, pra não estourar a cota compartilhada da MetaAPI) e o laço
+    // abaixo continua consumindo/registrando NA ORDEM original. Ferramentas que mexem em posição seguem estritamente em sequência.
+    const prestarted = new Map<string, Promise<unknown>>();
+    {
+      const limitN = Math.max(1, Number(process.env.MT5_QUOTE_CONCURRENCY ?? 4));
+      let running = 0;
+      const waiting: Array<() => void> = [];
+      const acquire = async () => { if (running >= limitN) await new Promise<void>((r) => waiting.push(r)); running++; };
+      const release = () => { running--; waiting.shift()?.(); };
+      if (limitN > 1) {
+        for (const call of toolCalls) {
+          if (call.type !== "function" || call.function.name !== "get_mt5_quote") continue;
+          let qInput: Record<string, unknown> = {};
+          try { qInput = JSON.parse(call.function.arguments || "{}"); } catch { qInput = {}; }
+          const p = (async () => {
+            await acquire();
+            try { return await executeTool("get_mt5_quote", qInput, cycle, toolSession); } finally { release(); }
+          })();
+          p.catch(() => {}); // o erro é tratado quando o laço abaixo aguarda este resultado
+          prestarted.set(call.id, p);
+        }
+      }
+    }
+
     for (const call of toolCalls) {
       if (call.type !== "function") continue;
       const name = call.function.name;
@@ -1534,7 +1561,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
             "tool.side": typeof input.side === "string" ? input.side : "",
           },
           (toolSpan) => {
-            return executeTool(name, input, cycle, toolSession).then((r) => {
+            return (prestarted.get(call.id) ?? executeTool(name, input, cycle, toolSession)).then((r) => {
               const err = (r as { error?: string } | null)?.error;
               if (err) toolSpan.setStatus({ code: SpanStatusCode.ERROR, message: err });
               return r;
