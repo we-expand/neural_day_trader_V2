@@ -1095,6 +1095,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         ...quote,
         marketOpen: true,
         // 2026-12-08: veredito da dança dos tempos (METODO_OPERACIONAL seção 0), o mesmo que open_position cobra.
+        modoConta: (await isLiveExecutionActive(session.userId)) ? "REAL" : "DEMO",
         dancaDosTempos: describeDance(await getDanceReadings(symbol)),
         marketDirection,
         trend,
@@ -1255,6 +1256,13 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const gateResult = <T extends { error: string }>(gateId: string, blocked: T): T | null => {
         // 🔴 2026-10-20 (UK100 LONG de 20/10: stop 0,46% x alvo 0,125%, R:R 0,27, -$4,25): R:R minimo
         // protege o dinheiro, nao e trava de julgamento -- nunca sai, nem no teste so-LLM/veto nem na expansao.
+        // 2026-12-08 (Cleber, regra fixa): no DEMO não existe trava, ela tem que operar; trava só no dinheiro real. Ficam só
+        // os limites que o próprio usuário escolheu no Setup (posições e ativos simultâneos).
+        if (!liveExecActive && gateId !== "TETO_POSICOES_ABERTAS" && gateId !== "TETO_ATIVOS_SIMULTANEOS") {
+          bypassedGates.push(gateId);
+          console.log(`[DEMO-SEM-TRAVA] ${gateId} ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")}: ${blocked.error.slice(0, 160)}`);
+          return null;
+        }
         if (gateId === "RR_MINIMO") return blocked;
         if (expansionReleaseActive && EXPANSION_RELEASED_GATES.has(gateId)) {
           if (TARGET_SPACE_GATES.has(gateId)) expansionBypassedTargetBlocks.push({ gateId, blocked });
@@ -1387,7 +1395,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // Desliga com MT5_PREV_DAY_MID_GATE=false.
       // 2026-12-08 (regra do Cleber): dança dos tempos. Recusa direta, fora do gateResult: nenhum modo (expansão,
       // só-LLM, reversão, FOMC) libera. Desliga com MT5_DANCE_GATE=false.
-      if (process.env.MT5_DANCE_GATE !== "false") {
+      if (liveExecActive && process.env.MT5_DANCE_GATE !== "false") {
         const dance = judgeDance(side as "LONG" | "SHORT", await getDanceReadings(symbol));
         if (!dance.ok) {
           console.log(`[VETO-DANCA] ${symbol} ${side}: ${dance.motivo}`);
@@ -1835,7 +1843,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       // 🔴 2026-08-30: teto de spread -- ver SPREAD_BLOCK_PCT acima pra
       // medicao real da cesta que sustenta o numero.
-      if (Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
+      if (liveExecActive && Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
         return {
           error:
             `Spread de ${symbol} esta em ${quote.spreadPct.toFixed(2)}% (bid ${quote.bid} / ask ${quote.ask}), acima do teto de ${SPREAD_BLOCK_PCT}%. ` +
@@ -2659,7 +2667,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const minStopForSpread = spreadPctFrac * config.mt5SpreadStopSafetyMultiplier;
       let widenedForSpread = false;
       if (minStopForSpread > stopPct) {
-        if (minStopForSpread > config.mt5StopMaxPct) {
+        if (liveExecActive && minStopForSpread > config.mt5StopMaxPct) {
           return {
             error:
               `Spread de ${symbol} (${quote.spreadPct.toFixed(2)}%) e alto demais pro stop ficar com margem real ` +
@@ -3081,7 +3089,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           const recentAsym = c1hAsym.slice(-config.mt5AsymSwingCandles);
           const swing = side === "LONG" ? Math.min(...recentAsym.map((c) => c.low)) : Math.max(...recentAsym.map((c) => c.high));
           const structPct = (side === "LONG" ? fillPrice - swing : swing - fillPrice) / fillPrice + config.mt5AsymStopBufferPct;
-          if (structPct > config.mt5AsymMaxStopPct) {
+          if (liveExecActive && structPct > config.mt5AsymMaxStopPct) {
             return {
               error:
                 `${symbol} ${side}: o ponto de invalidacao (${side === "LONG" ? "fundo" : "topo"} de 1H em ${swing.toFixed(2)}) fica a ${(structPct * 100).toFixed(2)}% do preco, ` +
@@ -3149,6 +3157,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       if (!isFomcBtcPlay && actualRiskUsd > maxRiskUsd) {
         let riskCappedLots = maxRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price);
         riskCappedLots = Math.round(riskCappedLots / MIN_LOTS) * MIN_LOTS;
+        if (riskCappedLots < MIN_LOTS && !liveExecActive) riskCappedLots = MIN_LOTS;
         if (riskCappedLots < MIN_LOTS) {
           return {
             error:
@@ -3168,6 +3177,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // acima ja e o limite normal de operacao.
       if (amountUsd > config.mt5MaxNotionalUsd * config.mt5LotMultiplier) {
         lots = Math.floor((config.mt5MaxNotionalUsd * config.mt5LotMultiplier) / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS;
+        if (lots < MIN_LOTS && !liveExecActive) lots = MIN_LOTS;
         if (lots < MIN_LOTS) {
           return {
             error: `Exposicao minima possivel para ${symbol} neste preco excede o teto absoluto de seguranca ($${config.mt5MaxNotionalUsd}). Posicao NAO aberta.`,
@@ -3265,7 +3275,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         }
         return null;
       };
-      const minValueRefusal = minValueCheck(amountUsd);
+      const minValueRefusal = liveExecActive ? minValueCheck(amountUsd) : null;
       if (minValueRefusal) {
         console.log(`[PISO-DE-VALOR] ${symbol} ${side} recusado antes da mesa: ${minValueRefusal.slice(0, 200)}`);
         return { error: minValueRefusal };
@@ -3928,11 +3938,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       const position = positions.find((p) => p.id === tradeId);
       if (!position) return { error: `Posicao ${tradeId} nao encontrada entre as abertas.` };
-
-      if (process.env.MT5_DANCE_GATE !== "false") {
-        const dance = judgeDance(position.side as "LONG" | "SHORT", await getDanceReadings(position.symbol));
-        if (!dance.ok) return { error: `Reforco BLOQUEADO (dança dos tempos): ${dance.motivo}` };
-      }
 
       if (position.pyramid_adds_count >= MAX_PYRAMID_ADDS) {
         return {
