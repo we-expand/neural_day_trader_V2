@@ -149,7 +149,7 @@ export function BacktestResultsModal({
                 {' '}({isProfit ? '+' : ''}{formatCurrency(metrics.totalProfit)})
               </div>
               <div className="text-[11px] text-slate-500 mt-2">
-                Resultado líquido — já descontado o custo estimado de execução (spread + comissão + slippage, ida e volta, calibrado por classe de ativo).
+                Resultado líquido — já descontado o custo de execução ida e volta (spread, folga de derrapagem e comissão). O valor usado aparece no topo desta tela.
               </div>
             </div>
           </div>

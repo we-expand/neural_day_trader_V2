@@ -18,7 +18,8 @@ import { backtestDataService, Timeframe as DataTimeframe } from '../services/Bac
 import { runBacktest, countEntryConditions, type ConditionCount, type Trade } from '../services/strategy/BacktestEngine';
 import { getPointValue } from '../services/strategy/TradeSizing';
 import { symbolMappingService } from '../services/SymbolMappingService';
-import { estimateCostPercent, type AssetClass as CostAssetClass } from '../../../research/CostModel';
+import type { AssetClass as CostAssetClass } from '../../../research/CostModel';
+import { backtestRoundTripCost } from '../services/risk/backtestCost';
 
 export type { Trade };
 
@@ -204,6 +205,7 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
     }, 1000);
 
     // Mesma classe de custo e mesmo motor para o parcial e o final.
+    let costNote = '';
     const simulate = (data: Candle[]) => {
       const symbolType = symbolMappingService.findMapping(config.symbol)?.type;
       const assetClassForCost: CostAssetClass =
@@ -212,7 +214,10 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
         symbolType === 'index' ? 'INDEX' :
         symbolType === 'stock' ? 'STOCK' :
         'FOREX_MAJOR';
-      const roundTripCostPercent = estimateCostPercent(assetClassForCost, data[data.length - 1]?.close ?? 1, getPointValue(config.symbol)) * 2;
+      const cost = backtestRoundTripCost(config.symbol, assetClassForCost, data[data.length - 1]?.close ?? 1, getPointValue(config.symbol));
+      const roundTripCostPercent = cost.fraction;
+      const pct = (cost.fraction * 100).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+      costNote = `custo ${pct}% por operação (${cost.measured ? 'spread real medido' : 'estimativa fixa, sem spread medido'})`;
       return runBacktest(data, config.strategy, config.symbol, config.tradeDirection, config.initialCapital, roundTripCostPercent, config.tradingHours);
     };
 
@@ -276,6 +281,7 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
     let backtest: ReturnType<typeof runBacktest>;
     try {
       backtest = simulate(candles);
+      setCoverage(prev => `${prev} · ${costNote}`);
     } catch (err: any) {
       setState(prev => ({ ...prev, isRunning: false, error: `Falha ao calcular o backtest: ${err?.message || err}` }));
       return;
