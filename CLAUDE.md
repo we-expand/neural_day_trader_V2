@@ -15,6 +15,10 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-07, fim da noite] Backtest: entrada com vários cruzamentos, drawdown real, stop com gap, spread medido e botões Editar/Excluir estratégia (`bdc9b99fd`, no `dev`); 429/429 trades iguais ao `backtesting.py`; falta o Cleber testar na tela.** Detalhe: [SESSAO_2026-12-07_BACKTEST_FIDELIDADE_SPREAD_REAL_E_EDITAR_ESTRATEGIA.md](SESSAO_2026-12-07_BACKTEST_FIDELIDADE_SPREAD_REAL_E_EDITAR_ESTRATEGIA.md).
+
+**[2026-12-07, noite] Backtest do Gráfico: direção no construtor, histórico em partes com cache, setup salvo, 30m real, contagem das condições (`97e780a91`, não testado na tela); estratégia "Couto 2" criada, resultado pendente; apagar `_tmp_e2e.mts`.** Detalhe: [SESSAO_2026-12-07_BACKTEST_DO_GRAFICO_CONSERTOS_E_CONFERENCIA.md](SESSAO_2026-12-07_BACKTEST_DO_GRAFICO_CONSERTOS_E_CONFERENCIA.md).
+
 **[2026-12-07] Quedas de energia: motor parado ~34 min; ledger de 434 MB arquivado, reiniciado 18:25 sob `watchdog.sh` + `caffeinate`. Às 21:54: 6 fechadas, 4 ganhos, +US$6,90 (DEMO). Pendente: rotação do ledger.** Detalhe: [SESSAO_2026-12-07_QUEDAS_DE_ENERGIA_LEDGER_E_WATCHDOG.md](SESSAO_2026-12-07_QUEDAS_DE_ENERGIA_LEDGER_E_WATCHDOG.md).
 
 **[2026-12-05] Celular × desktop sincronizados (falso alarme). Achado real: 2 BTCUSD reais de 02/12 fechadas no MT5 seguiam OPEN no banco — fechadas com auditoria (preço/PnL nulos). Causa: reconciliação cega sem corretora conectada; conserto na desconexão (`server/index.ts`) + motor não trava o breaker sem corretora (`llm-active-brain/src/index.ts`), motor reiniciado, commit/deploy pendentes (rodar da raiz). Conflito `mt5LotMultiplier` getter × perfil de tuning no boot.** Detalhe: [SESSAO_2026-12-05_SINCRONIA_CELULAR_E_POSICOES_REAIS_FANTASMAS.md](SESSAO_2026-12-05_SINCRONIA_CELULAR_E_POSICOES_REAIS_FANTASMAS.md).
