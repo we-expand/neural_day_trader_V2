@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { readDance, groupCandles, type DanceReadings } from "./timeframeDance.js";
 import { analyzeSmc, type SmcZoneType } from "./smc.js";
 import { classifyRegimeHmm, type HmmRegimeResult, HMM_STATE_TREND } from "./hmmRegime.js";
 import { getTickTrend, getTickVolatility, getMomentumAcceleration } from "./tickHistory.js";
@@ -2007,4 +2008,17 @@ export async function getHmmMarketRegime(symbol: string, timeframe: SupportedTim
   const candles = await fetchRecentCandles(symbol, timeframe);
   if (!candles) return null;
   return classifyRegimeHmm(candles);
+}
+
+/** 2026-12-08: estocástico 5,3,3 + MACD em todos os tempos (dança dos tempos, ver timeframeDance.ts). Tempo sem vela real vira null. */
+export async function getDanceReadings(symbol: string): Promise<DanceReadings> {
+  const [m5, m15, h1, h4, deep15, deep1h] = await Promise.all([
+    fetchRecentCandles(symbol, "5m"), fetchRecentCandles(symbol, "15m"), fetchRecentCandles(symbol, "1H"),
+    fetchRecentCandles(symbol, "4H"), getDeepCandles(symbol, "15m"), getDeepCandles(symbol, "1H"),
+  ]);
+  const ms = (c: Candle) => (c.timestamp < 1e12 ? c.timestamp * 1000 : c.timestamp);
+  return {
+    "5m": readDance(m5), "15m": readDance(m15), "30m": deep15 ? readDance(groupCandles(deep15, ms, 30)) : null,
+    "1H": readDance(h1), "4H": readDance(h4), "1D": deep1h ? readDance(groupCandles(deep1h, ms, 1440)) : null,
+  };
 }

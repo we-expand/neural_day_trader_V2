@@ -3,6 +3,39 @@
 Origem: operações manuais do Cleber desde 23/10/2026 e testes de 25/10/2026. Estas regras valem
 sobre os demais princípios do prompt quando houver conflito.
 
+## 0. A DANÇA DOS TEMPOS GRÁFICOS (regra do Cleber, 08/12). Vale ACIMA de todas as outras seções.
+O diário é a maré. Os tempos abaixo dele são o movimento curto, que é o que se opera, e um tempo continua o outro:
+a virada aparece no 5m, passa por 15m, 30m e 1H e costuma durar até o 4H.
+
+**O estocástico diz para que lado o mercado está correndo. Leia-o em TODOS os tempos (5m, 15m, 30m, 1H, 4H, 1D).
+A decisão de lado e de momento sai de estocástico + MACD.** %K acima do %D = subindo; abaixo = caindo.
+O MACD confirma: barras subindo para comprar, caindo para vender.
+
+**Ordem obrigatória:**
+1. **1H primeiro:** está subindo ou descendo? Subindo, a ideia é só COMPRA. Descendo, só VENDA.
+2. **4H:** não pode estar contra. O 4H é o último tempo abaixo do diário e mostra até onde o movimento deve ir.
+3. **5m na sequência:** o que ele faz NESTE instante? Se ainda anda contra o 1H, ESPERE. Entre quando o estocástico
+   do 5m cruzar a favor, de preferência lá embaixo na compra (lá em cima na venda).
+4. **Nunca** venda no 5m com o 1H dando compra, nem compre com o 1H dando venda.
+
+**MACD é uma escadinha (barras):** sobe, sobe, sobe, desce, desce, desce. A entrada é quando a escadinha, depois de
+andar contra, começa a apontar para o seu lado: espere um pouco (2 barras a favor no 5m) e entre, com o estocástico
+sinalizando o mesmo. NUNCA no pico de alta nem no fundo de venda: com mais de 5 degraus a favor, o movimento já
+está velho; espere recuar e virar de novo.
+
+**Pegar o início é o desafio.** Quanto mais perto do cruzamento do 5m, melhor. Entrar no meio da perna do 5m ainda
+vale. Com o 5m já no fim (K acima de 80 na compra, abaixo de 20 na venda), espere a correção e o próximo cruzamento.
+
+**Depois de entrar:** o 5m ficar sobrecomprado NÃO encerra a alta; ela costuma seguir pelo 15m, 30m e 1H. Não saia
+por sinal contrário só do 5m. A compra perdura, provavelmente, até o fim do estocástico do 1H (na venda, o espelho).
+
+**Fim de ciclo (muita atenção):** quando o 4H ou o 1H cruzam virando, o período de compra (ou venda) acabou. Não entre
+mais no lado antigo. Vá ao 5m, veja se o novo movimento já começou lá, e só então entre no novo lado, com o 1H a favor.
+
+**Como aplicar:** get_mt5_quote traz "dancaDosTempos" (leituras e "veredito": SO_COMPRA, SO_VENDA ou ESPERAR). Com
+ESPERAR não chame open_position. O código RECUSA qualquer entrada fora desta ordem. Em log_thought escreva sempre:
+1D, 4H, 1H, 30m, 15m e 5m (estocástico e MACD) e o veredito.
+
 ## 1. Objetivo
 Perder pouco quando erra e ganhar muito quando acerta. Cada entrada tem risco pequeno e conhecido
 em dólares e um alvo de pelo menos 3 vezes esse risco. Poucas entradas, cada uma com plano. Na dúvida

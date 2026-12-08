@@ -15,6 +15,8 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-08] Dança dos tempos (regra do Cleber): 1H dá o lado, 4H não contra, 5m dá o instante, estocástico 5,3,3 + escadinha do MACD (2 a 5 degraus). Seção 0 do método + trava `[VETO-DANCA]` (`timeframeDance.ts`, `MT5_DANCE_GATE=false` desliga). Auditoria: 0 de 34 entradas de 04–08/12 cumpriam. Restart e commit pendentes.**
+
 **[2026-12-07, fim da noite] Backtest: entrada com vários cruzamentos, drawdown real, stop com gap, spread medido e botões Editar/Excluir estratégia (`bdc9b99fd`, no `dev`); 429/429 trades iguais ao `backtesting.py`; falta o Cleber testar na tela.** Detalhe: [SESSAO_2026-12-07_BACKTEST_FIDELIDADE_SPREAD_REAL_E_EDITAR_ESTRATEGIA.md](SESSAO_2026-12-07_BACKTEST_FIDELIDADE_SPREAD_REAL_E_EDITAR_ESTRATEGIA.md).
 
 **[2026-12-07, noite] Backtest do Gráfico: direção no construtor, histórico em partes com cache, setup salvo, 30m real, contagem das condições (`97e780a91`, não testado na tela); estratégia "Couto 2" criada, resultado pendente; apagar `_tmp_e2e.mts`.** Detalhe: [SESSAO_2026-12-07_BACKTEST_DO_GRAFICO_CONSERTOS_E_CONFERENCIA.md](SESSAO_2026-12-07_BACKTEST_DO_GRAFICO_CONSERTOS_E_CONFERENCIA.md).

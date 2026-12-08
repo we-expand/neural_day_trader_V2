@@ -6,8 +6,9 @@ import { applyEconomyChange, getBalanceUsd } from "./economy.js";
 import { getAccount, getQuote as getBinanceQuote, placeMarketOrder } from "./broker.js";
 import { mirrorBuy, mirrorSell, openMt5Position, closeMt5Position, increaseMt5Position, listMt5OpenPositions, getRecentClosedTrades, getMt5AccountBalance, getTodayRealizedPnl, getTrialAbortReason, getEntriesCountLast24h, getEntriesTodayBySymbol, enforceMt5StopsAndTargets, type UserTradingConfig } from "./neuralBridge.js";
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
+import { judgeDance, describeDance } from "./timeframeDance.js";
 import { getPrevDayRange, prevDaySideBlock, prevDayMidGateActive } from "./prevDayRange.js";
-import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow } from "./atr.js";
+import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow, getDanceReadings } from "./atr.js";
 import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from "./hmmRegime.js";
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
 import { MT5_ASSET_BASKET, LOT_SIZE, MIN_LOTS, isSymbolTradable, getCorrelatedGroup, isWeekendMode } from "./assetBasket.js";
@@ -1093,6 +1094,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       return {
         ...quote,
         marketOpen: true,
+        // 2026-12-08: veredito da dança dos tempos (METODO_OPERACIONAL seção 0), o mesmo que open_position cobra.
+        dancaDosTempos: describeDance(await getDanceReadings(symbol)),
         marketDirection,
         trend,
         trendLongTerm,
@@ -1382,6 +1385,15 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 2026-12-04 (experimento do Cleber): lado so a favor do dia anterior. Acima do meio = so LONG,
       // abaixo = so SHORT, colado no meio = lateral, nada. Sem dado real do dia anterior: nao bloqueia.
       // Desliga com MT5_PREV_DAY_MID_GATE=false.
+      // 2026-12-08 (regra do Cleber): dança dos tempos. Recusa direta, fora do gateResult: nenhum modo (expansão,
+      // só-LLM, reversão, FOMC) libera. Desliga com MT5_DANCE_GATE=false.
+      if (process.env.MT5_DANCE_GATE !== "false") {
+        const dance = judgeDance(side as "LONG" | "SHORT", await getDanceReadings(symbol));
+        if (!dance.ok) {
+          console.log(`[VETO-DANCA] ${symbol} ${side}: ${dance.motivo}`);
+          return { error: `BLOQUEADO (dança dos tempos): ${dance.motivo}` };
+        }
+      }
       if (prevDayMidGateActive) {
         const prevDay = await getPrevDayRange(symbol).catch(() => null);
         const msg = prevDay ? prevDaySideBlock(prevDay, side) : null;
@@ -3916,6 +3928,11 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       const position = positions.find((p) => p.id === tradeId);
       if (!position) return { error: `Posicao ${tradeId} nao encontrada entre as abertas.` };
+
+      if (process.env.MT5_DANCE_GATE !== "false") {
+        const dance = judgeDance(position.side as "LONG" | "SHORT", await getDanceReadings(position.symbol));
+        if (!dance.ok) return { error: `Reforco BLOQUEADO (dança dos tempos): ${dance.motivo}` };
+      }
 
       if (position.pyramid_adds_count >= MAX_PYRAMID_ADDS) {
         return {
