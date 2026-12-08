@@ -17,6 +17,7 @@ import { supabase } from '@/lib/supabaseClient';
 // deixando o type-check cego para este módulo (que é caminho crítico do motor).
 import { projectId, publicAnonKey } from '../../../utils/supabase/info.tsx';
 import { getBrokerSymbol } from '@/app/config/brokerRegistry';
+import { readCandleWindow, writeCandleWindow } from './candleCache';
 
 export interface CandleData {
   time: number; // timestamp em ms
@@ -273,27 +274,46 @@ class BacktestDataService {
 
     // Do mais recente para o mais antigo: a corretora só guarda tempo gráfico curto
     // por algumas semanas, então ao acabar o histórico usa o que existe.
-    const parts = Math.ceil((end - start) / windowMs);
-    let part = 0;
+    // Os blocos seguem uma grade fixa no tempo para o cache valer em outros dias.
+    const lastBlock = Math.floor((end - 1) / windowMs);
+    const blocks: number[] = [];
+    for (let k = lastBlock; k >= Math.floor(start / windowMs); k--) blocks.push(k);
+
+    const parts = blocks.length;
+    let done = 0;
     let emptyInARow = 0;
+    let stop = false;
     const sorted = () => [...byTime.values()].sort((a, b) => a.time - b.time);
 
     onProgress?.(0, 0, { part: 1, parts, candles: [] });
-    for (let to = end; to > start && emptyInARow < 3; to -= windowMs) {
-      const from = Math.max(to - windowMs, start);
-      let window: CandleData[];
-      try {
-        window = await this.fetchMetaApiWindow(catalogSymbol, new Date(from), new Date(to), timeframe);
-      } catch (error) {
-        // Com dado suficiente já baixado, segue com ele (a tela mostra o período coberto).
-        if (byTime.size < 70) throw error;
-        console.warn(`[BACKTEST_DATA] ⚠️ Histórico interrompido em ${new Date(to).toISOString()}`, error);
-        break;
+    // 2 por vez e não mais: a conta MetaAPI é a mesma dos preços ao vivo e da IA.
+    for (let i = 0; i < blocks.length && !stop; i += 2) {
+      const results = await Promise.allSettled(
+        blocks.slice(i, i + 2).map(k => this.loadBlock(catalogSymbol, k * windowMs, windowMs, timeframe))
+      );
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          // Com dado suficiente já baixado, segue com ele (a tela mostra o período coberto).
+          if (byTime.size < 70) throw result.reason;
+          console.warn('[BACKTEST_DATA] ⚠️ Histórico interrompido', result.reason);
+          stop = true;
+          break;
+        }
+        let inRange = 0;
+        for (const candle of result.value) {
+          if (candle.time >= start && candle.time <= end) {
+            byTime.set(candle.time, candle);
+            inRange++;
+          }
+        }
+        emptyInARow = inRange === 0 ? emptyInARow + 1 : 0;
+        done++;
+        if (emptyInARow >= 3) {
+          stop = true;
+          break;
+        }
       }
-      for (const candle of window) byTime.set(candle.time, candle);
-      emptyInARow = window.length === 0 ? emptyInARow + 1 : 0;
-      part++;
-      onProgress?.(byTime.size, (end - from) / (end - start), { part: Math.min(part + 1, parts), parts, candles: sorted() });
+      onProgress?.(byTime.size, done / parts, { part: Math.min(done + 1, parts), parts, candles: sorted() });
     }
 
     const candles = sorted();
@@ -307,6 +327,22 @@ class BacktestDataService {
       totalCandles: candles.length,
       source: 'metaapi',
     };
+  }
+
+  /** Bloco da grade: do navegador se já foi baixado, senão do servidor. */
+  private async loadBlock(catalogSymbol: string, from: number, windowMs: number, timeframe: Timeframe): Promise<CandleData[]> {
+    const to = from + windowMs;
+    // Só guarda bloco encerrado há mais de 1h; o que ainda está formando é sempre baixado.
+    const closed = to < Date.now() - 3_600_000;
+    const key = `${catalogSymbol}|${timeframe}|${from}`;
+    if (closed) {
+      const cached = await readCandleWindow(key);
+      if (cached) return cached;
+    }
+    const candles = await this.fetchMetaApiWindow(catalogSymbol, new Date(from), new Date(Math.min(to, Date.now())), timeframe);
+    // Vazio não é guardado: pode ter sido falha passageira.
+    if (closed && candles.length > 0) await writeCandleWindow(key, candles);
+    return candles;
   }
 
   /** Um pedido ao servidor. Lista vazia é válida (fim de semana, feriado). */

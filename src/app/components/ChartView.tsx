@@ -10411,6 +10411,8 @@ export function ChartView({
           onClose={() => setShowDecisionsPanel(false)}
           decisions={(backtestProgress.isCompleted ? backtestProgress.allTrades : backtestProgress.recentTrades).map(trade => ({
             ...trade,
+            // O painel chama de `price` o que o motor chama de `entryPrice`.
+            price: trade.entryPrice,
             aiAnalysis: trade.aiAnalysis || {
               confidence: 0,
               mainReason: '',
