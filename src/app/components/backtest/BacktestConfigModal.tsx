@@ -39,7 +39,42 @@ interface BacktestConfig {
   strategyId: string | null;
 }
 
+const SETUP_KEY = 'neural_backtest_setup';
+
+/** Reaplica o último setup do usuário. Período pronto ("Último Mês") é recalculado a partir de hoje. */
+function withSavedSetup(defaults: BacktestConfig): BacktestConfig {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETUP_KEY) || 'null');
+    if (!saved) return defaults;
+    const config: BacktestConfig = { ...defaults, ...saved };
+    const months = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 }[config.periodPreset as string];
+    if (months) {
+      const start = new Date();
+      start.setMonth(start.getMonth() - months);
+      config.startDate = start.toISOString().split('T')[0];
+      config.endDate = defaults.endDate;
+    }
+    return config;
+  } catch {
+    return defaults;
+  }
+}
+
+function useSavedSetup(config: BacktestConfig) {
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(SETUP_KEY, JSON.stringify(config));
+    } catch { /* armazenamento indisponível: o setup vale só até recarregar */ }
+  }, [config]);
+}
+
+function timeframeOfStrategy(value?: string): Timeframe | undefined {
+  const tf = value?.toLowerCase();
+  return tf && ['1m', '5m', '15m', '30m', '1h', '4h', '1d'].includes(tf) ? (tf as Timeframe) : undefined;
+}
+
 interface StrategySummary {
+  timeframe?: string;
   id: string;
   name: string;
   description: string;
@@ -69,7 +104,7 @@ export function BacktestConfigModal({
   defaultAsset,
 }: BacktestConfigModalProps) {
   const [showAssetSelector, setShowAssetSelector] = useState(false);
-  const [config, setConfig] = useState<BacktestConfig>({
+  const [config, setConfig] = useState<BacktestConfig>(() => withSavedSetup({
     asset: defaultAsset || 'BTCUSD',
     timeframe: '1h',
     periodPreset: '1M',
@@ -92,17 +127,19 @@ export function BacktestConfigModal({
       endTime: '18:00'
     },
     strategyId: null
-  });
+  }));
 
-  // Sincroniza com o ativo do gráfico toda vez que o modal abre — o
-  // componente fica montado o tempo todo (só alterna `isOpen`), então sem
-  // isso o `asset` do state inicial nunca acompanharia trocas de símbolo no
-  // gráfico depois do primeiro mount.
+  useSavedSetup(config);
+
+  // Acompanha o ativo do gráfico só quando ele MUDA, nunca ao abrir a tela:
+  // o que o usuário configurou aqui vale até ele trocar.
+  const chartAssetRef = React.useRef(defaultAsset);
   React.useEffect(() => {
-    if (isOpen && defaultAsset) {
+    if (defaultAsset && defaultAsset !== chartAssetRef.current) {
+      chartAssetRef.current = defaultAsset;
       setConfig((prev) => ({ ...prev, asset: defaultAsset }));
     }
-  }, [isOpen, defaultAsset]);
+  }, [defaultAsset]);
 
   // Períodos pré-definidos
   const periodPresets = [
@@ -476,7 +513,12 @@ export function BacktestConfigModal({
                         }`}
                       >
                         <button
-                          onClick={() => setConfig({ ...config, strategyId: strategy.id })}
+                          onClick={() => setConfig({
+                            ...config,
+                            strategyId: strategy.id,
+                            // Tempo gráfico definido na própria estratégia ('1M' = 1 minuto).
+                            timeframe: timeframeOfStrategy(strategy.timeframe) ?? config.timeframe,
+                          })}
                           className="flex-1 text-left px-3 py-2.5 min-w-0"
                         >
                           <div className="flex items-center gap-2 mb-1">
