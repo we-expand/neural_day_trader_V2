@@ -320,8 +320,12 @@ class BacktestDataService {
       '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1H', '4h': '4H', '1d': '1D',
     };
 
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
+    // getSession() pode ficar pendurado (trava entre abas do supabase-js). Candle histórico
+    // é aceito com a chave pública, então não vale segurar o backtest por causa disso.
+    const accessToken = await Promise.race([
+      supabase.auth.getSession().then(r => r.data.session?.access_token),
+      new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 3000)),
+    ]).catch(() => undefined);
 
     const attempts = BacktestDataService.METAAPI_RETRY_DELAYS_MS.length + 1; // 1 tentativa original + N retries
     let lastError: BacktestDataUnavailableError | null = null;
