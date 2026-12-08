@@ -10,7 +10,7 @@
  * resultado, sempre — nenhum Math.random() em qualquer ponto do cálculo.
  */
 import { Candle } from '../indicators/TechnicalIndicators';
-import { IndicatorCache, evaluateStrategyAt, evaluateExitAt } from './StrategyEvaluator';
+import { IndicatorCache, evaluateStrategyAt, evaluateExitAt, evaluateBlock, mirrorStrategy } from './StrategyEvaluator';
 import { calculatePositionSize, getPointValue, trailStopLoss, resolveTpSl } from './TradeSizing';
 import { Strategy } from '../../types/strategy';
 
@@ -77,6 +77,57 @@ function isWithinHours(candle: Candle, hours: { startTime: string; endTime: stri
   const hhmm = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
   const { startTime, endTime } = hours;
   return startTime <= endTime ? hhmm >= startTime && hhmm <= endTime : hhmm >= startTime || hhmm <= endTime;
+}
+
+export interface ConditionCount {
+  side: 'Compra' | 'Venda';
+  conditions: { label: string; count: number }[];
+  /** Candles em que todas valeram juntas (é o que gera entrada). */
+  together: number;
+}
+
+/** Quantas vezes cada condição de entrada aconteceu, no mesmo trecho e horário que o backtest usa. */
+export function countEntryConditions(
+  strategy: Strategy,
+  candles: Candle[],
+  direction: 'long' | 'short' | 'both',
+  tradingHours?: { enabled: boolean; startTime: string; endTime: string }
+): ConditionCount[] {
+  const operators: Record<string, string> = {
+    CROSS_ABOVE: 'cruza acima de', CROSS_BELOW: 'cruza abaixo de', ABOVE: 'acima de',
+    BELOW: 'abaixo de', BETWEEN: 'entre', RISING: 'subindo', FALLING: 'descendo',
+  };
+  const cache = new IndicatorCache(candles);
+  const sides: { side: 'Compra' | 'Venda'; def: Strategy }[] = [];
+  const sellOnly = strategy.entrySignal === 'SELL';
+  if (!sellOnly && direction !== 'short') sides.push({ side: 'Compra', def: strategy });
+  if ((sellOnly || strategy.mirrorForSell) && direction !== 'long') {
+    sides.push({ side: 'Venda', def: sellOnly ? strategy : mirrorStrategy(strategy) });
+  }
+
+  return sides.map(({ side, def }) => {
+    const blocks = [...def.entryBlocks, ...def.filterBlocks].filter(b => b.enabled);
+    const counts = blocks.map(() => 0);
+    let together = 0;
+    for (let i = 60; i < candles.length; i++) {
+      if (tradingHours?.enabled && !isWithinHours(candles[i], tradingHours)) continue;
+      let all = blocks.length > 0;
+      blocks.forEach((block, k) => {
+        if (evaluateBlock(block, cache, i, candles.length)) counts[k]++;
+        else all = false;
+      });
+      if (all) together++;
+    }
+    return {
+      side,
+      together,
+      conditions: blocks.map((b, k) => {
+        const reference = b.compareIndicator ? `${b.compareIndicator} ${b.comparePeriod ?? ''}` : String(b.value ?? 0);
+        const target = b.operator === 'RISING' || b.operator === 'FALLING' ? '' : ` ${reference}`;
+        return { label: `${b.indicator} ${b.period ?? ''} ${operators[b.operator] ?? b.operator}${target}`, count: counts[k] };
+      }),
+    };
+  });
 }
 
 export function runBacktest(

@@ -51,12 +51,12 @@ const ASSETS = ALL_ASSETS;
 const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 
 const TIMEFRAME_LABELS: Record<Timeframe, string> = {
-  '1m': '1 minuto', '5m': '5 minutos', '15m': '15 minutos',
+  '1m': '1 minuto', '5m': '5 minutos', '15m': '15 minutos', '30m': '30 minutos',
   '1h': '1 hora', '4h': '4 horas', '1d': '1 dia',
 };
 
 const MS_PER_BAR: Record<Timeframe, number> = {
-  '1m': 60_000, '5m': 300_000, '15m': 900_000,
+  '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1800000,
   '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000,
 };
 

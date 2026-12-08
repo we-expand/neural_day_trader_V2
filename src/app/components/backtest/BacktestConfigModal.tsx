@@ -31,7 +31,6 @@ interface BacktestConfig {
   periodPreset: PeriodPreset;
   startDate: string;
   endDate: string;
-  analysisDate: string;
   /** Capital fictício com que a simulação começa — nunca foi configurável antes (fixo em $10.000 no código), sem relação com o "Capital para IA" real das configurações de IA. */
   initialCapital: number;
   tradeDirection: TradeDirection;
@@ -114,11 +113,6 @@ export function BacktestConfigModal({
       return date.toISOString().split('T')[0];
     })(),
     endDate: new Date().toISOString().split('T')[0],
-    analysisDate: (() => {
-      const date = new Date();
-      date.setFullYear(date.getFullYear() - 1);
-      return date.toISOString().split('T')[0];
-    })(),
     initialCapital: 10000,
     tradeDirection: 'both',
     tradingHours: {
@@ -449,21 +443,6 @@ export function BacktestConfigModal({
 
                 {/* ROW 4: Análise + Quantidade */}
                 <div className="grid grid-cols-2 gap-6">
-                  {/* Período de Análise */}
-                  <div>
-                    <label className="flex items-center gap-2 text-sm text-slate-400 mb-2">
-                      <Calendar className="w-4 h-4" />
-                      Período de Análise (Warmup)
-                    </label>
-                    <input
-                      type="date"
-                      value={config.analysisDate}
-                      onChange={(e) => setConfig({ ...config, analysisDate: e.target.value })}
-                      className="w-full bg-zinc-800 text-slate-300 text-sm rounded px-3 py-2 border border-zinc-700 focus:border-blue-500 focus:outline-none"
-                    />
-                    <p className="text-xs text-slate-600 mt-1">Período usado para cálculo de indicadores</p>
-                  </div>
-
                   {/* Capital Inicial — antes fixo em $10.000 no código, sem relação com o capital real configurado na IA */}
                   <div>
                     <label className="flex items-center gap-2 text-sm text-slate-400 mb-2">

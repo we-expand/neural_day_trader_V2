@@ -139,7 +139,7 @@ function levelFor(block: StrategyBlock, cache: IndicatorCache, i: number): numbe
  * Avalia um único bloco no índice `i` (candle "atual" fechado).
  * Retorna true se a condição do bloco está satisfeita naquele candle.
  */
-function evaluateBlock(block: StrategyBlock, cache: IndicatorCache, i: number, candleCount: number): boolean {
+export function evaluateBlock(block: StrategyBlock, cache: IndicatorCache, i: number, candleCount: number): boolean {
   if (!block.enabled) return true; // bloco desabilitado não bloqueia nada
   if (i < 2) return false; // precisa de histórico mínimo pra cross/rising/falling
 
@@ -432,7 +432,7 @@ const MIRRORED_OPERATOR: Record<OperatorType, OperatorType> = {
 };
 
 /** Versão vendida da estratégia, usada quando o usuário escolhe "Ambos". */
-function mirrorStrategy(strategy: Strategy): Strategy {
+export function mirrorStrategy(strategy: Strategy): Strategy {
   const flip = (blocks: StrategyBlock[]) => blocks.map(b => ({ ...b, operator: MIRRORED_OPERATOR[b.operator] }));
   return {
     ...strategy,

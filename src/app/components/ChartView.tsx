@@ -10283,7 +10283,7 @@ export function ChartView({
           setShowBacktestConfig(false);
           toast.success(`Backtest "${strategy.name}" iniciado — buscando dados históricos reais...`);
 
-          const resolvedTimeframe = (config.timeframe === '30m' ? '15m' : config.timeframe) as any; // 30m não existe em BacktestDataService; cai pro timeframe real mais próximo suportado
+          const resolvedTimeframe = config.timeframe;
           setLastBacktestRun({ strategy, timeframe: resolvedTimeframe, symbol: config.asset });
           backtestProgress.start({
             strategy,
@@ -10342,6 +10342,7 @@ export function ChartView({
         timeframe={[lastBacktestRun?.timeframe, backtestProgress.coverage].filter(Boolean).join(' · ')}
         metrics={backtestProgress.metrics}
         trades={backtestProgress.allTrades}
+        conditionCounts={backtestProgress.conditionCounts}
         equityCurve={backtestProgress.equityCurve}
         onShowDecisions={() => setShowDecisionsPanel(true)}
         onRunAnother={() => {

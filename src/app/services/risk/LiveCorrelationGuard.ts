@@ -184,7 +184,7 @@ export async function fetchRecentClosesForCorrelation(
   lookbackBars = 60,
 ): Promise<Record<string, number[]>> {
   const barMs: Record<Timeframe, number> = {
-    '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000,
+    '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1800000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000,
   };
   const endDate = new Date();
   const startDate = new Date(endDate.getTime() - lookbackBars * barMs[timeframe]);

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
+import type { ConditionCount } from '../../services/strategy/BacktestEngine';
 interface Trade {
   id: string;
   symbol: string;
@@ -44,6 +45,7 @@ interface BacktestMetrics {
 }
 
 interface BacktestResultsModalProps {
+  conditionCounts?: ConditionCount[];
   isOpen: boolean;
   onClose: () => void;
   strategyName: string;
@@ -81,6 +83,7 @@ export function BacktestResultsModal({
   isOpen,
   onClose,
   strategyName,
+  conditionCounts = [],
   symbol,
   timeframe,
   metrics,
@@ -188,6 +191,30 @@ export function BacktestResultsModal({
               </div>
             </div>
           </div>
+
+          {/* ═══ CONDIÇÕES DE ENTRADA ═══ */}
+          {conditionCounts.length > 0 && (
+            <div className="px-6 py-5 border-b border-zinc-800 space-y-3">
+              <div className="text-xs font-bold text-slate-300">Quantas vezes sua regra aconteceu</div>
+              {conditionCounts.map(({ side, conditions, together }) => (
+                <div key={side} className="text-xs text-slate-400 space-y-1">
+                  <div className="font-bold text-slate-300">{side}</div>
+                  {conditions.map((c, i) => (
+                    <div key={i} className="flex justify-between"><span>{c.label}</span><span>{c.count}</span></div>
+                  ))}
+                  {conditions.length > 1 && (
+                    <div className="flex justify-between font-bold text-white"><span>Todas no mesmo candle</span><span>{together}</span></div>
+                  )}
+                  {conditions.length > 1 && together < 10 && together * 5 < Math.min(...conditions.map(c => c.count)) && (
+                    <p className="text-amber-400">
+                      As condições quase nunca coincidem, por isso há tão poucas operações. "Cruza" vale por um único candle:
+                      para combinar com outra condição, use "Acima" ou "Abaixo" nela.
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* ═══ EQUITY CURVE ═══ */}
           <div className="px-6 py-5 border-b border-zinc-800">

@@ -15,7 +15,7 @@ import { useState, useCallback, useRef } from 'react';
 import { Candle } from '../services/indicators/TechnicalIndicators';
 import { Strategy } from '../types/strategy';
 import { backtestDataService, Timeframe as DataTimeframe } from '../services/BacktestDataService';
-import { runBacktest, type Trade } from '../services/strategy/BacktestEngine';
+import { runBacktest, countEntryConditions, type ConditionCount, type Trade } from '../services/strategy/BacktestEngine';
 import { getPointValue } from '../services/strategy/TradeSizing';
 import { symbolMappingService } from '../services/SymbolMappingService';
 import { estimateCostPercent, type AssetClass as CostAssetClass } from '../../../research/CostModel';
@@ -139,6 +139,7 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
   // O que está acontecendo agora, e o período que os dados reais cobriram.
   const [status, setStatus] = useState('');
   const [coverage, setCoverage] = useState('');
+  const [conditionCounts, setConditionCounts] = useState<ConditionCount[]>([]);
   // Muda a cada início/parada: um download antigo que termina depois é descartado.
   const runIdRef = useRef(0);
 
@@ -187,6 +188,7 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
     const fetchStart = Date.now();
     setStatus('Conectando à fonte de dados...');
     setCoverage('');
+    setConditionCounts([]);
     // Relógio andando mesmo enquanto a primeira parte não chega.
     const ticker = setInterval(() => {
       if (runId !== runIdRef.current) return clearInterval(ticker);
@@ -271,6 +273,7 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
       return;
     }
     const { trades, equityCurve } = backtest;
+    setConditionCounts(countEntryConditions(config.strategy, candles, config.tradeDirection, config.tradingHours));
 
     // Revela os trades já calculados aos poucos, só para dar sensação de execução ao vivo —
     // os números finais já estão 100% definidos aqui, a animação não afeta o resultado.
@@ -313,5 +316,5 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
     }, 30);
   }, []);
 
-  return { ...state, status, coverage, start, pause, resume, stop, dismissResults };
+  return { ...state, status, coverage, conditionCounts, start, pause, resume, stop, dismissResults };
 }

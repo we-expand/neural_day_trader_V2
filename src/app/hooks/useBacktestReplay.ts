@@ -85,7 +85,7 @@ export function useBacktestReplay(): UseBacktestReplayReturn {
     const msPerCandle: Record<Timeframe, number> = {
       '1m': 60,
       '5m': 5 * 60,
-      '15m': 15 * 60,
+      '15m': 15 * 60, '30m': 30 * 60,
       '1h': 60 * 60,
       '4h': 4 * 60 * 60,
       '1d': 24 * 60 * 60
@@ -120,7 +120,7 @@ export function useBacktestReplay(): UseBacktestReplayReturn {
       // ocorrido) só pra o gráfico ter contexto visual no 1º candle do
       // replay — nunca dado futuro, não afeta o range que será "revelado".
       const msPerCandle: Record<Timeframe, number> = {
-        '1m': 60_000, '5m': 5 * 60_000, '15m': 15 * 60_000,
+        '1m': 60_000, '5m': 5 * 60_000, '15m': 15 * 60_000, '30m': 30 * 60_000,
         '1h': 3_600_000, '4h': 4 * 3_600_000, '1d': 86_400_000,
       };
       const WARMUP_CANDLES = 60;
@@ -224,7 +224,7 @@ export function useBacktestReplay(): UseBacktestReplayReturn {
     const msPerCandle: Record<Timeframe, number> = {
       '1m': 60 * 1000,
       '5m': 5 * 60 * 1000,
-      '15m': 15 * 60 * 1000,
+      '15m': 15 * 60 * 1000, '30m': 30 * 60 * 1000,
       '1h': 60 * 60 * 1000,
       '4h': 4 * 60 * 60 * 1000,
       '1d': 24 * 60 * 60 * 1000
