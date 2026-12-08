@@ -68,6 +68,7 @@ export interface BacktestRunConfig {
   timeframe: DataTimeframe;
   tradeDirection: 'long' | 'short' | 'both';
   initialCapital: number;
+  tradingHours?: { enabled: boolean; startTime: string; endTime: string };
 }
 
 function emptyMetrics(initialCapital: number): BacktestMetrics {
@@ -135,6 +136,9 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
 
   const revealIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const startTimeRef = useRef<number>(0);
+  // O que está acontecendo agora, e o período que os dados reais cobriram.
+  const [status, setStatus] = useState('');
+  const [coverage, setCoverage] = useState('');
   // Muda a cada início/parada: um download antigo que termina depois é descartado.
   const runIdRef = useRef(0);
 
@@ -181,27 +185,65 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
 
     const runId = ++runIdRef.current;
     const fetchStart = Date.now();
+    setStatus('Conectando à fonte de dados...');
+    setCoverage('');
+    // Relógio andando mesmo enquanto a primeira parte não chega.
+    const ticker = setInterval(() => {
+      if (runId !== runIdRef.current) return clearInterval(ticker);
+      setState(prev => ({ ...prev, progress: { ...prev.progress, elapsedTime: (Date.now() - fetchStart) / 1000 } }));
+    }, 1000);
+
+    // Mesma classe de custo e mesmo motor para o parcial e o final.
+    const simulate = (data: Candle[]) => {
+      const symbolType = symbolMappingService.findMapping(config.symbol)?.type;
+      const assetClassForCost: CostAssetClass =
+        symbolType === 'crypto' ? 'CRYPTO' :
+        symbolType === 'commodity' ? 'COMMODITY' :
+        symbolType === 'index' ? 'INDEX' :
+        symbolType === 'stock' ? 'STOCK' :
+        'FOREX_MAJOR';
+      const roundTripCostPercent = estimateCostPercent(assetClassForCost, data[data.length - 1]?.close ?? 1, getPointValue(config.symbol)) * 2;
+      return runBacktest(data, config.strategy, config.symbol, config.tradeDirection, config.initialCapital, roundTripCostPercent, config.tradingHours);
+    };
+
     let candles: Candle[];
     try {
       const result = await backtestDataService.fetchHistoricalData(config.symbol, config.startDate, config.endDate, config.timeframe,
-        (downloaded, fraction) => {
+        (downloaded, fraction, info) => {
           if (runId !== runIdRef.current) return;
           const elapsedTime = (Date.now() - fetchStart) / 1000;
+          setStatus(info ? `Baixando histórico da corretora: parte ${info.part} de ${info.parts}` : 'Baixando histórico...');
+          const partial = info && info.candles.length >= 70 ? simulate(info.candles as unknown as Candle[]) : null;
           setState(prev => ({
             ...prev,
             progress: {
               currentCandle: downloaded,
-              totalCandles: Math.round(downloaded / fraction),
+              totalCandles: fraction > 0 ? Math.round(downloaded / fraction) : 0,
               progress: fraction * 100,
               elapsedTime,
-              estimatedTimeRemaining: elapsedTime * (1 - fraction) / fraction,
+              estimatedTimeRemaining: fraction > 0 ? elapsedTime * (1 - fraction) / fraction : 0,
               candlesPerSecond: elapsedTime > 0 ? downloaded / elapsedTime : 0,
             },
+            ...(partial && {
+              metrics: calculateMetrics(
+                partial.trades,
+                partial.finalEquity,
+                config.initialCapital,
+                partial.equityCurve.reduce((max, p) => Math.max(max, p.equity), config.initialCapital)
+              ),
+              recentTrades: [...partial.trades].reverse().slice(0, 10),
+              equityCurve: partial.equityCurve,
+            }),
           }));
         });
+      clearInterval(ticker);
       if (runId !== runIdRef.current) return;
       candles = result.candles;
+      const day = (t: number) => new Date(t).toLocaleDateString('pt-BR');
+      setCoverage(`dados de ${day(result.startTime)} a ${day(result.endTime)}`);
+      setStatus('Calculando...');
     } catch (err: any) {
+      clearInterval(ticker);
       if (runId !== runIdRef.current) return;
       setState(prev => ({
         ...prev,
@@ -220,29 +262,10 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
       return;
     }
 
-    // 🔴 FIX 2026-07-31: até aqui o backtest da UI rodava com custo ZERO —
-    // resultado bruto, sistematicamente mais otimista que qualquer execução
-    // real (o comentário original em BacktestEngine.ts já registrava isso como
-    // "erro #1 de rigor"). Agora usa o mesmo CostModel.ts calibrado, mesma
-    // convenção dos scripts de pesquisa (research/experiments/*) e do gate de
-    // custo em useApexLogic.ts: classe de ativo via SymbolMappingService (forex
-    // sempre cai em FOREX_MAJOR por falta de granularidade minor/exotic — pode
-    // subestimar custo nesses casos, mesma aproximação já documentada) e preço
-    // de referência = último candle do período testado.
-    const symbolType = symbolMappingService.findMapping(config.symbol)?.type;
-    const assetClassForCost: CostAssetClass =
-      symbolType === 'crypto' ? 'CRYPTO' :
-      symbolType === 'commodity' ? 'COMMODITY' :
-      symbolType === 'index' ? 'INDEX' :
-      symbolType === 'stock' ? 'STOCK' :
-      'FOREX_MAJOR';
-    const priceLevel = candles[candles.length - 1]?.close ?? 1;
-    const pointValue = getPointValue(config.symbol);
-    const roundTripCostPercent = estimateCostPercent(assetClassForCost, priceLevel, pointValue) * 2;
-
+    // Resultado líquido: custo do CostModel descontado dentro de `simulate`.
     let backtest: ReturnType<typeof runBacktest>;
     try {
-      backtest = runBacktest(candles, config.strategy, config.symbol, config.tradeDirection, config.initialCapital, roundTripCostPercent);
+      backtest = simulate(candles);
     } catch (err: any) {
       setState(prev => ({ ...prev, isRunning: false, error: `Falha ao calcular o backtest: ${err?.message || err}` }));
       return;
@@ -290,5 +313,5 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
     }, 30);
   }, []);
 
-  return { ...state, start, pause, resume, stop, dismissResults };
+  return { ...state, status, coverage, start, pause, resume, stop, dismissResults };
 }

@@ -71,13 +71,22 @@ export function indicatorSnapshot(cache: IndicatorCache, i: number) {
  * sem custo é o erro #1 de rigor que a Fase 1 do research/AI_BRAIN_SPEC.md
  * existe pra fechar.
  */
+function isWithinHours(candle: Candle, hours: { startTime: string; endTime: string }): boolean {
+  const c = candle as Candle & { time?: number; timestamp?: number };
+  const date = new Date(c.time ?? c.timestamp ?? NaN);
+  const hhmm = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  const { startTime, endTime } = hours;
+  return startTime <= endTime ? hhmm >= startTime && hhmm <= endTime : hhmm >= startTime || hhmm <= endTime;
+}
+
 export function runBacktest(
   candles: Candle[],
   strategy: Strategy,
   symbol: string,
   direction: 'long' | 'short' | 'both',
   initialCapital: number,
-  roundTripCostPercent = 0
+  roundTripCostPercent = 0,
+  tradingHours?: { enabled: boolean; startTime: string; endTime: string }
 ) {
   const cache = new IndicatorCache(candles);
   const trades: Trade[] = [];
@@ -194,6 +203,9 @@ export function runBacktest(
       }
       continue;
     }
+
+    // "Horários de Operação": limita só a ENTRADA (hora local do navegador); a saída segue livre.
+    if (tradingHours?.enabled && !isWithinHours(candles[i], tradingHours)) continue;
 
     const result = evaluateStrategyAt(strategy, candles, i, cache);
     if (!result.signal) continue;

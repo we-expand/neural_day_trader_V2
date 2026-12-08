@@ -10293,6 +10293,7 @@ export function ChartView({
             timeframe: resolvedTimeframe,
             tradeDirection: config.tradeDirection,
             initialCapital: config.initialCapital,
+            tradingHours: config.tradingHours,
           });
         }}
         onCreateStrategy={(direction) => {
@@ -10320,6 +10321,7 @@ export function ChartView({
       {backtestProgress.isRunning && (
         <BacktestLiveProgress
           isRunning={backtestProgress.isRunning}
+          status={backtestProgress.status}
           progress={backtestProgress.progress}
           metrics={backtestProgress.metrics}
           recentTrades={backtestProgress.recentTrades}
@@ -10337,7 +10339,7 @@ export function ChartView({
         onClose={backtestProgress.dismissResults}
         strategyName={lastBacktestRun?.strategy.name || 'Estratégia'}
         symbol={lastBacktestRun?.symbol || ''}
-        timeframe={lastBacktestRun?.timeframe || ''}
+        timeframe={[lastBacktestRun?.timeframe, backtestProgress.coverage].filter(Boolean).join(' · ')}
         metrics={backtestProgress.metrics}
         trades={backtestProgress.allTrades}
         equityCurve={backtestProgress.equityCurve}

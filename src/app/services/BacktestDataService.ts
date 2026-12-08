@@ -37,6 +37,13 @@ export interface HistoricalDataResponse {
 
 export type Timeframe = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
 
+/** `info` só vem do histórico pedido em partes ao servidor. */
+export type FetchProgress = (
+  downloaded: number,
+  fraction: number,
+  info?: { part: number; parts: number; candles: CandleData[] }
+) => void;
+
 export class BacktestDataUnavailableError extends Error {
   constructor(public symbol: string, message: string) {
     super(message);
@@ -146,7 +153,7 @@ class BacktestDataService {
     startDate: Date,
     endDate: Date,
     timeframe: Timeframe = '1h',
-    onProgress?: (downloaded: number, fraction: number) => void
+    onProgress?: FetchProgress
   ): Promise<HistoricalDataResponse> {
     const cacheKey = this.cacheKey(catalogSymbol, timeframe, startDate, endDate);
     if (this.cache.has(cacheKey)) {
@@ -189,7 +196,7 @@ class BacktestDataService {
     startDate: Date,
     endDate: Date,
     timeframe: Timeframe,
-    onProgress?: (downloaded: number, fraction: number) => void
+    onProgress?: FetchProgress
   ): Promise<HistoricalDataResponse> {
     const interval = this.getIntervalFromTimeframe(timeframe);
     const msPerCandle: Record<Timeframe, number> = {
@@ -256,7 +263,7 @@ class BacktestDataService {
     startDate: Date,
     endDate: Date,
     timeframe: Timeframe,
-    onProgress?: (downloaded: number, fraction: number) => void
+    onProgress?: FetchProgress
   ): Promise<HistoricalDataResponse> {
     const minutes: Record<Timeframe, number> = { '1m': 1, '5m': 5, '15m': 15, '1h': 60, '4h': 240, '1d': 1440 };
     const windowMs = 2880 * minutes[timeframe] * 60_000;
@@ -264,15 +271,32 @@ class BacktestDataService {
     const end = endDate.getTime();
     const byTime = new Map<number, CandleData>();
 
-    for (let from = start; from < end; from += windowMs) {
-      const to = Math.min(from + windowMs, end);
-      for (const candle of await this.fetchMetaApiWindow(catalogSymbol, new Date(from), new Date(to), timeframe)) {
-        byTime.set(candle.time, candle);
+    // Do mais recente para o mais antigo: a corretora só guarda tempo gráfico curto
+    // por algumas semanas, então ao acabar o histórico usa o que existe.
+    const parts = Math.ceil((end - start) / windowMs);
+    let part = 0;
+    let emptyInARow = 0;
+    const sorted = () => [...byTime.values()].sort((a, b) => a.time - b.time);
+
+    onProgress?.(0, 0, { part: 1, parts, candles: [] });
+    for (let to = end; to > start && emptyInARow < 3; to -= windowMs) {
+      const from = Math.max(to - windowMs, start);
+      let window: CandleData[];
+      try {
+        window = await this.fetchMetaApiWindow(catalogSymbol, new Date(from), new Date(to), timeframe);
+      } catch (error) {
+        // Com dado suficiente já baixado, segue com ele (a tela mostra o período coberto).
+        if (byTime.size < 70) throw error;
+        console.warn(`[BACKTEST_DATA] ⚠️ Histórico interrompido em ${new Date(to).toISOString()}`, error);
+        break;
       }
-      onProgress?.(byTime.size, (to - start) / (end - start));
+      for (const candle of window) byTime.set(candle.time, candle);
+      emptyInARow = window.length === 0 ? emptyInARow + 1 : 0;
+      part++;
+      onProgress?.(byTime.size, (end - from) / (end - start), { part: Math.min(part + 1, parts), parts, candles: sorted() });
     }
 
-    const candles = [...byTime.values()].sort((a, b) => a.time - b.time);
+    const candles = sorted();
     if (candles.length === 0) {
       throw new BacktestDataUnavailableError(catalogSymbol, `MetaAPI retornou 0 candles para ${catalogSymbol} (${timeframe})`);
     }
@@ -353,6 +377,9 @@ class BacktestDataService {
         if (BacktestDataService.isTransientMetaApiError(response.status) && attempt < attempts - 1) continue;
         throw lastError;
       }
+
+      // 404 = a corretora não tem histórico nessa janela. Não é falha: quem decide é o laço.
+      if (response.status === 404) return [];
 
       if (!response.ok || !data.success) {
         lastError = new BacktestDataUnavailableError(
