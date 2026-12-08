@@ -66,7 +66,7 @@ let binanceSymbolsCache: Set<string> | null = null;
 async function getBinanceListedSymbols(): Promise<Set<string>> {
   if (binanceSymbolsCache) return binanceSymbolsCache;
   try {
-    const res = await fetch('https://api.binance.com/api/v3/exchangeInfo');
+    const res = await fetch('https://api.binance.com/api/v3/exchangeInfo', { signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`Binance exchangeInfo HTTP ${res.status}`);
     const data = await res.json();
     binanceSymbolsCache = new Set((data.symbols || []).map((s: any) => s.symbol as string));
@@ -141,7 +141,8 @@ class BacktestDataService {
     catalogSymbol: string,
     startDate: Date,
     endDate: Date,
-    timeframe: Timeframe = '1h'
+    timeframe: Timeframe = '1h',
+    onProgress?: (downloaded: number, fraction: number) => void
   ): Promise<HistoricalDataResponse> {
     const cacheKey = this.cacheKey(catalogSymbol, timeframe, startDate, endDate);
     if (this.cache.has(cacheKey)) {
@@ -160,7 +161,7 @@ class BacktestDataService {
 
     if (binanceTicker) {
       try {
-        result = await this.fetchFromBinance(binanceTicker, startDate, endDate, timeframe);
+        result = await this.fetchFromBinance(binanceTicker, startDate, endDate, timeframe, onProgress);
       } catch (binanceError) {
         // ✅ 2026-07-17: chamada direta à Binance a partir do NAVEGADOR do
         // usuário pode falhar (CORS/bloqueio geográfico 451, já documentado
@@ -183,7 +184,8 @@ class BacktestDataService {
     binanceTicker: string,
     startDate: Date,
     endDate: Date,
-    timeframe: Timeframe
+    timeframe: Timeframe,
+    onProgress?: (downloaded: number, fraction: number) => void
   ): Promise<HistoricalDataResponse> {
     const interval = this.getIntervalFromTimeframe(timeframe);
     const msPerCandle: Record<Timeframe, number> = {
@@ -198,7 +200,7 @@ class BacktestDataService {
     while (currentStart < finalEnd) {
       const currentEnd = Math.min(currentStart + chunkMs, finalEnd);
       const url = `${this.binanceBaseUrl}/klines?symbol=${binanceTicker}&interval=${interval}&startTime=${currentStart}&endTime=${currentEnd}&limit=1000`;
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
       if (!response.ok) {
         throw new BacktestDataUnavailableError(binanceTicker, `Binance API HTTP ${response.status}`);
       }
@@ -212,6 +214,7 @@ class BacktestDataService {
         volume: parseFloat(item[5]),
       })));
       currentStart = currentEnd;
+      onProgress?.(allCandles.length, (currentStart - startDate.getTime()) / (finalEnd - startDate.getTime()));
       if (finalEnd - currentStart > 0) await new Promise(resolve => setTimeout(resolve, 150));
     }
 
@@ -272,6 +275,7 @@ class BacktestDataService {
       // CORS da Edge Function (mesmo fix já aplicado nas outras rotas do app).
       const response = await fetch(`https://${projectId}.supabase.co/functions/v1/server/mt5-candles-history`, {
         method: 'POST',
+        signal: AbortSignal.timeout(90_000),
         headers: {
           'Content-Type': 'application/json',
           'apikey': publicAnonKey,

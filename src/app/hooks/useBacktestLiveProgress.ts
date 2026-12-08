@@ -135,8 +135,11 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
 
   const revealIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const startTimeRef = useRef<number>(0);
+  // Muda a cada início/parada: um download antigo que termina depois é descartado.
+  const runIdRef = useRef(0);
 
   const stop = useCallback(() => {
+    runIdRef.current++;
     if (revealIntervalRef.current) {
       clearInterval(revealIntervalRef.current);
       revealIntervalRef.current = null;
@@ -176,11 +179,30 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
       equityCurve: [{ time: 0, equity: config.initialCapital }],
     }));
 
+    const runId = ++runIdRef.current;
+    const fetchStart = Date.now();
     let candles: Candle[];
     try {
-      const result = await backtestDataService.fetchHistoricalData(config.symbol, config.startDate, config.endDate, config.timeframe);
+      const result = await backtestDataService.fetchHistoricalData(config.symbol, config.startDate, config.endDate, config.timeframe,
+        (downloaded, fraction) => {
+          if (runId !== runIdRef.current) return;
+          const elapsedTime = (Date.now() - fetchStart) / 1000;
+          setState(prev => ({
+            ...prev,
+            progress: {
+              currentCandle: downloaded,
+              totalCandles: Math.round(downloaded / fraction),
+              progress: fraction * 100,
+              elapsedTime,
+              estimatedTimeRemaining: elapsedTime * (1 - fraction) / fraction,
+              candlesPerSecond: elapsedTime > 0 ? downloaded / elapsedTime : 0,
+            },
+          }));
+        });
+      if (runId !== runIdRef.current) return;
       candles = result.candles;
     } catch (err: any) {
+      if (runId !== runIdRef.current) return;
       setState(prev => ({
         ...prev,
         isRunning: false,
@@ -218,7 +240,14 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
     const pointValue = getPointValue(config.symbol);
     const roundTripCostPercent = estimateCostPercent(assetClassForCost, priceLevel, pointValue) * 2;
 
-    const { trades, equityCurve } = runBacktest(candles, config.strategy, config.symbol, config.tradeDirection, config.initialCapital, roundTripCostPercent);
+    let backtest: ReturnType<typeof runBacktest>;
+    try {
+      backtest = runBacktest(candles, config.strategy, config.symbol, config.tradeDirection, config.initialCapital, roundTripCostPercent);
+    } catch (err: any) {
+      setState(prev => ({ ...prev, isRunning: false, error: `Falha ao calcular o backtest: ${err?.message || err}` }));
+      return;
+    }
+    const { trades, equityCurve } = backtest;
 
     // Revela os trades já calculados aos poucos, só para dar sensação de execução ao vivo —
     // os números finais já estão 100% definidos aqui, a animação não afeta o resultado.
