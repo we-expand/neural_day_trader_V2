@@ -50,7 +50,7 @@ interface BacktestConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
   onStart: (config: BacktestConfig) => void;
-  onCreateStrategy: () => void;
+  onCreateStrategy: (direction: TradeDirection) => void;
   /** Estratégias reais (prontas + customizadas pelo usuário) — vem de useStrategies(). */
   strategies?: StrategySummary[];
   /** Apaga uma estratégia customizada do usuário (nunca chamado para presets). */
@@ -458,7 +458,7 @@ export function BacktestConfigModal({
                       Estratégia
                     </label>
                     <button
-                      onClick={onCreateStrategy}
+                      onClick={() => onCreateStrategy(config.tradeDirection)}
                       className="text-xs text-blue-400 hover:text-blue-300 font-medium transition-colors"
                     >
                       + Personalizado

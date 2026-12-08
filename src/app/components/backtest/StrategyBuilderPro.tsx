@@ -161,9 +161,11 @@ interface Props {
   onClose: () => void;
   onSave: (strategy: Strategy) => void;
   editingStrategy?: Strategy | null;
+  /** Direção já escolhida na tela de backtest; vem pré-marcada numa estratégia nova. */
+  initialDirection?: 'long' | 'short' | 'both';
 }
 
-export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }: Props) {
+export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy, initialDirection }: Props) {
   const [view, setView] = useState<'builder' | 'templates' | 'ai'>('builder');
   const [activeTab, setActiveTab] = useState<'entry' | 'exit' | 'filters' | 'risk'>('entry');
   const [searchTerm, setSearchTerm] = useState('');
@@ -191,7 +193,13 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }:
   // rascunho da anterior (nome/blocos antigos ainda no state).
   useEffect(() => {
     if (isOpen) {
-      setStrategy(editingStrategy || blankStrategy());
+      setStrategy(editingStrategy || {
+        ...blankStrategy(),
+        ...(initialDirection && {
+          entrySignal: initialDirection === 'short' ? 'SELL' as const : 'BUY' as const,
+          mirrorForSell: initialDirection === 'both',
+        }),
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editingStrategy]);

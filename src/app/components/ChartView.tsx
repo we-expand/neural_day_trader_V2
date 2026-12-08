@@ -1929,6 +1929,7 @@ export function ChartView({
   const [showBacktestConfig, setShowBacktestConfig] = useState(false); // 🆕 Modal de configuração do Backtest
   const [showMultiChart, setShowMultiChart] = useState(false); // 2026-12-02: até 4 gráficos (ativo/tempo próprios)
   const [showStrategyBuilder, setShowStrategyBuilder] = useState(false); // 🆕 Construtor de estratégias
+  const [builderDirection, setBuilderDirection] = useState<'long' | 'short' | 'both'>();
   // 🔧 FIX replay de mercado: o fetch/auto-refresh de dado AO VIVO (abaixo) não
   // sabia da existência do Replay — continuava reaplicando candle real por
   // cima a cada 30s, brigando com o candle do replay. Ref (não state) porque é
@@ -10294,7 +10295,8 @@ export function ChartView({
             initialCapital: config.initialCapital,
           });
         }}
-        onCreateStrategy={() => {
+        onCreateStrategy={(direction) => {
+          setBuilderDirection(direction);
           setShowBacktestConfig(false);
           setShowStrategyBuilder(true);
         }}
@@ -10349,6 +10351,7 @@ export function ChartView({
       {/* 🧠 STRATEGY BUILDER - Construtor de estratégias */}
       <StrategyBuilderPro
         isOpen={showStrategyBuilder}
+        initialDirection={builderDirection}
         onClose={() => {
           // Voltar pra tela de estratégias salvas, não pro gráfico por baixo.
           setShowStrategyBuilder(false);
