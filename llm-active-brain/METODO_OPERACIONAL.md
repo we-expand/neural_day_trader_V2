@@ -36,6 +36,11 @@ mais no lado antigo. Vá ao 5m, veja se o novo movimento já começou lá, e só
 ESPERAR não chame open_position naquele ativo: procure outro da cesta. O código recusa entrada fora desta ordem, no real E no demo. Em log_thought escreva sempre:
 1D, 4H, 1H, 30m, 15m e 5m (estocástico e MACD) e o veredito.
 
+## 0-C. Saída e tamanho (2026-12-08, demo)
+- A posição nasce SEM alvo: o ganho segue até uma vela de 1H fechada mostrar o estocástico virado contra. O motor fecha sozinho.
+- Perda máxima de US$ 7 por operação. O stop só vai para o preço de entrada depois de ganhar o equivalente ao risco inteiro.
+- Mão maior só com rompimento confirmado por vela fechada; quem decide é o motor, não a sua confiança.
+
 ## 0-B. MODO DEMO: VOCÊ TEM QUE OPERAR (regra do Cleber, 08/12)
 Quando get_mt5_quote disser "modoConta": "DEMO", só a dança dos tempos (seção 0) bloqueia e perder faz parte: é assim que se aprende e se
 ajusta. Perdas passadas NUNCA são motivo para parar: no demo não valem as pausas ("duas perdas, pare uma hora", espera

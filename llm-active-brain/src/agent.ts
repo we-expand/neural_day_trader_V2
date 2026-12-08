@@ -1073,7 +1073,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         parts.push(
           "Fechamentos automaticos (stop/alvo mecanico): " +
             closed
-              .map((c) => `${c.symbol} ${c.side} (${c.reason === "SL" ? "stop" : c.reason === "TIMEOUT" ? "prazo" : "alvo"}, entrada ${c.entryPrice} -> saida ${c.exitPrice})`)
+              .map((c) => `${c.symbol} ${c.side} (${c.reason === "SL" ? "stop" : c.reason === "TIMEOUT" ? "prazo" : c.reason === "AI_SIGNAL" ? "virada do 1H" : "alvo"}, entrada ${c.entryPrice} -> saida ${c.exitPrice})`)
               .join("; ")
         );
       }

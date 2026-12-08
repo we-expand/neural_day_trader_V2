@@ -270,6 +270,11 @@ export const config = {
   // 🔴 2026-11-11 (pedido do Cleber, teste de replica de 02/09): multiplica o TAMANHO de toda entrada (1 BTC -> 2 BTC com 2). Escala o alvo em US$
   // e tambem os tetos de risco/lote/exposicao (senao eles cortariam de volta). 1 = comportamento normal. Rollback: MT5_LOT_MULTIPLIER=1.
   // 2026-11-11: teto duro de perda no stop (US$), aplicado depois do piso de lote. 0 = desligado.
+  // 2026-12-08 (Cleber): no DEMO a posicao nasce SEM alvo e sai quando uma vela de 1H fechada depois da entrada
+  // mostrar o estocastico virado contra (stop e breakeven continuam; sem trailing). Real mantem o alvo na corretora.
+  mt5RunUntil1hTurn: process.env.MT5_RUN_UNTIL_1H_TURN === "true",
+  // 2026-12-08 (Cleber): mao maior so com rompimento confirmado por vela fechada, nunca pela confianca declarada.
+  mt5HeavyOnlyOnBreakout: process.env.MT5_HEAVY_ONLY_ON_BREAKOUT === "true",
   mt5HardRiskUsd: Math.max(0, Number(process.env.MT5_HARD_RISK_USD ?? 0) || 0),
   // 2026-12-05 (pedido do Cleber): no modo fim de semana o tamanho sobe 75% (1 BTC -> 1,75 BTC), junto com os
   // tetos que ja escalam por este multiplicador. Rollback: MT5_LOT_MULTIPLIER_WEEKEND_FACTOR=1.

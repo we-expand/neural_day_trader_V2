@@ -3102,9 +3102,12 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           }
         }
       }
+      const breakoutConfirmed = side === "LONG" ? supportResistanceForTarget?.closedAboveResistance === true : supportResistanceForTarget?.closedBelowSupport === true;
+      const heavyEntry = config.mt5HeavyOnlyOnBreakout ? breakoutConfirmed : sizeInput === "forte";
+      if (heavyEntry) console.log(`[MAO-MAIOR] ${symbol} ${side}: entrada com multiplicador ${config.mt5HeavyMultiplier}x`);
       const targetRewardUsd = asymActive
         ? config.mt5AsymRiskUsd * riskScale.scale * (takeProfitPct / stopPct) * config.mt5LotMultiplier
-        : config.mt5TargetRewardUsd * (balance / config.mt5ReferenceCapitalUsd) * (sizeInput === "forte" ? config.mt5HeavyMultiplier : 1) * riskScale.scale * config.mt5LotMultiplier;
+        : config.mt5TargetRewardUsd * (balance / config.mt5ReferenceCapitalUsd) * (heavyEntry ? config.mt5HeavyMultiplier : 1) * riskScale.scale * config.mt5LotMultiplier;
       const rawLotsPreCap = takeProfitPct > 0 ? targetRewardUsd / (takeProfitPct * LOT_SIZE[symbol] * quote.price) : 0;
       // 🔴 2026-09-16 (pedido direto do Cleber): jogada FOMC_BTC_PLAY usa
       // sizing por EXPOSIÇÃO NOTIONAL (10% do patrimônio), não por retorno-
@@ -3200,6 +3203,11 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           amountUsd = lots * LOT_SIZE[symbol] * quote.price;
           actualRiskUsd = amountUsd * stopPct;
         }
+      }
+      // 2026-12-08 (Cleber: perda maxima por operacao): se nem o lote minimo cabe no teto em US$, nao abre.
+      if (config.mt5HardRiskUsd > 0 && actualRiskUsd > config.mt5HardRiskUsd * 1.02) {
+        console.log(`[TETO-PERDA] ${symbol} ${side}: lote minimo arrisca $${actualRiskUsd.toFixed(2)}, teto $${config.mt5HardRiskUsd}`);
+        return { error: `${symbol}: mesmo no lote minimo o stop custaria $${actualRiskUsd.toFixed(2)}, acima da perda maxima de $${config.mt5HardRiskUsd} por operacao. Posicao NAO aberta; avalie outro ativo.` };
       }
       // 🔴 2026-08-30 (achado ao vivo, sessao aa279c75, monitoramento pos-
       // deploy): a checagem de teto do grupo correlacionado (acima, logo
@@ -3550,7 +3558,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         entryPrice: realFillPrice,
         amountUsd,
         stopLoss,
-        takeProfit,
+        takeProfit: config.mt5RunUntil1hTurn && !brokerPositionId ? null : takeProfit,
         reasoning,
         confidence,
         sessionAtEntry: regimeAtEntry?.session ?? null,
@@ -3613,7 +3621,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         lots,
         amount_usd: amountUsd,
         stop_loss: stopLoss,
-        take_profit: takeProfit,
+        take_profit: config.mt5RunUntil1hTurn && !brokerPositionId ? "sem alvo: sai quando o 1H virar" : takeProfit,
         risco_real_usd: Number(actualRiskUsd.toFixed(2)),
         retorno_projetado_usd: Number((amountUsd * takeProfitPct).toFixed(2)),
         retorno_limitado_pelo_teto_de_risco: rewardCappedByRisk,
