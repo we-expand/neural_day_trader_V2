@@ -1929,6 +1929,7 @@ export function ChartView({
   const [showBacktestConfig, setShowBacktestConfig] = useState(false); // 🆕 Modal de configuração do Backtest
   const [showMultiChart, setShowMultiChart] = useState(false); // 2026-12-02: até 4 gráficos (ativo/tempo próprios)
   const [showStrategyBuilder, setShowStrategyBuilder] = useState(false); // 🆕 Construtor de estratégias
+  const [editingStrategy, setEditingStrategy] = useState<StrategyDef | null>(null);
   const [builderDirection, setBuilderDirection] = useState<'long' | 'short' | 'both'>();
   // 🔧 FIX replay de mercado: o fetch/auto-refresh de dado AO VIVO (abaixo) não
   // sabia da existência do Replay — continuava reaplicando candle real por
@@ -10296,7 +10297,22 @@ export function ChartView({
             tradingHours: config.tradingHours,
           });
         }}
+        onEditStrategy={(id) => {
+          const found = strategies.find(s => s.id === id);
+          if (!found) return;
+          setEditingStrategy({
+            ...found,
+            name: found.isPreset ? `${found.name} (cópia)` : found.name,
+            timeframe: found.timeframe.toUpperCase() as StrategyDef['timeframe'],
+          });
+          if (found.stopLossMode !== 'PERCENT' || found.takeProfitMode !== 'PERCENT') {
+            toast.warning('Nesta estratégia o stop e o alvo não são em %, apesar do rótulo da tela. A unidade original é mantida ao salvar.');
+          }
+          setShowBacktestConfig(false);
+          setShowStrategyBuilder(true);
+        }}
         onCreateStrategy={(direction) => {
+          setEditingStrategy(null);
           setBuilderDirection(direction);
           setShowBacktestConfig(false);
           setShowStrategyBuilder(true);
@@ -10355,21 +10371,27 @@ export function ChartView({
       <StrategyBuilderPro
         isOpen={showStrategyBuilder}
         initialDirection={builderDirection}
+        editingStrategy={editingStrategy as any}
         onClose={() => {
           // Voltar pra tela de estratégias salvas, não pro gráfico por baixo.
           setShowStrategyBuilder(false);
           setShowBacktestConfig(true);
         }}
         onSave={async (strategy) => {
+          // Estratégia própria: atualiza a mesma. Pronta ou nova: cria outra.
+          const original = editingStrategy && !editingStrategy.isPreset ? editingStrategy : null;
+          const base = editingStrategy;
           const unified: StrategyDef = {
-            id: `draft-${strategy.id}`,
+            ...(base ?? {}),
+            shortEntryBlocks: undefined,
+            id: original ? original.id : `draft-${strategy.id}`,
             name: strategy.name,
             description: strategy.description || '',
             isPreset: false,
             entryBlocks: strategy.entryBlocks as any,
             exitBlocks: strategy.exitBlocks as any,
             filterBlocks: strategy.filterBlocks as any,
-            direction: 'AUTO',
+            direction: base?.direction ?? 'AUTO',
             // Escolhido explicitamente pelo usuário no builder (campo "Sinal de
             // Entrada") — nunca deixar undefined aqui, senão StrategyEvaluator
             // cai no fallback de inferência por operador, que inverte sinal em
@@ -10379,11 +10401,11 @@ export function ChartView({
             stopLoss: strategy.stopLoss,
             takeProfit: strategy.takeProfit,
             // O builder rotula os campos como "%" — sem isto o motor os lia como pontos.
-            stopLossMode: 'PERCENT',
-            takeProfitMode: 'PERCENT',
+            stopLossMode: base ? base.stopLossMode : 'PERCENT',
+            takeProfitMode: base ? base.takeProfitMode : 'PERCENT',
             trailingStop: strategy.trailingStop,
-            riskProfile: 'MODERATE',
-            positionSizePercent: 2,
+            riskProfile: base?.riskProfile ?? 'MODERATE',
+            positionSizePercent: base?.positionSizePercent ?? 2,
             timeframe: (strategy.timeframe as any) || '15m',
             maxConcurrentTrades: strategy.maxConcurrentTrades,
           };

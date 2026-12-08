@@ -11,7 +11,7 @@
  */
 
 import React, { useState } from 'react';
-import { X, Play, Calendar, TrendingUp, Settings, Zap, Clock, ArrowUp, ArrowDown, ArrowUpDown, Trash2, ChevronDown } from 'lucide-react';
+import { X, Play, Calendar, TrendingUp, Settings, Zap, Clock, ArrowUp, ArrowDown, ArrowUpDown, Trash2, Pencil, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AssetSelector } from '@/app/components/dashboard/AssetSelector';
 
@@ -89,6 +89,8 @@ interface BacktestConfigModalProps {
   strategies?: StrategySummary[];
   /** Apaga uma estratégia customizada do usuário (nunca chamado para presets). */
   onDeleteStrategy?: (id: string) => void;
+  /** Abre a estratégia no construtor para ver ou alterar. */
+  onEditStrategy?: (id: string) => void;
   /** Ativo atualmente selecionado no gráfico — usado como padrão ao abrir o modal (antes fixo em 'BTCUSD', ignorando o que estava na tela). */
   defaultAsset?: string;
 }
@@ -100,6 +102,7 @@ export function BacktestConfigModal({
   onCreateStrategy,
   strategies: strategiesProp,
   onDeleteStrategy,
+  onEditStrategy,
   defaultAsset,
 }: BacktestConfigModalProps) {
   const [showAssetSelector, setShowAssetSelector] = useState(false);
@@ -512,6 +515,19 @@ export function BacktestConfigModal({
                           </div>
                           <p className="text-xs text-slate-500 pl-4 truncate">{strategy.description}</p>
                         </button>
+                        {onEditStrategy && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditStrategy(strategy.id);
+                            }}
+                            className="flex items-center gap-1 px-2 py-1.5 rounded text-xs text-slate-300 border border-zinc-600 hover:text-blue-300 hover:border-blue-500 transition-colors shrink-0"
+                            title={strategy.isPreset ? 'Ver (salvar cria uma cópia sua)' : 'Ver ou editar'}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Editar
+                          </button>
+                        )}
                         {!strategy.isPreset && onDeleteStrategy && (
                           <button
                             onClick={(e) => {
@@ -520,10 +536,11 @@ export function BacktestConfigModal({
                                 onDeleteStrategy(strategy.id);
                               }
                             }}
-                            className="mr-2 p-1.5 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                            className="mr-2 flex items-center gap-1 px-2 py-1.5 rounded text-xs text-red-400 border border-red-500/40 hover:bg-red-500/10 transition-colors shrink-0"
                             title="Apagar estratégia"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
+                            Excluir
                           </button>
                         )}
                       </div>
