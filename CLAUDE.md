@@ -15,6 +15,8 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-07] Quedas de energia: motor parado ~34 min; ledger de 434 MB arquivado, reiniciado 18:25 sob `watchdog.sh` + `caffeinate`. Às 21:54: 6 fechadas, 4 ganhos, +US$6,90 (DEMO). Pendente: rotação do ledger.** Detalhe: [SESSAO_2026-12-07_QUEDAS_DE_ENERGIA_LEDGER_E_WATCHDOG.md](SESSAO_2026-12-07_QUEDAS_DE_ENERGIA_LEDGER_E_WATCHDOG.md).
+
 **[2026-12-05] Celular × desktop sincronizados (falso alarme). Achado real: 2 BTCUSD reais de 02/12 fechadas no MT5 seguiam OPEN no banco — fechadas com auditoria (preço/PnL nulos). Causa: reconciliação cega sem corretora conectada; conserto na desconexão (`server/index.ts`) + motor não trava o breaker sem corretora (`llm-active-brain/src/index.ts`), motor reiniciado, commit/deploy pendentes (rodar da raiz). Conflito `mt5LotMultiplier` getter × perfil de tuning no boot.** Detalhe: [SESSAO_2026-12-05_SINCRONIA_CELULAR_E_POSICOES_REAIS_FANTASMAS.md](SESSAO_2026-12-05_SINCRONIA_CELULAR_E_POSICOES_REAIS_FANTASMAS.md).
 
 **[2026-12-04, noite] Experimento do fim de semana: o dia anterior (topo/meio/fundo, horário de Brasília) dá o lado da LLM — veto `DIA_ANTERIOR_MEIO` em `open_position` (`prevDayRange.ts`, seção 14 do método), motor reiniciado, 1ª leitura no log ainda não confirmada, commit pendente. EURUSD aberta sem proteção no fim de semana. Teste Fib 100%→61,8%+martelo 1H: vira 55–59% mas como trade perde com custo. [05/12] Fim de semana opera 1,75x o tamanho (multiplicador 4,725, risco por stop ~75% maior), motor reiniciado, commit pendente.** Detalhe: [SESSAO_2026-12-04_EXPERIMENTO_DIA_ANTERIOR_E_TESTE_FIB_MARTELO_XETUSD.md](SESSAO_2026-12-04_EXPERIMENTO_DIA_ANTERIOR_E_TESTE_FIB_MARTELO_XETUSD.md).
