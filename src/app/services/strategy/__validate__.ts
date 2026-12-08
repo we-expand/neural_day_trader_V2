@@ -64,12 +64,16 @@ function makeStrategy(overrides: Partial<Strategy>): Strategy {
 {
   const flat = Array.from({ length: 61 }, (_, i) => makeCandle(100, i));
   const bar61 = makeCandle(114, 61, 116, 100, 100);
-  const bar62 = makeCandle(105, 62, 110, 90, 105);
+  const bar62 = makeCandle(105, 62, 110, 90, 110);
   const candles: Candle[] = [...flat, bar61, bar62];
   const res = runBacktest(candles, makeStrategy({}), 'TESTXX', 'long', 10000, 0);
 
   assertTrue('trailing stop NÃO fecha prematuramente na barra 61 (usaria close da própria barra)', res.trades.every(t => t.candleIndex !== 61));
   assertTrue('trailing stop fecha corretamente na barra 62, usando o close da barra ANTERIOR (109)', res.trades.length === 1 && res.trades[0].candleIndex === 62 && Math.abs(res.trades[0].exitPrice - 109) < 0.01);
+
+  // Gap: a barra 62 já abre abaixo do stop (105 < 109), então a saída é na abertura.
+  const gap = runBacktest([...flat, bar61, makeCandle(105, 62, 110, 90, 105)], makeStrategy({}), 'TESTXX', 'long', 10000, 0);
+  assertTrue('stop pulado por gap sai na abertura (105), não no stop', Math.abs(gap.trades[0]?.exitPrice - 105) < 0.01);
 }
 
 // ─── CASO 2: empate TP/SL na mesma barra favorece o SL (pior caso) ─────────

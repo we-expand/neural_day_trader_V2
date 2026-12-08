@@ -80,7 +80,7 @@ function emptyMetrics(initialCapital: number): BacktestMetrics {
   };
 }
 
-function calculateMetrics(trades: Trade[], currentEquity: number, initialCapital: number, peakEquity: number): BacktestMetrics {
+function calculateMetrics(trades: Trade[], currentEquity: number, initialCapital: number, equityCurve: Array<{ equity: number }>): BacktestMetrics {
   const winningTrades = trades.filter(t => t.status === 'win');
   const losingTrades = trades.filter(t => t.status === 'loss');
 
@@ -93,14 +93,22 @@ function calculateMetrics(trades: Trade[], currentEquity: number, initialCapital
   const profitFactor = totalLosses > 0 ? totalWins / totalLosses : (totalWins > 0 ? 999 : 0);
   const winRate = trades.length > 0 ? (winningTrades.length / trades.length) * 100 : 0;
 
-  const maxDrawdown = peakEquity - currentEquity;
-  const maxDrawdownPercent = peakEquity > 0 ? (maxDrawdown / peakEquity) * 100 : 0;
+  // Maior queda desde um topo em qualquer ponto da curva (não só a queda atual).
+  // A curva só tem pontos em trades fechados: a oscilação dentro do trade não entra.
+  let peak = initialCapital;
+  let maxDrawdown = 0;
+  let maxDrawdownPercent = 0;
+  for (const { equity } of equityCurve) {
+    peak = Math.max(peak, equity);
+    maxDrawdown = Math.max(maxDrawdown, peak - equity);
+    maxDrawdownPercent = Math.max(maxDrawdownPercent, ((peak - equity) / peak) * 100);
+  }
 
   const returns = trades.map(t => t.profitPercent);
   const avgReturn = returns.length > 0 ? returns.reduce((a, b) => a + b, 0) / returns.length : 0;
   const stdDev = returns.length > 1
     ? Math.sqrt(returns.reduce((sum, r) => sum + Math.pow(r - avgReturn, 2), 0) / returns.length)
-    : 1;
+    : 0;
   const sharpeRatio = stdDev > 0 ? avgReturn / stdDev : 0;
 
   return {
@@ -231,7 +239,7 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
                 partial.trades,
                 partial.finalEquity,
                 config.initialCapital,
-                partial.equityCurve.reduce((max, p) => Math.max(max, p.equity), config.initialCapital)
+                partial.equityCurve
               ),
               recentTrades: [...partial.trades].reverse().slice(0, 10),
               equityCurve: partial.equityCurve,
@@ -288,7 +296,6 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
       const visibleTrades = trades.filter(t => t.candleIndex <= revealIndex);
       const visibleEquityPoints = equityCurve.filter(p => p.time <= revealIndex);
       const currentEquity = visibleEquityPoints.length > 0 ? visibleEquityPoints[visibleEquityPoints.length - 1].equity : config.initialCapital;
-      const peakEquity = visibleEquityPoints.reduce((max, p) => Math.max(max, p.equity), config.initialCapital);
 
       const elapsedTime = (Date.now() - startTimeRef.current) / 1000;
       const progressPercent = (revealIndex / totalCandles) * 100;
@@ -298,7 +305,7 @@ export function useBacktestLiveProgress(initialCapitalDefault: number = 10000) {
       setState(prev => ({
         ...prev,
         progress: { currentCandle: revealIndex, totalCandles, progress: progressPercent, elapsedTime, estimatedTimeRemaining, candlesPerSecond },
-        metrics: calculateMetrics(visibleTrades, currentEquity, config.initialCapital, peakEquity),
+        metrics: calculateMetrics(visibleTrades, currentEquity, config.initialCapital, visibleEquityPoints),
         recentTrades: [...visibleTrades].reverse().slice(0, 10),
         equityCurve: visibleEquityPoints,
       }));

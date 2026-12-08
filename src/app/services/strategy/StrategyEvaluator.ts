@@ -445,11 +445,29 @@ export function mirrorStrategy(strategy: Strategy): Strategy {
 }
 
 /**
+ * Entrada com várias condições. Cruzamento é um evento de um candle só: exigir
+ * dois no MESMO candle quase nunca acontece. Com 2+ condições de cruzamento, a
+ * entrada vale no candle em que o conjunto se completa: todas as condições
+ * valendo (cruzamento = já está do outro lado) e ao menos um cruzamento agora.
+ * Com um cruzamento só (ou nenhum) é o AND simples de sempre.
+ */
+export function entryPasses(blocks: StrategyBlock[], cache: IndicatorCache, i: number, candleCount: number): boolean {
+  const isCross = (b: StrategyBlock) => b.operator === 'CROSS_ABOVE' || b.operator === 'CROSS_BELOW';
+  const crosses = blocks.filter(isCross);
+  if (crosses.length < 2) return blocks.every(b => evaluateBlock(b, cache, i, candleCount));
+  const holds = blocks.every(b => evaluateBlock(
+    isCross(b) ? { ...b, operator: b.operator === 'CROSS_ABOVE' ? 'ABOVE' : 'BELOW' } : b,
+    cache, i, candleCount
+  ));
+  return holds && crosses.some(b => evaluateBlock(b, cache, i, candleCount));
+}
+
+/**
  * Avalia uma estratégia completa no índice `i` do array de candles (candle fechado
  * mais recente disponível no momento da decisão — nunca olha candles futuros).
  *
- * Regra: TODOS os blocos habilitados de `entryBlocks` precisam bater (AND lógico)
- * para gerar sinal de compra; o mesmo conjunto avaliado do lado inverso via
+ * Regra: os blocos habilitados de `entryBlocks` seguem `entryPasses` (AND lógico,
+ * com cruzamentos múltiplos tratados como acima); o mesmo conjunto avaliado do lado inverso via
  * `exitBlocks` para saída. `filterBlocks` são gates adicionais que também
  * precisam bater (ex.: ADX > 25 pra confirmar tendência) antes de qualquer entrada.
  */
@@ -479,11 +497,7 @@ export function evaluateStrategyAt(
     return { signal: null, confidence: 0, reasons: ['Nenhum bloco de entrada configurado'] };
   }
 
-  const entryResults = activeEntry.map(block => evaluateBlock(block, indicatorCache, i, candles.length));
-  const entryHits = entryResults.filter(Boolean).length;
-  const allEntryPass = entryHits === activeEntry.length;
-
-  if (!allEntryPass) {
+  if (!entryPasses(activeEntry, indicatorCache, i, candles.length)) {
     return { signal: null, confidence: 0, reasons: [] };
   }
 
@@ -512,7 +526,7 @@ export function evaluateStrategyAt(
     return { signal: null, confidence: 0, reasons: ['Sinal BUY descartado: estratégia travada em SHORT'] };
   }
 
-  const confidence = Math.round(50 + (entryHits / activeEntry.length) * 30 + Math.min(activeFilters.length, 5) * 4);
+  const confidence = Math.round(80 + Math.min(activeFilters.length, 5) * 4);
 
   return { signal, confidence: Math.min(confidence, 99), reasons };
 }

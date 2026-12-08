@@ -10,7 +10,7 @@
  * resultado, sempre — nenhum Math.random() em qualquer ponto do cálculo.
  */
 import { Candle } from '../indicators/TechnicalIndicators';
-import { IndicatorCache, evaluateStrategyAt, evaluateExitAt, evaluateBlock, mirrorStrategy } from './StrategyEvaluator';
+import { IndicatorCache, evaluateStrategyAt, evaluateExitAt, evaluateBlock, entryPasses, mirrorStrategy } from './StrategyEvaluator';
 import { calculatePositionSize, getPointValue, trailStopLoss, resolveTpSl } from './TradeSizing';
 import { Strategy } from '../../types/strategy';
 
@@ -111,12 +111,12 @@ export function countEntryConditions(
     let together = 0;
     for (let i = 60; i < candles.length; i++) {
       if (tradingHours?.enabled && !isWithinHours(candles[i], tradingHours)) continue;
-      let all = blocks.length > 0;
       blocks.forEach((block, k) => {
         if (evaluateBlock(block, cache, i, candles.length)) counts[k]++;
-        else all = false;
       });
-      if (all) together++;
+      const filtersOk = def.filterBlocks.every(b => evaluateBlock(b, cache, i, candles.length));
+      const entry = def.entryBlocks.filter(b => b.enabled);
+      if (entry.length > 0 && filtersOk && entryPasses(entry, cache, i, candles.length)) together++;
     }
     return {
       side,
@@ -208,7 +208,9 @@ export function runBacktest(
         // Corrigido: prioriza o SL (pior caso) no empate — conservador por
         // desenho, consistente com a disciplina de "nunca fabricar dado
         // favorável" do projeto.
-        const exitPrice = hitSl ? openPosition.sl : hitTp ? openPosition.tp! : candle.close;
+        // Se o candle já abriu além do stop (gap), a saída real é na abertura, pior que o stop.
+        const stopFill = openPosition.side === 'LONG' ? Math.min(openPosition.sl, candle.open) : Math.max(openPosition.sl, candle.open);
+        const exitPrice = hitSl ? stopFill : hitTp ? openPosition.tp! : candle.close;
         const priceDiff = openPosition.side === 'LONG' ? exitPrice - openPosition.entryPrice : openPosition.entryPrice - exitPrice;
         const grossProfitPercent = (priceDiff / openPosition.entryPrice) * 100;
         // Custo de ida+volta descontado aqui — nunca só na entrada ou só na
