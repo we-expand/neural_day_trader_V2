@@ -417,10 +417,19 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy, i
       return;
     }
     // O espelho só vale para comparação entre indicadores: "RSI abaixo de 30" não vira "acima de 30" na venda.
-    const allBlocks = [...strategy.entryBlocks, ...strategy.exitBlocks, ...strategy.filterBlocks];
-    if (strategy.mirrorForSell && allBlocks.some(b => !b.compareIndicator && b.operator !== 'RISING' && b.operator !== 'FALLING')) {
-      alert('Para usar "Ambos", cada condição precisa comparar um indicador com outro (campo "Comparar com"). Com número fixo, salve uma estratégia de Compra e outra de Venda.');
-      return;
+    if (strategy.mirrorForSell) {
+      const opNames: Record<string, string> = { CROSS_ABOVE: 'cruza acima de', CROSS_BELOW: 'cruza abaixo de', ABOVE: 'acima de', BELOW: 'abaixo de', BETWEEN: 'entre' };
+      const fixed = ([['Entrada', strategy.entryBlocks], ['Saída', strategy.exitBlocks], ['Filtros', strategy.filterBlocks]] as const)
+        .flatMap(([tab, blocks]) => blocks
+          .filter(b => !b.compareIndicator && b.operator !== 'RISING' && b.operator !== 'FALLING')
+          .map(b => `• ${tab}: ${b.label}${b.period ? ` ${b.period}` : ''} ${opNames[b.operator] ?? b.operator} o número ${b.value ?? 0}`));
+      if (fixed.length > 0) {
+        const buyOnly = window.confirm(
+          `Estas condições usam número fixo, e "Ambos" não sabe invertê-las para a venda:\n\n${fixed.join('\n')}\n\nOK: salvar só como Compra.\nCancelar: voltar e ajustar (campo "Comparar com").`
+        );
+        if (buyOnly) onSave({ ...strategy, entrySignal: 'BUY', mirrorForSell: false });
+        return;
+      }
     }
     onSave(strategy);
   }, [strategy, onSave]);
