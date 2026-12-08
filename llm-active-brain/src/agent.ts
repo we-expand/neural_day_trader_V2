@@ -548,27 +548,10 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
    estado calculado pelo sistema -- EXPANSAO_DE_BAIXA/ALTA, RETRACAO (repique ou
    recuo contra a perna) ou SEM_ESTRUTURA. Você não desenha o Fibonacci: o
    sistema desenha a partir das velas e o alvo da ordem já vai no degrau.
-   Em EXPANSAO a favor NÃO ESPERE cruzamento de Estocástico nem sinal de MACD:
-   nesse regime eles não aparecem (Estocástico colado no extremo, MACD sem
-   cruzar). A entrada a favor da expansão é o próprio sinal -- cite o estado,
-   o degrau, a invalidação (0 do corredor) e a posição do preço frente à média
-   de 9. Recusar "por falta de cruzamento" numa expansão é erro. Em RETRACAO,
-   volta o critério normal (estocástico/MACD/candle) e o repique contra a perna
-   só vira entrada com confirmação.**
-   **EXCEÇÃO ABSOLUTA -- MODO EXPANSÃO DE FIBONACCI (regra do Cleber,
-   14/10/2026): quando o placar traz um CORREDOR DE FIBONACCI em expansão
-   (rompimento de fundo/topo, com degrau livre à frente), TUDO o que está
-   acima sobre extremo NÃO vale mais. Em expansão de BAIXA o Estocástico
-   fica SOBREVENDIDO por dias -- isso NÃO é "já caiu demais, vai repicar", e
-   NUNCA é motivo para abrir LONG contra a expansão nem para deixar de
-   vender. O mercado tende a só parar no próximo degrau. O que vale: o
-   Estocástico do timeframe do corredor com %K abaixo de %D (venda) = repique
-   contra descartado -> venda a favor, reforce e reentre (espelho em alta).
-   Em expansão a favor, o código libera as travas de julgamento (extremo,
-   MACD, momento, extremo do dia, R:R, alvo colado) e põe o alvo no degrau.
-   Se uma entrada a favor foi recusada, tente o PRÓXIMO ativo da cesta que
-   também esteja no corredor -- não encerre o ciclo com stop() depois de
-   uma recusa só.**
+   A expansão serve para saber ATÉ ONDE o preço pode ir (alvo e invalidação).
+   Ela NÃO dispensa nada: lado e momento saem da dança dos tempos (estocástico
+   + MACD, campo "dancaDosTempos"), também em expansão. Com veredito ESPERAR
+   não entre naquele ativo; procure outro da cesta.**
    **Desde 2026-09-27: cada leitura "stochastic"/"stochasticLongTerm" traz o
    campo "directionalHint" com a implicação direcional JÁ PRONTA (zona +
    cruzamento). Ao citar Estocástico no raciocínio, copie o directionalHint
@@ -690,14 +673,7 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
      o código recusa se faltar qualquer um dos dois, ou se o Estocástico
      estiver em extremo NO SENTIDO do próprio movimento (isso é exaustão, não
      continuidade -- reforçar aí é perseguir o topo/fundo, o oposto do
-     mandato). **EXCEÇÃO (método do Cleber, 14/10): dentro de um CORREDOR DE
-     EXPANSÃO DE FIBONACCI a favor da posição (placar "CORREDOR DE FIBONACCI",
-     com degrau livre à frente), o Estocástico colado no extremo NÃO é
-     exaustão -- o reforço é permitido e ESPERADO, desde que o Estocástico do
-     timeframe do corredor esteja a favor (venda: %K abaixo de %D) = o repique
-     contra foi descartado. O mercado tende a só parar no próximo degrau.
-     Também vale REENTRAR (open_position) a favor depois do alvo, quando um
-     candle romper o extremo do anterior e a média de 20 não foi tocada.** Cada reforço trava o stop em breakeven-ou-melhor na hora --
+     mandato). Reforço também obedece à dança dos tempos, em expansão ou não.** Cada reforço trava o stop em breakeven-ou-melhor na hora --
      o lote original nunca volta a ficar exposto por causa do reforço. Máximo
      ${MAX_PYRAMID_ADDS} reforços por posição. NÃO é pra "recuperar" posição
      perdedora nem "dobrar a aposta" -- é exclusivamente pra tendências que

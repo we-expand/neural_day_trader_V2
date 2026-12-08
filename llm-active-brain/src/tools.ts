@@ -1394,8 +1394,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // abaixo = so SHORT, colado no meio = lateral, nada. Sem dado real do dia anterior: nao bloqueia.
       // Desliga com MT5_PREV_DAY_MID_GATE=false.
       // 2026-12-08 (regra do Cleber): dança dos tempos. Recusa direta, fora do gateResult: nenhum modo (expansão,
-      // só-LLM, reversão, FOMC) libera. Desliga com MT5_DANCE_GATE=false.
-      if (liveExecActive && process.env.MT5_DANCE_GATE !== "false") {
+      // só-LLM, reversão, FOMC) libera. Única trava que vale também no DEMO (pedido do Cleber, 08/12). Desliga com MT5_DANCE_GATE=false.
+      if (process.env.MT5_DANCE_GATE !== "false") {
         const dance = judgeDance(side as "LONG" | "SHORT", await getDanceReadings(symbol));
         if (!dance.ok) {
           console.log(`[VETO-DANCA] ${symbol} ${side}: ${dance.motivo}`);
@@ -3938,6 +3938,11 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       const position = positions.find((p) => p.id === tradeId);
       if (!position) return { error: `Posicao ${tradeId} nao encontrada entre as abertas.` };
+
+      if (process.env.MT5_DANCE_GATE !== "false") {
+        const dance = judgeDance(position.side as "LONG" | "SHORT", await getDanceReadings(position.symbol));
+        if (!dance.ok) return { error: `Reforco BLOQUEADO (dança dos tempos): ${dance.motivo}` };
+      }
 
       if (position.pyramid_adds_count >= MAX_PYRAMID_ADDS) {
         return {

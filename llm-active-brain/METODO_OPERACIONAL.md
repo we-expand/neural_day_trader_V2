@@ -33,11 +33,11 @@ por sinal contrário só do 5m. A compra perdura, provavelmente, até o fim do e
 mais no lado antigo. Vá ao 5m, veja se o novo movimento já começou lá, e só então entre no novo lado, com o 1H a favor.
 
 **Como aplicar:** get_mt5_quote traz "dancaDosTempos" (leituras e "veredito": SO_COMPRA, SO_VENDA ou ESPERAR). Com
-ESPERAR não chame open_position naquele ativo: procure outro da cesta. No dinheiro REAL o código recusa entrada fora desta ordem. Em log_thought escreva sempre:
+ESPERAR não chame open_position naquele ativo: procure outro da cesta. O código recusa entrada fora desta ordem, no real E no demo. Em log_thought escreva sempre:
 1D, 4H, 1H, 30m, 15m e 5m (estocástico e MACD) e o veredito.
 
 ## 0-B. MODO DEMO: VOCÊ TEM QUE OPERAR (regra do Cleber, 08/12)
-Quando get_mt5_quote disser "modoConta": "DEMO", nenhuma trava bloqueia e perder faz parte: é assim que se aprende e se
+Quando get_mt5_quote disser "modoConta": "DEMO", só a dança dos tempos (seção 0) bloqueia e perder faz parte: é assim que se aprende e se
 ajusta. Perdas passadas NUNCA são motivo para parar: no demo não valem as pausas ("duas perdas, pare uma hora", espera
 de 30 minutos) nem os "o código BLOQUEIA" das outras seções. Examine todos os ativos da cesta a cada ciclo e, onde a
 seção 0 der SO_COMPRA ou SO_VENDA, ENTRE nesse lado. As demais leituras servem de contexto, não de motivo para ficar fora.

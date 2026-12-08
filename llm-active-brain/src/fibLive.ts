@@ -44,8 +44,9 @@ export async function getFibState(symbol: string): Promise<Record<string, unknow
       degraus: p.degraus.map((d) => ({ ratio: d.ratio, price: d.price, rompido: d.rompido })),
       redesenhar: p.redesenhar,
       leitura:
-        `EXPANSAO DE ${p.direcao} no ${p.tf}. Aqui o Estocastico fica colado no extremo e o MACD nao da cruzamento limpo: NAO espere cruzamento nem MACD pra entrar a favor (${baixa ? "SHORT" : "LONG"}). ` +
-        `A entrada a favor E o sinal; o alvo vai no proximo degrau e a invalidacao e o preco voltar ao 0. ${describeFibCorridor(p)}`,
+        `EXPANSAO DE ${p.direcao} no ${p.tf}. Serve para alvo (proximo degrau) e invalidacao (preco voltar ao 0). ` +
+        `Lado e momento continuam saindo da danca dos tempos (estocastico + MACD). ` +
+        `${describeFibCorridor(p)}`,
     };
   }
   for (const [tf, candles] of [["15m", await getDeepCandles(symbol, "15m")], ["1H", await getDeepCandles(symbol, "1H")]] as const) {

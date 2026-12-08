@@ -1850,6 +1850,7 @@ export function ChartView({
   // de "nunca fabricar dado" já documentada em CLAUDE.md pra preço/indicador).
   const lastRealCandleTimestampRef = useRef<number | null>(null);
   const chartUpdateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null); // Debounce de updateData
+  const lastTurnoverRefetchRef = useRef(0);
   const [dataSource, setDataSource] = useState<'metaapi' | 'generated' | 'loading'>('loading');
   // 🐛 FIX 2026-09-02: quando /mt5-candles-history falha uma vez (ex: rate-limit
   // 429/504 da conta MetaAPI compartilhada, ver "Risco crônico conhecido" no
@@ -7936,6 +7937,12 @@ export function ChartView({
         const intervalMs = TIMEFRAME_INTERVALS_MS[timeframe];
         const elapsedIntervals = Math.floor((Date.now() - lastCandle.timestamp) / intervalMs);
         const candleTurnedOver = !deviatesTooMuch && elapsedIntervals >= 1;
+        // 🔴 2026-12-08 (UKOUSD 1H: a vela das 11h sumiu, só um traço no preço atual): a vela criada abaixo nasce
+        // com o 1º tick recebido (abertura/máxima/mínima falsas). Busca a vela REAL na hora, sem esperar os 30s.
+        if (candleTurnedOver && Date.now() - lastTurnoverRefetchRef.current > 10_000) {
+          lastTurnoverRefetchRef.current = Date.now();
+          setTimeout(() => fetchChartDataRef.current?.(), 1_500);
+        }
 
         const updatedCandle = (deviatesTooMuch || candleTurnedOver)
           ? {
