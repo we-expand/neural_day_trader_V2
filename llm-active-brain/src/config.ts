@@ -271,7 +271,7 @@ export const config = {
   // e tambem os tetos de risco/lote/exposicao (senao eles cortariam de volta). 1 = comportamento normal. Rollback: MT5_LOT_MULTIPLIER=1.
   // 2026-11-11: teto duro de perda no stop (US$), aplicado depois do piso de lote. 0 = desligado.
   // 2026-12-08 (Cleber): no DEMO a posicao nasce SEM alvo e sai quando uma vela de 1H fechada depois da entrada
-  // mostrar o estocastico virado contra (stop e breakeven continuam; sem trailing). Real mantem o alvo na corretora.
+  // mostrar o MACD virado contra (stop e breakeven continuam; sem trailing). Real mantem o alvo na corretora.
   mt5RunUntil1hTurn: process.env.MT5_RUN_UNTIL_1H_TURN === "true",
   // 2026-12-08 (Cleber): mao maior so com rompimento confirmado por vela fechada, nunca pela confianca declarada.
   mt5HeavyOnlyOnBreakout: process.env.MT5_HEAVY_ONLY_ON_BREAKOUT === "true",
@@ -1101,6 +1101,11 @@ export const config = {
   // em open_position (tools.ts) contra o saldo REAL da MetaAPI antes de
   // qualquer ordem real nova -- acima disso, circuit breaker.
   mt5LiveAbsoluteLossLimitPct: Number(process.env.MT5_LIVE_ABSOLUTE_LOSS_LIMIT_PCT ?? 10),
+  // 2026-12-09 (pedido do Cleber: "igualar ao demo"): as duas travas que so
+  // existiam no LIVE (limite diario do Setup e teto de drawdown % do saldo)
+  // ficam DESLIGADAS por padrao, para o real operar com as mesmas regras da
+  // demo. Ligar de volta: MT5_LIVE_EXTRA_LOCKS=true.
+  mt5LiveExtraLocks: process.env.MT5_LIVE_EXTRA_LOCKS === "true",
 };
 
 if (config.mt5LiveExecutionEnabled) {

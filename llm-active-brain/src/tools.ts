@@ -1520,7 +1520,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // no dia ruim.
       // 2026-11-30 (Cleber), reaplicado 2026-12-04 apos a volta a 12/11: na DEMO o limite diario NAO existe (conta de treino); so vale com dinheiro real.
       const dailyLossLimitPct = session.userConfig?.dailyLossLimitPct;
-      if (liveExecActive && dailyLossLimitPct != null) {
+      if (liveExecActive && config.mt5LiveExtraLocks && dailyLossLimitPct != null) {
         const todayNetPnl = await getTodayRealizedPnl(session.sessionId);
         const balanceForLimit = await getMt5AccountBalance(session.sessionId);
         const lossPct = todayNetPnl < 0 ? (-todayNetPnl / balanceForLimit) * 100 : 0;
@@ -3528,7 +3528,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         // deposita um valor diferente, um numero fixo em dolar nao escala.
         const initialLiveBalance = liveAccount.balance; // aproximacao: saldo atual como piso de referencia deste ciclo.
         const absoluteLossLimitUsd = initialLiveBalance * (config.mt5LiveAbsoluteLossLimitPct / 100);
-        if (initialLiveBalance - liveAccount.equity > absoluteLossLimitUsd) {
+        if (config.mt5LiveExtraLocks && initialLiveBalance - liveAccount.equity > absoluteLossLimitUsd) {
           tripLiveCircuitBreaker(
             `Drawdown flutuante ($${(initialLiveBalance - liveAccount.equity).toFixed(2)}) excede o teto de ${config.mt5LiveAbsoluteLossLimitPct}% do saldo ($${absoluteLossLimitUsd.toFixed(2)}) -- posicao NOVA bloqueada.`
           );
