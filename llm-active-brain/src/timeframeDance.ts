@@ -51,7 +51,13 @@ export function readDance(candles: DanceCandle[] | null | undefined): DanceReadi
   };
 }
 
-export function judgeDance(side: "LONG" | "SHORT", r: DanceReadings): { ok: boolean; motivo: string } {
+/**
+ * expansao = true: o mercado rompeu topo/fundo e anda na perna de Fibonacci a favor (fibCorridor). Nessa situacao o
+ * estocastico fica sobrecomprado/sobrevendido e o MACD passa do degrau: essas travas de "fim da perna" e "pico" sao
+ * as que barram o rompimento. Mantemos a direcao em todos os tempos (1H, 4H, 5m) e o MACD do 1H e do 5m; soltamos
+ * so os checks de exaustao (degraus do MACD e K extremo no 5m). O alvo e o degrau de Fibonacci, decidido em tools.ts.
+ */
+export function judgeDance(side: "LONG" | "SHORT", r: DanceReadings, opts: { expansao?: boolean } = {}): { ok: boolean; motivo: string } {
   const want = side === "LONG" ? "SUBINDO" : "CAINDO";
   for (const tf of ["1H", "4H", "5m"] as const) {
     const x = r[tf];
@@ -65,6 +71,7 @@ export function judgeDance(side: "LONG" | "SHORT", r: DanceReadings): { ok: bool
     const m = r[tf]!.macd;
     if (m !== want) return { ok: false, motivo: `${side} recusado: barras do MACD do ${tf} ${m ? "estão " + m : "sem leitura"}; o MACD não confirma o estocástico.` };
   }
+  if (opts.expansao) return { ok: true, motivo: "" };
   const degraus = r["5m"]!.degraus;
   if (degraus < DEGRAUS_MIN) return { ok: false, motivo: `${side} recusado: o MACD do 5m acabou de virar (1 barra). Espere o próximo degrau.` };
   if (degraus > DEGRAUS_MAX) return { ok: false, motivo: `${side} recusado: o MACD do 5m já subiu ${degraus} degraus a favor (perto do pico). Espere recuar e virar de novo.` };
