@@ -19,6 +19,7 @@ interface MenuProps {
   onClose: () => void;
   onToggleTicket: () => void;
   onIndicators: () => void;
+  onChartType: () => void;
   onToggleDrawingTools: () => void;
   onDeleteDrawing: (id: string) => void;
   onDeleteAll: () => void;
@@ -356,6 +357,7 @@ export function MobileChartMenu(p: MenuProps) {
           {page === 'settings' && (
             <>
               <Group label="Exibição">
+                <Row icon={Activity} tone="emerald" title="Tipo de gráfico" subtitle="Candles ou Heikin Ashi" onClick={p.onChartType} />
                 <Row icon={Grid3x3} tone="slate" title="Grade" trailing={<Toggle on={p.gridOn} />} onClick={p.onToggleGrid} />
                 <Row icon={Layers} tone="cyan" title="Suportes e resistências" subtitle="Zonas no gráfico" trailing={<Toggle on={p.srOn} />} onClick={p.onToggleSr} />
               </Group>

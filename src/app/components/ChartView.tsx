@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { calculateRoundTripCost } from '@/app/services/risk/ExecutionCost.ts';
 import { isShiftStraightenEnabled } from '@/app/lib/drawingPrefs';
 import { init, dispose, getSupportedOverlays, registerOverlay, registerYAxis, registerXAxis, registerIndicator, getSupportedIndicators, OverlayMode } from 'klinecharts';
+import { applyChartType, loadChartTypePrefs, saveChartTypePrefs } from './chart/heikinAshi';
+import { ChartTypeButton, ChartTypePanel } from './chart/ChartTypeMenu';
 import type { KLineData, OverlayTemplate, AxisTemplate, AxisTick } from 'klinecharts';
 
 // getIndicatorClass() existe na tipagem (.d.ts) mas NÃO é exportada pelo bundle
@@ -2188,6 +2190,15 @@ export function ChartView({
 
   // 📱 Celular: gráfico em tela cheia, boleta recolhível e desenho sob demanda.
   const isPhone = useIsPhone();
+  const [chartTypePrefs, setChartTypePrefs] = useState(loadChartTypePrefs);
+  const [showChartType, setShowChartType] = useState(false);
+  // ref: o init() do gráfico roda num efeito com deps antigas e precisa do valor atual
+  const chartTypePrefsRef = useRef(chartTypePrefs);
+  chartTypePrefsRef.current = chartTypePrefs;
+  useEffect(() => {
+    saveChartTypePrefs(chartTypePrefs);
+    applyChartType(chartInstanceRef.current, chartTypePrefs);
+  }, [chartTypePrefs]);
   // 📱 Etiquetas compactas de posição no celular (ver positionLabelMode); o tique força o redesenho ao espiar/recolher.
   const [labelPeekTick, setLabelPeekTick] = useState(0);
   useEffect(() => {
@@ -6722,6 +6733,8 @@ export function ChartView({
         }
       });
 
+      applyChartType(chart, chartTypePrefsRef.current);
+
       // 🛡️ Só limpar o overlay "bolinha preta misteriosa" residual na PRIMEIRA carga desta
       // troca de símbolo/timeframe — ver fix logo abaixo, dentro de fetchData.
       let didCleanMysteryOverlay = false;
@@ -8815,6 +8828,8 @@ export function ChartView({
           {/* Separator */}
           <div className="h-6 w-[1px] bg-gray-800 mx-2"></div>
           
+          <ChartTypeButton active={chartTypePrefs.type === 'heikin-ashi'} onClick={() => setShowChartType(true)} />
+
           {/* Indicators Button - Black/Gray Style */}
           <button 
             onClick={() => setShowIndicators(!showIndicators)}
@@ -9563,6 +9578,7 @@ export function ChartView({
             onClose={() => setMobileMenuOpen(false)}
             onToggleTicket={toggleMobileTicket}
             onIndicators={() => setShowIndicators(true)}
+            onChartType={() => { setMobileMenuOpen(false); setShowChartType(true); }}
             onToggleDrawingTools={() => setMobileDrawingOpen((v) => !v)}
             onDeleteDrawing={(id) => {
               try { chartInstanceRef.current?.removeOverlay(id); } catch { /* já removido */ }
@@ -9576,6 +9592,10 @@ export function ChartView({
             onReplay={() => setShowBacktestReplay((v) => !v)}
             onBacktest={() => setShowBacktestConfig(true)}
           />
+        )}
+
+        {showChartType && (
+          <ChartTypePanel prefs={chartTypePrefs} onChange={setChartTypePrefs} onClose={() => setShowChartType(false)} />
         )}
 
         {/* Indicadores no celular: folha inferior própria, no padrão do menu mobile */}
