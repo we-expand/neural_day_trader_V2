@@ -5,6 +5,7 @@ import { init, dispose, getSupportedOverlays, registerOverlay, registerYAxis, re
 import { applyChartType, loadChartTypePrefs, saveChartTypePrefs } from './chart/heikinAshi';
 import { ChartTypeButton, ChartTypePanel } from './chart/ChartTypeMenu';
 import { RenkoView } from './chart/RenkoView';
+import { DrawingLoupe } from './chart/DrawingLoupe';
 import type { KLineData, OverlayTemplate, AxisTemplate, AxisTick } from 'klinecharts';
 
 // getIndicatorClass() existe na tipagem (.d.ts) mas NÃO é exportada pelo bundle
@@ -8990,6 +8991,11 @@ export function ChartView({
                 onClose={() => setShowRenko(false)}
               />
             )}
+            {/* Lupa para acertar o ponto de desenho (Fibonacci, tendência...): aparece com ferramenta de desenho ativa */}
+            <DrawingLoupe
+              targetRef={chartContainerRef}
+              enabled={!isPhone && !['crosshair', 'eraser', 'presentation'].includes(activeTool as string)}
+            />
             {/* Chart Container */}
             <div
               ref={chartContainerRef}
