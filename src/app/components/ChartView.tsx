@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState, lazy, Suspense } from 'react';
+import React, { useEffect, useRef, useState, useCallback, lazy, Suspense } from 'react';
 import { calculateRoundTripCost } from '@/app/services/risk/ExecutionCost.ts';
 import { isShiftStraightenEnabled } from '@/app/lib/drawingPrefs';
 import { init, dispose, getSupportedOverlays, registerOverlay, registerYAxis, registerXAxis, registerIndicator, getSupportedIndicators, OverlayMode } from 'klinecharts';
 import { applyChartType, loadChartTypePrefs, saveChartTypePrefs } from './chart/heikinAshi';
 import { ChartTypeButton, ChartTypePanel } from './chart/ChartTypeMenu';
+import { RenkoView } from './chart/RenkoView';
 import type { KLineData, OverlayTemplate, AxisTemplate, AxisTick } from 'klinecharts';
 
 // getIndicatorClass() existe na tipagem (.d.ts) mas NÃO é exportada pelo bundle
@@ -412,7 +413,7 @@ if (!isIndicatorRegistered('PIVOT_POINTS')) {
     }
   });
 }
-import { 
+import { BrickWall, 
   TrendingUp, 
   TrendingDown,
   ChevronDown,
@@ -2191,6 +2192,9 @@ export function ChartView({
   // 📱 Celular: gráfico em tela cheia, boleta recolhível e desenho sob demanda.
   const isPhone = useIsPhone();
   const [chartTypePrefs, setChartTypePrefs] = useState(loadChartTypePrefs);
+  const [showRenko, setShowRenko] = useState(false);
+  const getRenkoCandles = useCallback(() => chartInstanceRef.current?.getDataList() ?? [], []);
+  const getRenkoPrecision = useCallback((price: number) => getPrecisionForSymbol(selectedSymbol, price), [selectedSymbol]);
   const [showChartType, setShowChartType] = useState(false);
   // ref: o init() do gráfico roda num efeito com deps antigas e precisa do valor atual
   const chartTypePrefsRef = useRef(chartTypePrefs);
@@ -8874,8 +8878,8 @@ export function ChartView({
 
           {/* 2026-12-02: Multi-Gráfico — até 4 gráficos, cada um com ativo e tempo gráfico próprios */}
           <button
-            onClick={() => setShowMultiChart(v => !v)}
-            className={`flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+            onClick={() => { setShowRenko(false); setShowMultiChart(v => !v); }}
+            className={`flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
               showMultiChart
                 ? 'bg-purple-600 text-white border border-purple-500 shadow-lg shadow-purple-500/20'
                 : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
@@ -8884,6 +8888,19 @@ export function ChartView({
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span>Multi-Gráfico</span>
+          </button>
+
+          <button
+            onClick={() => { setShowMultiChart(false); setShowRenko(v => !v); }}
+            className={`flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+              showRenko
+                ? 'bg-emerald-600 text-white border border-emerald-500'
+                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
+            }`}
+            title="Gráfico Renko (blocos por movimento de preço)"
+          >
+            <BrickWall className="w-3.5 h-3.5" />
+            <span>Renko</span>
           </button>
 
           {/* 🆕 Maximizar/Restaurar — canto direito do topo do gráfico (era um botão
@@ -8963,6 +8980,15 @@ export function ChartView({
             </button>
             {showMultiChart && (
               <MultiChartGrid initialSymbol={selectedSymbol} onClose={() => setShowMultiChart(false)} />
+            )}
+            {showRenko && (
+              <RenkoView
+                symbol={selectedSymbol}
+                timeframe={timeframe}
+                getCandles={getRenkoCandles}
+                getPrecision={getRenkoPrecision}
+                onClose={() => setShowRenko(false)}
+              />
             )}
             {/* Chart Container */}
             <div
@@ -9579,6 +9605,7 @@ export function ChartView({
             onToggleTicket={toggleMobileTicket}
             onIndicators={() => setShowIndicators(true)}
             onChartType={() => { setMobileMenuOpen(false); setShowChartType(true); }}
+            onRenko={() => { setMobileMenuOpen(false); setShowRenko(true); }}
             onToggleDrawingTools={() => setMobileDrawingOpen((v) => !v)}
             onDeleteDrawing={(id) => {
               try { chartInstanceRef.current?.removeOverlay(id); } catch { /* já removido */ }
