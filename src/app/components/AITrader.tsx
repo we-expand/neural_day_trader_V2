@@ -10,6 +10,7 @@ import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { NeuralLogsEmpty, NeuralPortfolioEmpty } from './dashboard/NeuralEmptyStates';
 import { LiveLogTerminal } from './dashboard/LiveLogTerminal';
 import { AssetUniverse } from './config/AssetUniverse';
+import { SessionModeSwitch } from './ai/SessionModeSwitch';
 import { PositionSizeCalculator } from './tools/PositionSizeCalculator';
 import { SessionTimer } from './tools/SessionTimer';
 import { EquityChart } from './tools/EquityChart';
@@ -494,6 +495,9 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
                 </>
               )}
             </button> 
+
+            {/* Modo DEMO/REAL da SESSÃO (fonte da verdade do motor) */}
+            <SessionModeSwitch />
 
             {/* 🚀 AI RECOVERY CHALLENGE */}
             {isLiveConnected && isConnected && (
