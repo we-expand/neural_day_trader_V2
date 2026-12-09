@@ -1,5 +1,4 @@
 export interface RenkoSource { timestamp: number; high: number; low: number; close: number }
-export interface Brick { timestamp: number; open: number; high: number; low: number; close: number; volume: number }
 
 /** ATR simples dos últimos `period` candles: tamanho automático do bloco. */
 export const atrBoxSize = (data: RenkoSource[], period = 14): number => {
@@ -12,34 +11,39 @@ export const atrBoxSize = (data: RenkoSource[], period = 14): number => {
   return data.length > from ? sum / (data.length - from) : 0;
 };
 
-/** Renko clássico por fechamento: continuação a cada 1 bloco, reversão só com 2. */
-export const buildRenko = (data: RenkoSource[], box: number): Brick[] => {
+export interface RenkoStep {
+  /** índice do candle que formou o bloco (o eixo de tempo continua sendo o real) */
+  index: number;
+  from: number;
+  to: number;
+}
+
+const MAX_STEPS = 20000;
+
+/**
+ * Renko clássico por fechamento: continuação a cada 1 bloco, reversão só com 2.
+ * Devolve cada bloco com o índice do candle em que foi formado, pra desenhar
+ * sobre o eixo de tempo real do gráfico principal.
+ */
+export const renkoSteps = (data: RenkoSource[], box: number): RenkoStep[] => {
   if (!data.length || !(box > 0)) return [];
-  const bricks: Brick[] = [];
-  // níveis contados em blocos inteiros (grade fixa), sem erro acumulado de ponto flutuante
+  const steps: RenkoStep[] = [];
+  // níveis em blocos inteiros (grade fixa), sem erro acumulado de ponto flutuante
   let top = Math.round(data[0].close / box);
   let bottom = top;
-  let lastTime = 0;
-  const push = (from: number, to: number, time: number) => {
-    lastTime = Math.max(time, lastTime + 1); // vários blocos no mesmo candle precisam de tempos distintos
-    const open = from * box;
-    const close = to * box;
-    bricks.push({ timestamp: lastTime, open, close, high: Math.max(open, close), low: Math.min(open, close), volume: 0 });
-  };
-  for (const k of data) {
-    const units = k.close / box;
+  for (let i = 0; i < data.length; i++) {
+    const units = data[i].close / box;
     while (units >= top + 1 - 1e-9) {
-      push(top, top + 1, k.timestamp);
+      steps.push({ index: i, from: top, to: top + 1 });
       bottom = top;
       top += 1;
-      if (bricks.length > 5000) return bricks.slice(-5000);
     }
     while (units <= bottom - 1 + 1e-9) {
-      push(bottom, bottom - 1, k.timestamp);
+      steps.push({ index: i, from: bottom, to: bottom - 1 });
       top = bottom;
       bottom -= 1;
-      if (bricks.length > 5000) return bricks.slice(-5000);
     }
+    if (steps.length > MAX_STEPS) steps.splice(0, steps.length - MAX_STEPS);
   }
-  return bricks;
+  return steps.map((s) => ({ ...s, from: s.from * box, to: s.to * box }));
 };

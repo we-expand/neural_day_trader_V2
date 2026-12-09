@@ -4,7 +4,6 @@ import { isShiftStraightenEnabled } from '@/app/lib/drawingPrefs';
 import { init, dispose, getSupportedOverlays, registerOverlay, registerYAxis, registerXAxis, registerIndicator, getSupportedIndicators, OverlayMode } from 'klinecharts';
 import { applyChartType, loadChartTypePrefs, saveChartTypePrefs } from './chart/heikinAshi';
 import { ChartTypeButton, ChartTypePanel } from './chart/ChartTypeMenu';
-import { RenkoView } from './chart/RenkoView';
 import type { KLineData, OverlayTemplate, AxisTemplate, AxisTick } from 'klinecharts';
 
 // getIndicatorClass() existe na tipagem (.d.ts) mas NÃO é exportada pelo bundle
@@ -413,7 +412,7 @@ if (!isIndicatorRegistered('PIVOT_POINTS')) {
     }
   });
 }
-import { BrickWall, 
+import { CandlestickChart, 
   TrendingUp, 
   TrendingDown,
   ChevronDown,
@@ -2192,9 +2191,6 @@ export function ChartView({
   // 📱 Celular: gráfico em tela cheia, boleta recolhível e desenho sob demanda.
   const isPhone = useIsPhone();
   const [chartTypePrefs, setChartTypePrefs] = useState(loadChartTypePrefs);
-  const [showRenko, setShowRenko] = useState(false);
-  const getRenkoCandles = useCallback(() => chartInstanceRef.current?.getDataList() ?? [], []);
-  const getRenkoPrecision = useCallback((price: number) => getPrecisionForSymbol(selectedSymbol, price), [selectedSymbol]);
   const [showChartType, setShowChartType] = useState(false);
   // ref: o init() do gráfico roda num efeito com deps antigas e precisa do valor atual
   const chartTypePrefsRef = useRef(chartTypePrefs);
@@ -8832,7 +8828,7 @@ export function ChartView({
           {/* Separator */}
           <div className="h-6 w-[1px] bg-gray-800 mx-2"></div>
           
-          <ChartTypeButton active={chartTypePrefs.type === 'heikin-ashi'} onClick={() => setShowChartType(true)} />
+          <ChartTypeButton type={chartTypePrefs.type} onClick={() => setShowChartType(true)} />
 
           {/* Indicators Button - Black/Gray Style */}
           <button 
@@ -8878,7 +8874,7 @@ export function ChartView({
 
           {/* 2026-12-02: Multi-Gráfico — até 4 gráficos, cada um com ativo e tempo gráfico próprios */}
           <button
-            onClick={() => { setShowRenko(false); setShowMultiChart(v => !v); }}
+            onClick={() => setShowMultiChart(v => !v)}
             className={`flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
               showMultiChart
                 ? 'bg-purple-600 text-white border border-purple-500 shadow-lg shadow-purple-500/20'
@@ -8888,19 +8884,6 @@ export function ChartView({
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span>Multi-Gráfico</span>
-          </button>
-
-          <button
-            onClick={() => { setShowMultiChart(false); setShowRenko(v => !v); }}
-            className={`flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
-              showRenko
-                ? 'bg-emerald-600 text-white border border-emerald-500'
-                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
-            }`}
-            title="Gráfico Renko (blocos por movimento de preço)"
-          >
-            <BrickWall className="w-3.5 h-3.5" />
-            <span>Renko</span>
           </button>
 
           {/* 🆕 Maximizar/Restaurar — canto direito do topo do gráfico (era um botão
@@ -8980,15 +8963,6 @@ export function ChartView({
             </button>
             {showMultiChart && (
               <MultiChartGrid initialSymbol={selectedSymbol} onClose={() => setShowMultiChart(false)} />
-            )}
-            {showRenko && (
-              <RenkoView
-                symbol={selectedSymbol}
-                timeframe={timeframe}
-                getCandles={getRenkoCandles}
-                getPrecision={getRenkoPrecision}
-                onClose={() => setShowRenko(false)}
-              />
             )}
             {/* Chart Container */}
             <div
@@ -9605,7 +9579,7 @@ export function ChartView({
             onToggleTicket={toggleMobileTicket}
             onIndicators={() => setShowIndicators(true)}
             onChartType={() => { setMobileMenuOpen(false); setShowChartType(true); }}
-            onRenko={() => { setMobileMenuOpen(false); setShowRenko(true); }}
+            onRenko={() => { setMobileMenuOpen(false); setChartTypePrefs((p) => ({ ...p, type: p.type === 'renko' ? 'candles' : 'renko' })); }}
             onToggleDrawingTools={() => setMobileDrawingOpen((v) => !v)}
             onDeleteDrawing={(id) => {
               try { chartInstanceRef.current?.removeOverlay(id); } catch { /* já removido */ }
@@ -9847,6 +9821,16 @@ export function ChartView({
           className="fixed bg-[#2a2a2a] border border-gray-700 rounded-lg shadow-2xl py-2 z-[100] overflow-y-auto"
           style={menuStyle}
         >
+          {/* Tipo de gráfico: Candles / Heikin Ashi / Renko (com configurações) */}
+          <button
+            onClick={() => { setContextMenu(null); setShowChartType(true); }}
+            className="w-full px-4 py-2.5 text-left text-sm text-white hover:bg-gray-700/50 transition-colors flex items-center gap-3"
+          >
+            <CandlestickChart className="w-4 h-4 text-gray-400" />
+            <span>Tipo de gráfico</span>
+            <span className="ml-auto text-xs text-gray-500">{chartTypePrefs.type === 'candles' ? 'Candles' : chartTypePrefs.type === 'renko' ? 'Renko' : 'Heikin Ashi'}</span>
+          </button>
+
           {/* Redefinir visão do gráfico */}
           <button className="w-full px-4 py-2.5 text-left text-sm text-white hover:bg-gray-700/50 transition-colors flex items-center gap-3">
             <RotateCcw className="w-4 h-4 text-gray-400" />
