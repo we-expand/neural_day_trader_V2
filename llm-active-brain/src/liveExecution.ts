@@ -84,6 +84,11 @@ const brokerConnectedCache = new Map<string, { connected: boolean; fetchedAtMs: 
  * opera DEMO ou LIVE. Cache curto (10s) só pra não bater no banco em toda
  * chamada de ferramenta do mesmo ciclo.
  */
+/** Modo REAL só vale se a SESSÃO for LIVE (ai_sessions.execution_mode). Corretora conectada sozinha nunca torna uma sessão demo em real. */
+export async function isLiveSession(session: { userId: string; executionMode?: "DEMO" | "LIVE" }): Promise<boolean> {
+  return session.executionMode === "LIVE" && (await isLiveExecutionActive(session.userId));
+}
+
 export async function isUserBrokerConnected(userId: string): Promise<boolean> {
   const cached = brokerConnectedCache.get(userId);
   if (cached && Date.now() - cached.fetchedAtMs < BROKER_CONNECTED_CACHE_TTL_MS) return cached.connected;
@@ -196,13 +201,13 @@ export interface LiveOrderResult {
 /** Envia ordem de mercado REAL pro usuario dono da sessao. FAIL-CLOSED: qualquer falha devolve success:false, nunca assume execução. */
 export async function executeLiveMarketOrder(
   userId: string,
-  params: { side: "LONG" | "SHORT"; symbol: string; volume: number; stopLoss: number; takeProfit: number; comment: string }
+  params: { side: "LONG" | "SHORT"; symbol: string; volume: number; stopLoss: number; takeProfit: number; comment: string; executionMode?: "DEMO" | "LIVE" }
 ): Promise<LiveOrderResult> {
   return withSpan(
     "order.execute",
     { "order.symbol": params.symbol, "order.side": params.side, "order.volume": params.volume, "trading.user_id": userId },
     async (span) => {
-      if (!(await isLiveExecutionActive(userId))) {
+      if (params.executionMode !== "LIVE" || !(await isLiveExecutionActive(userId))) {
         span.setAttribute("order.rejected_reason", "live_execution_inactive");
         return { success: false, error: "Execucao real desligada (kill-switch, circuit breaker ou broker nao conectado)." };
       }

@@ -33,7 +33,7 @@ import {
   logBrainActivity,
   openMt5Position,
 } from "./neuralBridge.js";
-import { isLiveExecutionActive, executeLiveMarketOrder } from "./liveExecution.js";
+import { isLiveSession, executeLiveMarketOrder } from "./liveExecution.js";
 import type { Mt5Session } from "./agent.js";
 
 export const NY_OPEN_SETUP = "ABERTURA_NY";
@@ -205,8 +205,8 @@ export async function nyOpenTick(sessions: Mt5Session[]): Promise<void> {
         let finalStop = stopLoss;
         let finalTp = takeProfit;
         let brokerPositionId: string | null = null;
-        if (await isLiveExecutionActive(session.userId)) {
-          const live = await executeLiveMarketOrder(session.userId, { side, symbol, volume: lots, stopLoss, takeProfit, comment: `NDT Abertura NY ${side}` });
+        if (await isLiveSession(session)) {
+          const live = await executeLiveMarketOrder(session.userId, { executionMode: session.executionMode, side, symbol, volume: lots, stopLoss, takeProfit, comment: `NDT Abertura NY ${side}` });
           if (!live.success || !live.fillPrice || !live.brokerPositionId) {
             console.error(`[ABERTURA-NY] ${symbol} ${side}: execucao real falhou (${live.error}) -- sem entrada hoje`);
             continue;

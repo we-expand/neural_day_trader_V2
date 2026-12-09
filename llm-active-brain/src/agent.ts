@@ -18,6 +18,7 @@ import { getMarketNewsBriefing, formatNewsBlock } from "./news.js";
 import { MT5_ASSET_BASKET, isSymbolTradable } from "./assetBasket.js";
 import { getUsEconomicCalendar, getPmiStatus, getVixContext } from "./atr.js";
 import { withSpan } from "./otelHelpers.js";
+import { assistantMessageForPrompt, shrinkOlderTurns, SHRINK_ABOVE_TOKENS, supersedeOlderQuote, toolResultForPrompt } from "./compactForPrompt.js";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -76,6 +77,8 @@ export interface Mt5Session {
   sessionId: string;
   userId: string;
   userConfig?: UserTradingConfig;
+  // DEMO ou LIVE, por sessão (ai_sessions.execution_mode). Ausente = DEMO.
+  executionMode?: "DEMO" | "LIVE";
   // 🔴 2026-08-31: STOPPED = "Desligar IA" -- ainda monitora posições OPEN
   // (breakeven/trailing/SL/TP), mas open_position (tools.ts) recusa abrir
   // posição NOVA enquanto este status estiver assim.
@@ -1073,7 +1076,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         parts.push(
           "Fechamentos automaticos (stop/alvo mecanico): " +
             closed
-              .map((c) => `${c.symbol} ${c.side} (${c.reason === "SL" ? "stop" : c.reason === "TIMEOUT" ? "prazo" : c.reason === "AI_SIGNAL" ? "virada do 1H" : "alvo"}, entrada ${c.entryPrice} -> saida ${c.exitPrice})`)
+              .map((c) => `${c.symbol} ${c.side} (${c.reason === "SL" ? "stop" : c.reason === "TIMEOUT" ? "prazo" : c.reason === "AI_SIGNAL" ? "virada do MACD no 1H" : "alvo"}, entrada ${c.entryPrice} -> saida ${c.exitPrice})`)
               .join("; ")
         );
       }
@@ -1341,6 +1344,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
   ];
 
   let calledStop = false;
+  const latestQuoteBySymbol = new Map<string, Record<string, any>>();
 
   for (let iteration = 1; iteration <= config.maxIterations; iteration++) {
     // Espaca as chamadas dentro do ciclo pra nao estourar de cara o TPM
@@ -1458,7 +1462,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         }
       }
     }
-    messages.push(message);
+    messages.push(assistantMessageForPrompt(message));
 
     if (message.content && message.content.trim()) {
       console.log(`\n[ciclo ${cycle} / iteracao ${iteration}] Modelo: ${message.content.trim()}`);
@@ -1561,11 +1565,13 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         txHash: (result as { tx_hash?: string }).tx_hash,
       });
 
-      messages.push({
-        role: "tool",
+      const toolMessage = {
+        role: "tool" as const,
         tool_call_id: call.id,
-        content: JSON.stringify(result),
-      });
+        content: toolResultForPrompt(name, result),
+      };
+      messages.push(toolMessage);
+      supersedeOlderQuote(latestQuoteBySymbol, name, result, toolMessage);
 
       // 🔴 2026-09-06: mesmo evento que ja ia pro ledger local e pro console
       // (linhas acima), agora tambem pro Supabase -- e o que alimenta o
@@ -1591,6 +1597,13 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
 
       if (name === "stop") calledStop = true;
     }
+
+    // Estimativa do proximo pedido: o que foi enviado + a resposta + os resultados novos (~3 caracteres por token).
+    const newToolChars = messages
+      .slice(messages.map((m) => m.role).lastIndexOf("assistant") + 1)
+      .reduce((sum, m) => sum + String(m.content ?? "").length, 0);
+    const nextPromptTokens = (response.usage?.prompt_tokens ?? 0) + (response.usage?.completion_tokens ?? 0) + newToolChars / 3;
+    if (nextPromptTokens > SHRINK_ABOVE_TOKENS) shrinkOlderTurns(messages);
 
     if (calledStop) {
       console.log("\nAgente decidiu parar o ciclo.");

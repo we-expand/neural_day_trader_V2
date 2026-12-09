@@ -526,6 +526,7 @@ export interface EligibleMt5Session {
   userId: string;
   symbols: string[];
   status: "RUNNING" | "STOPPED";
+  executionMode: "DEMO" | "LIVE";
 }
 
 /**
@@ -563,7 +564,7 @@ export async function listEligibleMt5Sessions(): Promise<EligibleMt5Session[]> {
   // que recusa quando session.status === 'STOPPED'.
   const { data, error } = await sb
     .from("ai_sessions")
-    .select("id, user_id, symbols, status, created_at")
+    .select("*") // "*" inclui execution_mode sem quebrar se a migração ainda não rodou (vira DEMO)
     .eq("strategy_name", MT5_STRATEGY_NAME)
     .in("status", ["RUNNING", "STOPPED"])
     .order("created_at", { ascending: false });
@@ -583,6 +584,7 @@ export async function listEligibleMt5Sessions(): Promise<EligibleMt5Session[]> {
     userId: row.user_id as string,
     symbols: (row.symbols ?? []) as string[],
     status: row.status as "RUNNING" | "STOPPED",
+    executionMode: row.execution_mode === "LIVE" ? "LIVE" : "DEMO",
   }));
 }
 

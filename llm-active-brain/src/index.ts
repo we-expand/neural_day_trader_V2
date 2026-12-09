@@ -194,6 +194,7 @@ async function liveReconcileTick(): Promise<void> {
   liveReconcileBusy = true;
   try {
     for (const session of liveReconcileSessions) {
+      if (session.executionMode !== "LIVE") continue; // reconciliação com a corretora só para sessão REAL
       let expected: Mt5OpenPosition[];
       try {
         expected = await listMt5OpenPositions(session.sessionId);
@@ -400,6 +401,7 @@ async function resolveMt5Sessions(): Promise<Mt5Session[]> {
         userId: s.userId,
         userConfig: await getUserTradingConfig(s.userId, MT5_ASSET_BASKET),
         status: s.status,
+        executionMode: s.executionMode,
       }))
     );
   }

@@ -19,7 +19,7 @@ import { estimateCommissionUsd } from "./commissionModel.js";
 import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
 import { planExpansion } from "./expansionPlan.js";
-import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { isLiveExecutionActive, isLiveSession, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 
 
 /**
@@ -654,6 +654,8 @@ export interface ExecuteToolSession {
   userId: string;
   userConfig?: UserTradingConfig;
   status: "RUNNING" | "STOPPED";
+  // DEMO ou LIVE por sessão (ai_sessions.execution_mode). Ausente = DEMO.
+  executionMode?: "DEMO" | "LIVE";
 }
 
 /** Cesta efetiva desta sessao: intersecao com `activeAssets` do Setup do usuario, ou a cesta inteira se ele nao filtrou nada. */
@@ -1095,7 +1097,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         ...quote,
         marketOpen: true,
         // 2026-12-08: veredito da dança dos tempos (METODO_OPERACIONAL seção 0), o mesmo que open_position cobra.
-        modoConta: (await isLiveExecutionActive(session.userId)) ? "REAL" : "DEMO",
+        modoConta: (await isLiveSession(session)) ? "REAL" : "DEMO",
         dancaDosTempos: describeDance(await getDanceReadings(symbol)),
         marketDirection,
         trend,
@@ -1193,7 +1195,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // Trava de seguranca do proprio teste: nunca vale com execucao real
       // ligada, e so vale com a mesa em "enforce" (sem ela ninguem julgaria).
       const deskMode = config.mt5DeskMode;
-      const liveExecActive = await isLiveExecutionActive(session.userId);
+      const liveExecActive = await isLiveSession(session);
       // 🔴 2026-10-15: no modo "veto" (mesa dissolvida -- 1 LLM + vetos de codigo)
       // as travas de JULGAMENTO deste case tambem saem da frente, igual ao teste
       // so-LLM: quem decide passa a ser SO os vetos de codigo (computeHardVetoes,
@@ -1482,7 +1484,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
               `Abra ${symbol} sem esse setupType (regras normais) se a tese for outra.`,
           };
         }
-        if (await isLiveExecutionActive(session.userId)) {
+        if (await isLiveSession(session)) {
           return {
             error: `setupType="FOMC_BTC_PLAY" está restrito a modo DEMO (pedido explícito do Cleber) -- ` +
               `esta sessão tem execução real (LIVE) ativa. Posição NÃO aberta com esse setupType.`,
@@ -3514,7 +3516,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // ligada, envia a ordem de verdade na Infinox ANTES de gravar o trade
       // -- fail-closed: qualquer falha aborta a abertura, nunca grava um
       // trade "OPEN" que nao existe de verdade na corretora.
-      if (await isLiveExecutionActive(session.userId)) {
+      if (await isLiveSession(session)) {
         const liveAccount = await getLiveAccountInfo(session.userId);
         if (!liveAccount) {
           return { error: "Execucao real ligada mas nao foi possivel confirmar saldo real da conta (MetaAPI) -- posicao NAO aberta." };
@@ -3534,7 +3536,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           );
           return { error: "Teto de perda absoluta (% do saldo) excedido -- circuit breaker acionado, posicao NAO aberta." };
         }
-        const liveResult = await executeLiveMarketOrder(session.userId, {
+        const liveResult = await executeLiveMarketOrder(session.userId, { executionMode: session.executionMode,
           side: side as "LONG" | "SHORT",
           symbol,
           volume: lots,
@@ -3926,7 +3928,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // bug de reconciliacao alto demais pra este primeiro trilho de execucao
       // real. Bloqueado explicitamente em LIVE; open_position/close_position
       // continuam disponiveis normalmente.
-      if (await isLiveExecutionActive(session.userId)) {
+      if (await isLiveSession(session)) {
         return { error: "increase_position (pyramiding) nao esta disponivel em execucao real ainda -- use open_position/close_position." };
       }
 
