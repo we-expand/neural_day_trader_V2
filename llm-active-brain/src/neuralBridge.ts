@@ -1529,7 +1529,7 @@ export async function enforceMt5StopsAndTargets(
     // do usuario fica so com o stop e o alvo que ELE marcou (SL/TP acima continuam valendo). Sem parcial, sem breakeven e sem trailing
     // automaticos. Rollback: MT5_MANUAL_ORDERS_AUTO_MANAGE=true.
     if (process.env.MT5_MANUAL_ORDERS_AUTO_MANAGE !== "true" && (await isManualOrder(pos.id))) continue;
-    // 2026-12-08 (Cleber): posicao sem alvo = o ganho segue ate o 1H virar. So vale vela de 1H FECHADA depois da
+    // 2026-12-08 (Cleber): posicao sem alvo = o ganho segue ate o MACD do 1H virar; o MACD tem preferencia sobre o estocastico. So vale vela de 1H FECHADA depois da
     // entrada, para nao sair no mesmo instante por uma leitura que ja existia. Roda com a posicao ganhando ou perdendo.
     const runUntil1h = config.mt5RunUntil1hTurn && !pos.broker_position_id && !(pos.take_profit != null && pos.take_profit > 0);
     if (runUntil1h && !quote.stale) {
@@ -1538,15 +1538,15 @@ export async function enforceMt5StopsAndTargets(
       const bars = (c1h ?? []).filter((c) => openMs(c.timestamp) + 3_600_000 <= Date.now());
       const lastCloseMs = bars.length ? openMs(bars[bars.length - 1].timestamp) + 3_600_000 : 0;
       const reading = lastCloseMs > new Date(pos.entry_time).getTime() ? readDance(bars) : null;
-      if (reading && reading.dir === (pos.side === "LONG" ? "CAINDO" : "SUBINDO")) {
+      if (reading && reading.macd === (pos.side === "LONG" ? "CAINDO" : "SUBINDO")) {
         const okTurn = await closeMt5Position({
           tradeId: pos.id,
           exitPrice: price,
           exitReason: "AI_SIGNAL",
-          reasoning: `Fechamento MECANICO: o estocastico do 1H virou ${reading.dir} (${reading.k}/${reading.d}) em vela fechada, preco real ${price}.`,
+          reasoning: `Fechamento MECANICO: o MACD do 1H virou ${reading.macd} em vela fechada (estocastico ${reading.k}/${reading.d}), preco real ${price}.`,
         });
         if (okTurn) {
-          console.log(`[SAIDA-1H] ${pos.symbol} ${pos.side}: 1H virou ${reading.dir} (${reading.k}/${reading.d}), fechado a ${price}`);
+          console.log(`[SAIDA-1H] ${pos.symbol} ${pos.side}: MACD do 1H virou ${reading.macd} (estocastico ${reading.k}/${reading.d}), fechado a ${price}`);
           closed.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, reason: "AI_SIGNAL", entryPrice: pos.entry_price, exitPrice: price });
         }
         continue;
