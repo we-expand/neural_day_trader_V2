@@ -16,6 +16,7 @@ import { primeQuotes, getQuote as getMt5Quote, getQuoteSingleAttempt } from "./m
 import { startStreamingTicks } from "./streamingTicks.js";
 import { startSpreadCollector } from "./spreadCollector.js";
 import { startMarketWatcher } from "./watcher.js";
+import { startDanceScanner } from "./danceScanner.js";
 import { startDeskOutcomeJob } from "./deskStore.js";
 import { hasPendingTrigger, runExclusive, takeTrigger } from "./llmQueue.js";
 import { initTuning, refreshTuning } from "./tuning.js";
@@ -617,6 +618,7 @@ async function main() {
   if (config.mt5TradingEnabled) startStopWatchdog();
   if (config.mt5TradingEnabled && config.mt5NyOpenTradeEnabled) startNyOpenWatch(); // operacao da abertura de NY (nyOpenTrade.ts)
   if (process.env.WATCHER_ENABLED !== "false") startMarketWatcher(drainTriggers); // vigia mecanico, so observador (watcher.ts)
+  if (config.mt5TradingEnabled && process.env.MT5_DANCE_SCAN !== "false") startDanceScanner(drainTriggers); // danca dos tempos a cada 1 min, sem LLM (danceScanner.ts)
   startDeskOutcomeJob(); // mede o desfecho (alvo ou stop primeiro) das decisoes da mesa -> aprendizado continuo (deskStore.ts)
   startSpreadCollector(); // spread real medido -> custo (research/COST_SOURCE_OF_TRUTH.md)
   // 🔴 2026-11-03 (Cleber, operando LIVE: "fechei no MetaTrader e nao fechou na plataforma"): a reconciliacao so

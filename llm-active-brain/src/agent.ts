@@ -1290,6 +1290,13 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         `Faça: list_open_positions, get_mt5_quote de ${focus.symbol}, e decida: se um candle de 5m JÁ FECHOU além da resistência (LONG) ou do suporte (SHORT), ` +
         `abra com setupType="PMI_REACAO" (stop/alvo pela 1H, pontos médios/grandes). Sem rompimento fechado, não antecipe: stop com o motivo em 1 frase. ` +
         `Todas as outras travas de risco continuam valendo.${stopSummary}${strategyDirective}`;
+    } else if (focus && focus.trigger.startsWith("DANCA_")) {
+      const lado = focus.trigger === "DANCA_SO_COMPRA" ? "LONG" : "SHORT";
+      userMessage =
+        `ENTRADA LIBERADA PELA DANCA DOS TEMPOS #${cycle}: ${focus.symbol} (preco ${focus.price}). O codigo ja conferiu 4H, 1H e 5m: ` +
+        `o lado e SOMENTE ${lado}; o lado contrario sera recusado. Sua cesta neste ciclo e SO ${focus.symbol}. Faca: list_open_positions, ` +
+        `get_mt5_quote de ${focus.symbol} e open_position ${lado}, a menos que haja um impedimento concreto (nesse caso, stop com o motivo em 1 frase). ` +
+        `A janela e curta: decida ja, sem resumos longos. Todas as travas de risco continuam valendo.${stopSummary}${strategyDirective}`;
     } else if (focus) {
       userMessage =
         `ANALISE RAPIDA DE GATILHO #${cycle}. O vigia mecanico detectou em ${focus.symbol}: ${focus.trigger} ` +
