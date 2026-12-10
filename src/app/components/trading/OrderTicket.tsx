@@ -7,6 +7,7 @@ import { OpenPositionsSummary } from '../chart/OpenPositionsSummary';
 import { getAssetBySymbol } from '../../config/assetDatabase';
 import { getContractSpec } from '../../../config/contractSpecs';
 import { formatPrice } from '../../utils/priceFormatter';
+import { subscribeToSymbol, subscribeToRealtimePrice } from '../../services/RealMarketDataService';
 import {
   createMarketBuyOrder,
   createMarketSellOrder,
@@ -728,6 +729,20 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
   }, [expanded]);
 
   const priceLabel = currentPrice != null ? formatPrice(currentPrice, symbol) : '----.--';
+  // Venda mostra o bid, compra o ask. Só com cotação real da corretora: sem ela, os dois ficam no preço atual
+  // (a fonte direta da Binance devolve bid/ask simulados).
+  const [quote, setQuote] = useState<{ symbol: string; bid: number; ask: number } | null>(null);
+  React.useEffect(() => {
+    const onTick = (d: { source?: string; bid?: number; ask?: number }) => {
+      if (d.source !== 'metaapi' || !(d.bid! > 0 && d.ask! > d.bid!)) return;
+      setQuote({ symbol, bid: d.bid!, ask: d.ask! });
+    };
+    const stopPolling = subscribeToSymbol(symbol, onTick, 2000);
+    const stopRealtime = subscribeToRealtimePrice(symbol, onTick);
+    return () => { stopPolling(); stopRealtime(); };
+  }, [symbol]);
+  const sidePrice = (side: Side) =>
+    quote?.symbol === symbol && currentPrice != null ? formatPrice(side === 'BUY' ? quote.ask : quote.bid, symbol) : priceLabel;
 
   // 🆕 2026-10-15 — confirmação do guarda-costas. Fica DENTRO da árvore da
   // boleta (fixed, não portal) pra o clique nela não contar como "clique fora"
@@ -772,7 +787,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
         className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md disabled:opacity-40 ${side === 'SELL' ? 'bg-red-600 active:bg-red-500' : 'bg-emerald-600 active:bg-emerald-500'}`}
       >
         <span className="text-[10px] font-bold tracking-widest text-white/80">{side}</span>
-        {submitting === side ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <span className="font-mono text-sm font-black leading-none text-white">{priceLabel}</span>}
+        {submitting === side ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <span className="font-mono text-sm font-black leading-none text-white">{sidePrice(side)}</span>}
       </button>
     );
     const stepper = 'flex h-7 w-7 items-center justify-center rounded bg-white/5 text-slate-300 active:bg-white/15';
@@ -898,7 +913,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             className="flex flex-col items-center justify-center gap-0.5 px-4 py-2.5 bg-red-600/90 hover:bg-red-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed border-r border-black/30"
           >
             <span className="text-[9px] font-bold text-red-100 tracking-widest">SELL</span>
-            {submitting === 'SELL' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-lg font-black font-mono text-white leading-none">{priceLabel}</span>}
+            {submitting === 'SELL' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-lg font-black font-mono text-white leading-none">{sidePrice('SELL')}</span>}
           </button>
           <button
             type="button"
@@ -907,7 +922,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             className="flex flex-col items-center justify-center gap-0.5 px-4 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <span className="text-[9px] font-bold text-emerald-100 tracking-widest">BUY</span>
-            {submitting === 'BUY' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-lg font-black font-mono text-white leading-none">{priceLabel}</span>}
+            {submitting === 'BUY' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-lg font-black font-mono text-white leading-none">{sidePrice('BUY')}</span>}
           </button>
         </div>
 
