@@ -15,7 +15,11 @@
 
 ## ▶ COMECE AQUI
 
-**[2026-12-08, 13h] Equação do Cleber aplicada e no ar: perda máx. US$7 (recusa se o lote mínimo não cabe), breakeven em 1R, DEMO sem alvo e saída quando o 1H fechado virar (`[SAIDA-1H]`, ainda não observada), mão maior só em rompimento fechado. Rollback: `.env.bak-20261208-pre-equacao`. Commit pendente.**
+**[2026-12-10, manhã] Dança dos tempos agora exige só estocástico de 1H e 5m (`85266cbd4`); DEMO segue sem alvo, em teste: julgar na 10ª fechada.** Detalhe: [SESSAO_2026-12-10_REGRA_DA_DANCA_SIMPLIFICADA_E_SEM_ALVO.md](SESSAO_2026-12-10_REGRA_DA_DANCA_SIMPLIFICADA_E_SEM_ALVO.md).
+
+**[2026-12-10] IA sem entradas (29 de 29 vetadas pela dança, ciclo de ~15 min): varredura da dança a cada 1 min (`danceScanner.ts`) e notícias na análise focada (`5aed0f983`); no ar 07:21, nenhuma liberação ainda.** Detalhe: [SESSAO_2026-12-10_IA_SEM_ENTRADAS_VARREDURA_DA_DANCA_E_NOTICIAS.md](SESSAO_2026-12-10_IA_SEM_ENTRADAS_VARREDURA_DA_DANCA_E_NOTICIAS.md).
+
+**[2026-12-08, 13h] Equação do Cleber aplicada e no ar: perda máx. US$7 (recusa se o lote mínimo não cabe), breakeven em 1R, DEMO sem alvo e saída quando o MACD do 1H fechado virar (MACD tem preferência sobre o estocástico) (`[SAIDA-1H]`, ainda não observada), mão maior só em rompimento fechado. Rollback: `.env.bak-20261208-pre-equacao`. Commit pendente.**
 
 **[2026-12-08] Dança dos tempos (regra do Cleber): 1H dá o lado, 4H não contra, 5m dá o instante, estocástico 5,3,3 + escadinha do MACD (2 a 5 degraus). Seção 0 do método + trava `[VETO-DANCA]` (`timeframeDance.ts`, `MT5_DANCE_GATE=false` desliga), **só no real: no DEMO nenhuma outra trava bloqueia (`[DEMO-SEM-TRAVA]`, método 0-B); a dança vale também no demo, e a expansão de Fibonacci não dispensa mais estocástico/MACD**. Auditoria: 0 de 34 entradas de 04–08/12 cumpriam. Motor reiniciado; commit pendente.**
 
