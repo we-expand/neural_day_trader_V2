@@ -53,6 +53,7 @@ interface TradingContextType {
     entryPrice: number;
     stopLoss?: number;
     takeProfit?: number;
+    quote?: { closePrice: number; midPrice: number };
   }) => { success: boolean; error?: string; tradeId?: string; netted?: boolean; message?: string };
   recordLiveManualPosition: (params: {
     symbol: string;

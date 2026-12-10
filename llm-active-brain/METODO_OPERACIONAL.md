@@ -7,12 +7,14 @@ sobre os demais princípios do prompt quando houver conflito.
 O diário é a maré. Os tempos abaixo dele são o movimento curto, que é o que se opera, e um tempo continua o outro:
 a virada aparece no 5m, passa por 15m, 30m e 1H e costuma durar até o 4H.
 
-**Regra de entrada (10/12). Só duas condições, e as duas ao mesmo tempo:**
-1. **Estocástico do 1H na direção da operação** (compra: subindo; venda: caindo).
-2. **Estocástico do 5m na mesma direção.**
+**Regra de entrada (10/12). O 1H manda o lado, o 5m dá o instante:**
+1. **1H sobrevendido (%K até 20): é só COMPRA. 1H sobrecomprado (%K de 80 para cima): é só VENDA.** Nunca o contrário,
+   nem como reforço de posição, mesmo que o 1H ainda esteja caindo (ou subindo).
+2. Entre 20 e 80, o lado é a direção do estocástico do 1H (subindo: compra; caindo: venda).
+3. **O 5m só diz quando entrar:** estocástico do 5m na direção do lado.
 
 %K acima do %D = subindo; abaixo = caindo. O 4H, o MACD (inclusive o "lado pela 1H" do campo marketDirection e os
-degraus) e o K esticado são **contexto: não impedem a entrada**, nem aqui nem pelo que dizem outras seções.
+degraus) são **contexto: não impedem a entrada**, nem aqui nem pelo que dizem outras seções.
 
 **Depois de entrar (10/12, regra dele): analise TODOS os tempos gráficos (5m, 15m, 30m, 1H, 4H).** Uma compra ou
 venda completa caminha por todos eles até o 4H: começa no 5m, passa pelo 15m, 30m e 1H e termina no 4H. A cada ciclo,

@@ -48,17 +48,22 @@ export function readDance(candles: DanceCandle[] | null | undefined): DanceReadi
   };
 }
 
-/** 2026-12-10 (regra do Cleber): so o estocastico do 1H (lado) e o do 5m (instante). 4H e MACD sao contexto. */
+/**
+ * 2026-12-10 (regra do Cleber): 1H manda o lado, 5m dá o instante. 4H e MACD são contexto.
+ * 1H sobrevendido (%K <= 20) é só compra; sobrecomprado (%K >= 80) é só venda. Fora das zonas, vale a direção do 1H.
+ */
 export function judgeDance(side: "LONG" | "SHORT", r: DanceReadings): { ok: boolean; motivo: string } {
   const want = side === "LONG" ? "SUBINDO" : "CAINDO";
-  for (const tf of ["1H", "5m"] as const) {
-    const x = r[tf];
-    if (!x) return { ok: false, motivo: `sem leitura do ${tf}: não se opera sem ver o tempo gráfico.` };
-    if (x.dir !== want) {
-      const papel = tf === "1H" ? "o 1H dá o lado" : "o 5m ainda não virou, espere o cruzamento";
-      return { ok: false, motivo: `${side} recusado: estocástico do ${tf} está ${x.dir} (${x.k}/${x.d}); ${papel}.` };
-    }
+  const h = r["1H"], m = r["5m"];
+  if (!h) return { ok: false, motivo: "sem leitura do 1H: não se opera sem ver o tempo gráfico." };
+  if (!m) return { ok: false, motivo: "sem leitura do 5m: não se opera sem ver o tempo gráfico." };
+  const zona = h.k <= 20 ? "LONG" : h.k >= 80 ? "SHORT" : null;
+  if (zona && zona !== side) {
+    const nome = zona === "LONG" ? "sobrevendido, é só COMPRA" : "sobrecomprado, é só VENDA";
+    return { ok: false, motivo: `${side} recusado: o 1H está ${nome} (${h.k}/${h.d}).` };
   }
+  if (!zona && h.dir !== want) return { ok: false, motivo: `${side} recusado: estocástico do 1H está ${h.dir} (${h.k}/${h.d}); o 1H dá o lado.` };
+  if (m.dir !== want) return { ok: false, motivo: `${side} recusado: estocástico do 5m está ${m.dir} (${m.k}/${m.d}); o 5m ainda não virou, espere o cruzamento.` };
   return { ok: true, motivo: "" };
 }
 

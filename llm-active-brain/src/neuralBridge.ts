@@ -1055,7 +1055,7 @@ export async function closeMt5Position(params: {
     const sb = getClient();
     const { data: trade, error: fetchError } = await sb
       .from("ai_trades")
-      .select("entry_price, side, quantity, ai_reasoning, symbol, broker_position_id, user_id, session_id, entry_time, original_stop_distance, is_test_data")
+      .select("entry_price, side, quantity, ai_reasoning, symbol, broker_position_id, user_id, session_id, entry_time, original_stop_distance, is_test_data, indicators_snapshot")
       .eq("id", params.tradeId)
       .eq("status", "OPEN")
       .maybeSingle();
@@ -1073,7 +1073,8 @@ export async function closeMt5Position(params: {
     // -- antes ficava hardcoded em 0 aqui pra sempre.
     // 🔴 2026-10-21: ordem MANUAL (is_test_data=false) entra a preco medio -> o spread nao esta no preco, entra no custo; trade do
     // MOTOR (is_test_data=true) entra no ask/bid -> so comissao (ver commissionModel.ts).
-    const commissionUsd = trade.is_test_data === false
+    // 2026-12-10: ordem manual aberta no preço do botão (ask/bid) também já tem o spread no preço.
+    const commissionUsd = trade.is_test_data === false && (trade.indicators_snapshot as any)?.filledAtQuote !== true
       ? estimateMidPriceRoundTripCostUsd(trade.symbol, amountUsd, entryPrice)
       : estimateCommissionUsd(trade.symbol, amountUsd, entryPrice);
     // 🔴 2026-08-30 (achado do Agente 1, handoff em CLAUDE.md/SESSAO_2026-08-29

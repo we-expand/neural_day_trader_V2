@@ -1124,7 +1124,7 @@ export function useApexLogic(
             sl: Number(t.stop_loss ?? t.entry_price),
             slIsReal: t.stop_loss != null,
             tpIsReal: t.take_profit != null,
-            filledAtQuote: t.is_test_data === true, // motor: entrada no ask/bid (spread já no preço)
+            filledAtQuote: t.is_test_data === true || t.indicators_snapshot?.filledAtQuote === true, // entrada no ask/bid (spread já no preço)
             originalSl: Number(t.stop_loss ?? t.entry_price),
             leverage: 1.5, // não persistido em ai_trades; único valor usado hoje pelo motor
             ai_confidence: Number(t.ai_confidence ?? 50),
@@ -1449,7 +1449,7 @@ export function useApexLogic(
               sl: stopLossNum,
               slIsReal: t.stop_loss != null,
               tpIsReal: t.take_profit != null,
-              filledAtQuote: t.is_test_data === true,
+              filledAtQuote: t.is_test_data === true || t.indicators_snapshot?.filledAtQuote === true,
               originalSl: existing?.originalSl ?? stopLossNum,
               brokerPositionId: t.broker_position_id ?? null,
               leverage: 1.5,
@@ -2973,8 +2973,10 @@ export function useApexLogic(
       const currentPrice = order.currentPrice || order.price;
       // Mesma fórmula do fechamento real no servidor — ver comentário no topo do arquivo.
       const tradePnL = calculateEngineConsistentPnL(order.price, currentPrice, order.side, order.amount);
-      // 💸 Fechamento manual também paga spread — ver ExecutionCost.ts.
-      const { costUsd } = calculateRoundTripCost(order.symbol, order.amount, order.price);
+      // 💸 O spread já está no preço de quem foi preenchida no livro — ver ExecutionCost.ts.
+      const { costUsd } = order.filledAtQuote
+        ? calculateCommissionOnlyCost(order.symbol, order.amount, order.price)
+        : calculateRoundTripCost(order.symbol, order.amount, order.price);
       const tradePnLNet = tradePnL - costUsd;
       totalRealizedPnL += tradePnLNet;
 
@@ -3015,6 +3017,9 @@ export function useApexLogic(
     // resolveDbTradeId), nunca o id local do React.
     pyramidGroupId?: string;
     pyramidLayer?: number;
+    // 2026-12-10: preço de entrada já é o do livro (compra no ask, venda no bid), o spread está no preço.
+    // `closePrice` = lado oposto no instante da abertura; `midPrice` = preço do gráfico.
+    quote?: { closePrice: number; midPrice: number };
   }): { success: boolean; error?: string; tradeId?: string; netted?: boolean; message?: string } => {
     console.error('🟢[useApexLogic] openManualPosition chamado', params);
     const asset = getAssetBySymbol(params.symbol);
@@ -3067,16 +3072,20 @@ export function useApexLogic(
         const closeUnits = Math.min(oppUnits, remainingUnits);
         const isFull = closeUnits >= oppUnits * 0.999;
         const closeUsd = isFull ? opp.amount : closeUnits * opp.price; // nocional da parte fechada, no preco de ENTRADA da posicao
-        const grossPnl = calculateEngineConsistentPnL(opp.price, params.entryPrice, opp.side, closeUsd);
-        const { costUsd } = calculateRoundTripCost(opp.symbol, closeUsd, opp.price);
+        // Posição preenchida no livro fecha no lado cotado (sem spread de novo); a preço médio, no médio.
+        const exitPrice = opp.filledAtQuote ? params.entryPrice : (params.quote?.midPrice ?? params.entryPrice);
+        const grossPnl = calculateEngineConsistentPnL(opp.price, exitPrice, opp.side, closeUsd);
+        const { costUsd } = opp.filledAtQuote
+          ? calculateCommissionOnlyCost(opp.symbol, closeUsd, opp.price)
+          : calculateRoundTripCost(opp.symbol, closeUsd, opp.price);
         const netPnl = grossPnl - costUsd;
         if (isFull) {
-          persistenceRef.current.onTradeClose(opp.id, params.entryPrice, grossPnl, costUsd, 'MANUAL');
+          persistenceRef.current.onTradeClose(opp.id, exitPrice, grossPnl, costUsd, 'MANUAL');
         } else {
-          persistenceRef.current.onTradePartialClose(opp.id, closeUsd, params.entryPrice, grossPnl, costUsd);
+          persistenceRef.current.onTradePartialClose(opp.id, closeUsd, exitPrice, grossPnl, costUsd);
         }
         setPortfolio((prev) => ({ ...prev, balance: prev.balance + netPnl, equity: prev.balance + netPnl }));
-        setOrderHistory((prev) => [...prev, { ...opp, amount: closeUsd, currentPrice: params.entryPrice, currentProfit: netPnl, closedAt: Date.now() }]);
+        setOrderHistory((prev) => [...prev, { ...opp, amount: closeUsd, currentPrice: exitPrice, currentProfit: netPnl, closedAt: Date.now() }]);
         setActiveOrders((prev) => (isFull ? prev.filter((o) => o.id !== opp.id) : prev.map((o) => (o.id === opp.id ? { ...o, amount: o.amount - closeUsd } : o))));
         addLog(`🔁 NETTING: ordem ${params.side} ${isFull ? 'fechou' : 'reduziu'} ${opp.side} de ${params.symbol} (${closeUnits.toFixed(6)} un.) @ $${params.entryPrice.toFixed(2)} — P&L líquido: $${netPnl.toFixed(2)} (bruto $${grossPnl.toFixed(2)}, custo $${costUsd.toFixed(2)})`);
         remainingUnits -= closeUnits;
@@ -3106,7 +3115,8 @@ export function useApexLogic(
       side: params.side,
       amount: openUsd,
       price: params.entryPrice,
-      currentPrice: params.entryPrice,
+      currentPrice: params.quote?.closePrice ?? params.entryPrice,
+      filledAtQuote: !!params.quote,
       tp: params.takeProfit ?? 0,
       sl: params.stopLoss ?? 0,
       slIsReal: params.stopLoss != null,
@@ -3116,7 +3126,8 @@ export function useApexLogic(
       ai_confidence: 100,
       timestamp: Date.now(),
       reasoning: 'Ordem manual do usuário',
-      indicators: { rsi: 50, macd: 'NEUTRAL', trend: 'NEUTRAL' },
+      // `filledAtQuote` vai junto em `indicators_snapshot`: é o que sobrevive ao reload e chega ao motor.
+      indicators: { rsi: 50, macd: 'NEUTRAL', trend: 'NEUTRAL', ...(params.quote ? { filledAtQuote: true } : {}) } as TradeVisual['indicators'],
       pyramidGroupId: params.pyramidGroupId,
       pyramidLayer: params.pyramidLayer,
     };
@@ -3822,15 +3833,19 @@ export function useApexLogic(
       return;
     }
 
+    // Preenchida no livro: sai pelo lado oposto (`order.currentPrice` já é ele, vindo do loop de P&L).
+    const exitPrice = order.filledAtQuote ? (order.currentPrice ?? currentPrice) : currentPrice;
     // Mesma fórmula do fechamento real no servidor — ver comentário no topo do arquivo.
-    const tradePnL = calculateEngineConsistentPnL(order.price, currentPrice, order.side, order.amount);
+    const tradePnL = calculateEngineConsistentPnL(order.price, exitPrice, order.side, order.amount);
 
-    // 💸 Fechamento manual de posição única também paga spread — ver ExecutionCost.ts.
-    const { costUsd } = calculateRoundTripCost(order.symbol, order.amount, order.price);
+    // 💸 O spread já está no preço de quem foi preenchida no livro — ver ExecutionCost.ts.
+    const { costUsd } = order.filledAtQuote
+      ? calculateCommissionOnlyCost(order.symbol, order.amount, order.price)
+      : calculateRoundTripCost(order.symbol, order.amount, order.price);
     const tradePnLNet = tradePnL - costUsd;
 
     if (configRef.current.executionMode === 'DEMO') {
-      persistenceRef.current.onTradeClose(order.id, currentPrice, tradePnL, costUsd, 'MANUAL');
+      persistenceRef.current.onTradeClose(order.id, exitPrice, tradePnL, costUsd, 'MANUAL');
     }
 
     setPortfolio(prev => ({
@@ -3838,7 +3853,7 @@ export function useApexLogic(
       balance: prev.balance + tradePnLNet,
       equity: prev.balance + tradePnLNet,
     }));
-    setOrderHistory(prev => [...prev, { ...order, currentPrice, currentProfit: tradePnLNet, closedAt: Date.now() }]);
+    setOrderHistory(prev => [...prev, { ...order, currentPrice: exitPrice, currentProfit: tradePnLNet, closedAt: Date.now() }]);
     setActiveOrders(prev => prev.filter(o => o.id !== tradeId));
     addLog(`✅ Posição manual fechada: ${order.symbol} — P&L líquido: $${tradePnLNet.toFixed(2)} (bruto $${tradePnL.toFixed(2)}, custo $${costUsd.toFixed(2)})`);
   }, [addLog]);

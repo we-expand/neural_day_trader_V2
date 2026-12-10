@@ -602,11 +602,14 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
       // ── Execução a mercado ──
       if (orderType === 'MARKET') {
         if (executionMode === 'DEMO') {
+          // Abre no preço do botão: compra no ask, venda no bid. Sem cotação real, no preço atual.
+          const live = quote?.symbol === symbol ? quote : null;
           const result = openManualPosition({
             symbol,
             side: side === 'BUY' ? 'LONG' : 'SHORT',
             volume,
-            entryPrice: currentPrice,
+            entryPrice: live ? (side === 'BUY' ? live.ask : live.bid) : currentPrice,
+            quote: live ? { closePrice: side === 'BUY' ? live.bid : live.ask, midPrice: currentPrice } : undefined,
             stopLoss: slSet ? slNum : undefined,
             takeProfit: tpSet ? tpNum : undefined,
           });
