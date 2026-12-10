@@ -536,6 +536,7 @@ import { MobileIndicatorSheet } from './chart/mobile/MobileIndicatorSheet';
 import { MobileChartMenu, type DrawingItem } from '@/app/components/chart/mobile/MobileChartMenu';
 import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
 import { OpenPositionsSummary } from './chart/OpenPositionsSummary';
+import { createCandleSpring } from './chart/candleSpring';
 
 // 🚀 PERF 2026-09-23 (Cleber: "gráfico demora demais pra entrar"): teto de
 // candles pedido só na 1ª pintura de um símbolo/timeframe — cabe numa única
@@ -1853,7 +1854,6 @@ export function ChartView({
   // nunca mais fabrica progresso a partir do chute local (mesma disciplina
   // de "nunca fabricar dado" já documentada em CLAUDE.md pra preço/indicador).
   const lastRealCandleTimestampRef = useRef<number | null>(null);
-  const chartUpdateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null); // Debounce de updateData
   const lastTurnoverRefetchRef = useRef(0);
   const [dataSource, setDataSource] = useState<'metaapi' | 'generated' | 'loading'>('loading');
   // 🐛 FIX 2026-09-02: quando /mt5-candles-history falha uma vez (ex: rate-limit
@@ -5828,7 +5828,12 @@ export function ChartView({
         const pnl = order.currentProfit ?? 0;
         const pnlSign = pnl >= 0 ? '+' : '';
         const pointsSign = pointsFavorable >= 0 ? '+' : '';
-        const liveStats = ` · ${pnlSign}$${pnl.toFixed(usdPrecision(pnl))} (${pointsSign}${pointsFavorable.toFixed(ptsPrecision(pointsFavorable))} pts)`;
+        // Posição do motor fecha no outro lado do livro (venda fecha no ask), longe da linha
+        // do gráfico (bid) quando o spread é largo (SOL ~0,87%): dizer o preço de fechamento
+        // explica o prejuízo com o preço "em cima" da entrada.
+        const liveStats = order.filledAtQuote
+          ? ` · ${pnlSign}$${pnl.toFixed(usdPrecision(pnl))} · fecha a ${livePrice.toFixed(getPrecisionForSymbol(order.symbol, livePrice))}`
+          : ` · ${pnlSign}$${pnl.toFixed(usdPrecision(pnl))} (${pointsSign}${pointsFavorable.toFixed(ptsPrecision(pointsFavorable))} pts)`;
         const rrLabel = rr != null ? ` · R:R 1:${rr.toFixed(1)}` : '';
         // 🔴 2026-09-11 (pedido do Cleber: o nudge visual sozinho não bastou —
         // em certos níveis de zoom as 2 linhas continuam parecendo 1 só):
@@ -7841,6 +7846,15 @@ export function ChartView({
     // aba da Binance sempre atualizando). Resto dos símbolos mantém os 2s de
     // sempre.
     const priceIntervalMs = selectedSymbol === 'BTCUSD' ? 1500 : 2000;
+    // Candle em formação com movimento de mola (chart/candleSpring.ts).
+    const candleSpring = createCandleSpring((candle) => {
+      try {
+        // updateData (não applyNewData) preserva o scroll do usuário.
+        chartInstanceRef.current?.updateData(candle as any);
+      } catch (err) {
+        console.error('[ChartView] ❌ ERROR updateData:', err);
+      }
+    });
     const handleTick = (marketData: RealMarketData) => {
       // 🛡️ GUARDA: getFallbackOrLastKnown pode devolver isRealData:false com
       // price:0 (nunca teve dado real ainda, ou falha transitória) — sem essa
@@ -7993,22 +8007,7 @@ export function ChartView({
           }
           chartDataRef.current = updatedData;
 
-          // 🔥 DEBOUNCE: Agrupar atualizações para não sobrecarregar o gráfico
-          // Se há uma atualização pendente, cancelar e agendar a nova
-          if (chartUpdateTimeoutRef.current) {
-            clearTimeout(chartUpdateTimeoutRef.current);
-          }
-
-          chartUpdateTimeoutRef.current = setTimeout(() => {
-            try {
-              // Usar updateData ao invés de applyNewData para preservar scroll
-              chart.updateData(updatedCandle);
-              console.log('[ChartView] 🔄 Candle atualizado (debounced - mantém scroll do usuário)');
-            } catch (err) {
-              console.error('[ChartView] ❌ ERROR updateData:', err);
-            }
-            chartUpdateTimeoutRef.current = null;
-          }, 100); // Agrupa atualizações a cada 100ms
+          candleSpring.set(updatedCandle, lastCandle);
         } catch (err) {
           console.error('[ChartView] ❌ ERROR ao processar candle:', err);
         }
@@ -8023,10 +8022,7 @@ export function ChartView({
     return () => {
       console.log(`[ChartView] 🔌 Desconectando polling: ${selectedSymbol}`);
       unsubscribe();
-      if (chartUpdateTimeoutRef.current) {
-        clearTimeout(chartUpdateTimeoutRef.current);
-        chartUpdateTimeoutRef.current = null;
-      }
+      candleSpring.stop();
     };
     // 🐛 FIX 2026-09-15 (formação de candle quebrada no 4H, achado ao vivo):
     // `timeframe` faltava aqui -- o closure de `intervalMs`

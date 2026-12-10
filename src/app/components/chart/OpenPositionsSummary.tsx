@@ -62,7 +62,7 @@ export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol }:
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 text-left hover:bg-white/5"
+        className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-2.5 py-1.5 text-left hover:bg-white/5"
         title="Total das operações abertas (todos os ativos)"
       >
         <span className="font-bold tracking-wider text-slate-400">ABERTAS</span>
