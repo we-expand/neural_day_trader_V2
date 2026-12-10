@@ -553,7 +553,7 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
    sistema desenha a partir das velas e o alvo da ordem já vai no degrau.
    A expansão serve para saber ATÉ ONDE o preço pode ir (alvo e invalidação).
    Ela NÃO dispensa nada: lado e momento saem da dança dos tempos (estocástico
-   + MACD, campo "dancaDosTempos"), também em expansão. Com veredito ESPERAR
+   do 1H e do 5m, campo "dancaDosTempos"), também em expansão. Com veredito ESPERAR
    não entre naquele ativo; procure outro da cesta.**
    **Desde 2026-09-27: cada leitura "stochastic"/"stochasticLongTerm" traz o
    campo "directionalHint" com a implicação direcional JÁ PRONTA (zona +

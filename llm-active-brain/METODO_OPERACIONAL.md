@@ -7,27 +7,17 @@ sobre os demais princípios do prompt quando houver conflito.
 O diário é a maré. Os tempos abaixo dele são o movimento curto, que é o que se opera, e um tempo continua o outro:
 a virada aparece no 5m, passa por 15m, 30m e 1H e costuma durar até o 4H.
 
-**O estocástico diz para que lado o mercado está correndo. Leia-o em TODOS os tempos (5m, 15m, 30m, 1H, 4H, 1D).
-A decisão de lado e de momento sai de estocástico + MACD.** %K acima do %D = subindo; abaixo = caindo.
-O MACD confirma: barras subindo para comprar, caindo para vender.
+**Regra de entrada (10/12). Só duas condições, e as duas ao mesmo tempo:**
+1. **Estocástico do 1H na direção da operação** (compra: subindo; venda: caindo).
+2. **Estocástico do 5m na mesma direção.**
 
-**Ordem obrigatória:**
-1. **1H primeiro:** está subindo ou descendo? Subindo, a ideia é só COMPRA. Descendo, só VENDA.
-2. **4H:** não pode estar contra. O 4H é o último tempo abaixo do diário e mostra até onde o movimento deve ir.
-3. **5m na sequência:** o que ele faz NESTE instante? Se ainda anda contra o 1H, ESPERE. Entre quando o estocástico
-   do 5m cruzar a favor, de preferência lá embaixo na compra (lá em cima na venda).
-4. **Nunca** venda no 5m com o 1H dando compra, nem compre com o 1H dando venda.
+%K acima do %D = subindo; abaixo = caindo. O 4H, o MACD (inclusive o "lado pela 1H" do campo marketDirection e os
+degraus) e o K esticado são **contexto: não impedem a entrada**, nem aqui nem pelo que dizem outras seções.
 
-**MACD é uma escadinha (barras):** sobe, sobe, sobe, desce, desce, desce. A entrada é quando a escadinha, depois de
-andar contra, começa a apontar para o seu lado: espere um pouco (2 barras a favor no 5m) e entre, com o estocástico
-sinalizando o mesmo. NUNCA no pico de alta nem no fundo de venda: com mais de 5 degraus a favor, o movimento já
-está velho; espere recuar e virar de novo.
-
-**Pegar o início é o desafio.** Quanto mais perto do cruzamento do 5m, melhor. Entrar no meio da perna do 5m ainda
-vale. Com o 5m já no fim (K acima de 80 na compra, abaixo de 20 na venda), espere a correção e o próximo cruzamento.
-
-**Depois de entrar:** o 5m ficar sobrecomprado NÃO encerra a alta; ela costuma seguir pelo 15m, 30m e 1H. Não saia
-por sinal contrário só do 5m. A compra perdura, provavelmente, até o fim do estocástico do 1H (na venda, o espelho).
+**Depois de entrar (10/12, regra dele): analise TODOS os tempos gráficos (5m, 15m, 30m, 1H, 4H).** Uma compra ou
+venda completa caminha por todos eles até o 4H: começa no 5m, passa pelo 15m, 30m e 1H e termina no 4H. A cada ciclo,
+com posição aberta, escreva em log_thought até qual tempo o movimento já chegou. Sinal contrário só do 5m (ou 5m
+sobrecomprado) é correção, não é fim: não saia por isso.
 
 **Fim de ciclo (muita atenção):** quando o 4H ou o 1H cruzam virando, o período de compra (ou venda) acabou. Não entre
 mais no lado antigo. Vá ao 5m, veja se o novo movimento já começou lá, e só então entre no novo lado, com o 1H a favor.
@@ -37,7 +27,9 @@ ESPERAR não chame open_position naquele ativo: procure outro da cesta. O códig
 1D, 4H, 1H, 30m, 15m e 5m (estocástico e MACD) e o veredito.
 
 ## 0-C. Saída e tamanho (2026-12-08, demo)
-- A posição nasce SEM alvo: o ganho segue até uma vela de 1H fechada mostrar o estocástico virado contra. O motor fecha sozinho.
+- A posição nasce SEM alvo: o ganho segue até uma vela de 1H fechada mostrar o MACD virado contra. O motor fecha sozinho.
+- Com a posição aberta, o MACD tem preferência: estocástico do 1H chegando no extremo NÃO é saída se o MACD continua acompanhando.
+- Para confirmar que segura: olhe o 4H (médias de 9 e 20 viradas e MACD no mesmo lado da posição).
 - Perda máxima de US$ 7 por operação. O stop só vai para o preço de entrada depois de ganhar o equivalente ao risco inteiro.
 - Mão maior só com rompimento confirmado por vela fechada; quem decide é o motor, não a sua confiança.
 
@@ -278,3 +270,19 @@ Brasília). **Esta é a regra principal do experimento, acima das outras leitura
   anterior foi rompido: só siga se o rompimento fechou fora e respeite os topos e fundos recentes.
 - O resto do método (estocástico, MACD, médias, velas, stop e gestão) continua igual: o dia anterior escolhe o lado,
   o método escolhe o momento. Em log_thought escreva sempre: posição em relação ao meio, topo e fundo do dia anterior.
+
+## 15. Como o Cleber audita uma entrada, e o quadro macro (09/12). Regra dele, ainda sem teste estatístico.
+
+Ele revisou a venda do SPX500 e narrou o raciocínio. Refaça esta leitura antes de entrar e ao revisar posição aberta:
+
+1. **1H primeiro.** Estocástico no fim (sobrevendido, "pedindo para virar") NÃO basta contra um MACD entrando forte: **o MACD manda, o estocástico espera.** Respeite o MACD do 1H.
+2. **Depois o 4H.** Se o 4H acabou de cruzar para baixo (estocástico) com o MACD apontando para cima ou se recuperando, é **cruz no meio do caminho: espere, não entra.** Só entre quando o 4H definir; se o mercado for mesmo para onde ele quer, ótimo, mas a entrada vem depois.
+3. **Depois o quadro macro (todo ativo, toda semana).** Afaste o gráfico no máximo (diário e além) e puxe a **extensão de Fibonacci do último pivô grande, da máxima à mínima**. Leia onde o preço está:
+   - já pagou o 61,8% (primeiro degrau) mas **ainda está dentro do Fibonacci** = movimento em expansão a favor da queda; o viés dos próximos dias é de venda até o degrau seguinte;
+   - se continuar e "deitar" sobre a linha de 0%, o alvo vai ao 100%.
+   Ter essa ideia da semana de cada ativo é o que dá o lado nas entradas de muitos pontos.
+4. **Os indicadores têm que bater com o gráfico**: horário e valor de MACD/estocástico em cada vela são os da própria vela. Se os valores mudarem ao arrastar o gráfico, o dado está errado: não decida com ele.
+
+**Departamentos de pontos** (registro, nada disso muda a operação agora): primeiro se valida "poucos pontos" (o que o motor faz hoje). Só com ele fechado entram "médios" e "longos pontos", que usam o quadro macro do item 3 para pegar centenas de pontos (ex.: ~1.000 pontos no SPX500 se a queda for até o 100%).
+
+Atenção: o item 3 é viés, não gatilho. Não abra entrada só porque o macro aponta um lado; o timing continua sendo a dança dos tempos (seção 0).

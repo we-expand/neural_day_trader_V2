@@ -1,12 +1,9 @@
-// 2026-12-08 (regra do Cleber, "a dança dos tempos gráficos"): 4H não contraria, 1H dá o lado, 5m dá o instante.
+// 2026-12-08 (regra do Cleber, "a dança dos tempos gráficos"): 1H dá o lado, 5m dá o instante.
 // Estocástico 5,3,3, o mesmo do MT5 dele. Funções puras; quem busca as velas é tools.ts. Texto: METODO_OPERACIONAL seção 0.
 
 export interface DanceCandle { high: number; low: number; close: number }
 /** macd = barras do MT5 (linha EMA12-EMA26) contra a barra anterior; null quando não há velas suficientes. */
 export interface DanceReading { k: number; d: number; dir: "SUBINDO" | "CAINDO"; cruzouAgora: boolean; macd: "SUBINDO" | "CAINDO" | null; degraus: number }
-/** Escadinha do MACD no 5m: entra depois da virada confirmada (2 barras) e antes do pico (até 5). */
-export const DEGRAUS_MIN = 2;
-export const DEGRAUS_MAX = 5;
 export type DanceTf = "5m" | "15m" | "30m" | "1H" | "4H" | "1D";
 export type DanceReadings = Partial<Record<DanceTf, DanceReading | null>>;
 
@@ -51,33 +48,16 @@ export function readDance(candles: DanceCandle[] | null | undefined): DanceReadi
   };
 }
 
-/**
- * expansao = true: o mercado rompeu topo/fundo e anda na perna de Fibonacci a favor (fibCorridor). Nessa situacao o
- * estocastico fica sobrecomprado/sobrevendido e o MACD passa do degrau: essas travas de "fim da perna" e "pico" sao
- * as que barram o rompimento. Mantemos a direcao em todos os tempos (1H, 4H, 5m) e o MACD do 1H e do 5m; soltamos
- * so os checks de exaustao (degraus do MACD e K extremo no 5m). O alvo e o degrau de Fibonacci, decidido em tools.ts.
- */
-export function judgeDance(side: "LONG" | "SHORT", r: DanceReadings, opts: { expansao?: boolean } = {}): { ok: boolean; motivo: string } {
+/** 2026-12-10 (regra do Cleber): so o estocastico do 1H (lado) e o do 5m (instante). 4H e MACD sao contexto. */
+export function judgeDance(side: "LONG" | "SHORT", r: DanceReadings): { ok: boolean; motivo: string } {
   const want = side === "LONG" ? "SUBINDO" : "CAINDO";
-  for (const tf of ["1H", "4H", "5m"] as const) {
+  for (const tf of ["1H", "5m"] as const) {
     const x = r[tf];
     if (!x) return { ok: false, motivo: `sem leitura do ${tf}: não se opera sem ver o tempo gráfico.` };
     if (x.dir !== want) {
-      const papel = tf === "1H" ? "o 1H dá o lado" : tf === "4H" ? "o 4H não pode estar contra" : "o 5m ainda não virou, espere o cruzamento";
+      const papel = tf === "1H" ? "o 1H dá o lado" : "o 5m ainda não virou, espere o cruzamento";
       return { ok: false, motivo: `${side} recusado: estocástico do ${tf} está ${x.dir} (${x.k}/${x.d}); ${papel}.` };
     }
-  }
-  for (const tf of ["1H", "5m"] as const) {
-    const m = r[tf]!.macd;
-    if (m !== want) return { ok: false, motivo: `${side} recusado: barras do MACD do ${tf} ${m ? "estão " + m : "sem leitura"}; o MACD não confirma o estocástico.` };
-  }
-  if (opts.expansao) return { ok: true, motivo: "" };
-  const degraus = r["5m"]!.degraus;
-  if (degraus < DEGRAUS_MIN) return { ok: false, motivo: `${side} recusado: o MACD do 5m acabou de virar (1 barra). Espere o próximo degrau.` };
-  if (degraus > DEGRAUS_MAX) return { ok: false, motivo: `${side} recusado: o MACD do 5m já subiu ${degraus} degraus a favor (perto do pico). Espere recuar e virar de novo.` };
-  const k5 = r["5m"]!.k;
-  if (side === "LONG" ? k5 >= 80 : k5 <= 20) {
-    return { ok: false, motivo: `${side} recusado: o 5m já está no fim da perna (K=${k5}). Espere a correção e o próximo cruzamento.` };
   }
   return { ok: true, motivo: "" };
 }

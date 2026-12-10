@@ -1398,11 +1398,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 2026-12-08 (regra do Cleber): dança dos tempos. Recusa direta, fora do gateResult: nenhum modo (expansão,
       // só-LLM, reversão, FOMC) libera. Única trava que vale também no DEMO (pedido do Cleber, 08/12). Desliga com MT5_DANCE_GATE=false.
       if (process.env.MT5_DANCE_GATE !== "false") {
-        // 2026-12-09 (pedido do Cleber, rompimento): com o corredor de Fibonacci a favor e validado (expansionReleaseActive),
-        // a dança solta so as travas de exaustao (degraus do MACD e K extremo); direcao em 1H/4H/5m continua valendo.
-        // Rollback: MT5_DANCE_EXPANSION_RELEASE=false.
-        const danceExpansao = expansionReleaseActive && process.env.MT5_DANCE_EXPANSION_RELEASE !== "false";
-        const dance = judgeDance(side as "LONG" | "SHORT", await getDanceReadings(symbol), { expansao: danceExpansao });
+        const dance = judgeDance(side as "LONG" | "SHORT", await getDanceReadings(symbol));
         if (!dance.ok) {
           console.log(`[VETO-DANCA] ${symbol} ${side}: ${dance.motivo}`);
           return { error: `BLOQUEADO (dança dos tempos): ${dance.motivo}` };
