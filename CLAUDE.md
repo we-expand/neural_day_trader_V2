@@ -15,6 +15,10 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-10, 10:33] Entrada agora exige MACD do 1H e 5m fora do extremo (vendeu US30 no fundo, −US$15,51); candles incompletos e mola do gráfico consertados (`31b524c3d`), motor reiniciado; falta conferir na tela, stop pulado por salto de preço segue em aberto.** Detalhe: [SESSAO_2026-12-10_CANDLES_PICOTADOS_MOLA_E_MACD_1H_NA_ENTRADA.md](SESSAO_2026-12-10_CANDLES_PICOTADOS_MOLA_E_MACD_1H_NA_ENTRADA.md).
+
+**[2026-12-10, 08:39] Regra de entrada: 1H sobrevendido (≤20) é só compra, sobrecomprado (≥80) só venda, no meio vale a direção do 1H; 5m dá o instante (`4d7bee810`, motor reiniciado). Boleta, candle com mola e ordem manual no preço do botão, nada conferido na tela.** Detalhe: [SESSAO_2026-12-10_BOLETA_CANDLE_PRECO_DO_BOTAO_E_1H_MANDA_O_LADO.md](SESSAO_2026-12-10_BOLETA_CANDLE_PRECO_DO_BOTAO_E_1H_MANDA_O_LADO.md).
+
 **[2026-12-10, manhã] Dança dos tempos agora exige só estocástico de 1H e 5m (`85266cbd4`); DEMO segue sem alvo, em teste: julgar na 10ª fechada.** Detalhe: [SESSAO_2026-12-10_REGRA_DA_DANCA_SIMPLIFICADA_E_SEM_ALVO.md](SESSAO_2026-12-10_REGRA_DA_DANCA_SIMPLIFICADA_E_SEM_ALVO.md).
 
 **[2026-12-10] IA sem entradas (29 de 29 vetadas pela dança, ciclo de ~15 min): varredura da dança a cada 1 min (`danceScanner.ts`) e notícias na análise focada (`5aed0f983`); no ar 07:21, nenhuma liberação ainda.** Detalhe: [SESSAO_2026-12-10_IA_SEM_ENTRADAS_VARREDURA_DA_DANCA_E_NOTICIAS.md](SESSAO_2026-12-10_IA_SEM_ENTRADAS_VARREDURA_DA_DANCA_E_NOTICIAS.md).
