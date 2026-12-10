@@ -1,7 +1,7 @@
 import React from 'react';
-import { Bell, LogOut, Search, ShieldCheck, AlertTriangle, User, Loader2, Menu } from 'lucide-react';
-import { useTradingContext } from '../../contexts/TradingContext';
+import { Bell, LogOut, Search, ShieldCheck, AlertTriangle, User, Menu } from 'lucide-react';
 import { useUserProfile } from '../../hooks/useUserProfile';
+import { useActiveSessionMode } from '../../hooks/useActiveSessionMode';
 import { BrokerConnectionStatus } from '../BrokerConnectionStatus';
 
 interface HeaderProps {
@@ -17,16 +17,13 @@ export const Header: React.FC<HeaderProps> = ({ currentView, isAdmin, onLogout, 
   // TradingContext (fonte de verdade real: `broker_credentials`, mesma que
   // o llm-active-brain usa) -- usado também pelo toggle do AITrader.tsx,
   // pra não duplicar polling nem ter 2 lógicas de desconexão divergentes.
-  const { isLiveConnected, isDisconnectingLive, disconnectLive } = useTradingContext();
+  // 2026-12-09: o badge mostra o modo da SESSÃO da IA (ai_sessions.execution_mode),
+  // a mesma fonte de verdade do motor e do seletor do AI Trader. Conta conectada
+  // na corretora sozinha não torna o badge REAL.
   const { fullName, profile, avatarUrl } = useUserProfile();
-  const isLive = isLiveConnected;
-  const disconnecting = isDisconnectingLive;
-
-  const handleDisconnect = async () => {
-    if (isDisconnectingLive) return;
-    if (!window.confirm('Desconectar a conta real da corretora? Nenhuma posição já aberta será fechada — só a capacidade de enviar ordem nova é removida.')) return;
-    await disconnectLive();
-  };
+  const { mode: sessionMode } = useActiveSessionMode();
+  const isLive = sessionMode === 'REAL';
+  const badgeLabel: Record<string, string> = { REAL: 'REAL', DEMO: 'DEMO', NONE: 'SEM SESSÃO', ERROR: 'MODO ?' };
 
   const getViewTitle = (view: string) => {
     switch (view) {
@@ -60,20 +57,17 @@ export const Header: React.FC<HeaderProps> = ({ currentView, isAdmin, onLogout, 
             <Menu className="w-5 h-5" />
           </button>
         )}
-        {/* Execution Mode Badge -- clicável só quando LIVE, pra desconectar */}
-        <button
-          type="button"
-          onClick={isLive ? handleDisconnect : undefined}
-          disabled={!isLive || disconnecting}
-          title={isLive ? 'Clique pra desconectar da corretora real' : undefined}
-          className={`flex items-center gap-2 px-3 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${
+        {/* Modo da sessão da IA (somente leitura aqui; a troca é no painel AI Trader) */}
+        <span
+          title={sessionMode === 'REAL' ? 'Sessão da IA em modo REAL (troque no painel AI Trader)' : 'Modo da sessão da IA (troque no painel AI Trader)'}
+          className={`flex items-center gap-2 px-3 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${
             isLive
-            ? 'bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 cursor-pointer'
-            : 'bg-amber-500/10 border border-amber-500/30 text-amber-400 cursor-default'
+            ? 'bg-red-500/10 border border-red-500/30 text-red-400'
+            : 'bg-amber-500/10 border border-amber-500/30 text-amber-400'
         }`}>
-            {disconnecting ? <Loader2 className="w-3 h-3 animate-spin" /> : isLive ? <AlertTriangle className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
-            {disconnecting ? 'Desconectando...' : isLive ? 'LIVE' : 'DEMO'}
-        </button>
+            {isLive ? <AlertTriangle className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
+            {badgeLabel[sessionMode] ?? sessionMode}
+        </span>
       </div>
       
       {/* Right: Actions & Profile */}
