@@ -537,6 +537,7 @@ import { MobileChartMenu, type DrawingItem } from '@/app/components/chart/mobile
 import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
 import { OpenPositionsSummary } from './chart/OpenPositionsSummary';
 import { createCandleSpring } from './chart/candleSpring';
+import { reconcileCandles } from './chart/reconcileCandles';
 
 // 🚀 PERF 2026-09-23 (Cleber: "gráfico demora demais pra entrar"): teto de
 // candles pedido só na 1ª pintura de um símbolo/timeframe — cabe numa única
@@ -7184,9 +7185,13 @@ export function ChartView({
             hasAppliedFullDatasetRef.current = true;
             forceFullReloadAfterReplayRef.current = false;
           } else {
-            const incremental = candles.filter(c => c.timestamp >= lastAppliedCandleTimestampRef.current);
-            incremental.forEach(c => chart.updateData(c));
-            console.log('[ChartView] 🔄 chart.updateData incremental:', incremental.length, 'vela(s) — sem reset de viewport');
+            const hasLiveTick = Date.now() - lastPriceTickAtRef.current < 10_000;
+            if (!reconcileCandles(chart, candles, hasLiveTick)) {
+              const scroll = readChartScrollPosition(chart);
+              applyNewDataKeepingDrawings(chart, userDrawingOverlayIdsRef.current, candles, () => {
+                if (scroll) applyChartScrollPosition(chart, scroll.anchorTimestamp, scroll.anchorX);
+              });
+            }
           }
           lastAppliedCandleTimestampRef.current = lastCandle.timestamp;
           hasEverRenderedCandlesRef.current = true;

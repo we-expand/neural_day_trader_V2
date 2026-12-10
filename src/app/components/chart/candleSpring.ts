@@ -12,7 +12,11 @@ export interface SpringCandle {
   volume?: number;
 }
 
-const STIFFNESS = 18; // rad/s -- assenta em ~300 ms, bem antes do próximo tick
+// A mola se estica pelo intervalo entre ticks: o candle segue em movimento até o próximo preço
+// chegar, em vez de pular em 300 ms e ficar parado.
+const SETTLE_RADIANS = 5; // ~96% do caminho percorrido
+const MIN_STIFFNESS = 3.5;
+const MAX_STIFFNESS = 12;
 
 export function createCandleSpring(apply: (candle: SpringCandle) => void) {
   let frame: number | null = null;
@@ -22,6 +26,8 @@ export function createCandleSpring(apply: (candle: SpringCandle) => void) {
   let high = 0;
   let low = 0;
   let last = 0;
+  let lastSetAt = 0;
+  let stiffness = MIN_STIFFNESS;
 
   const cancel = () => {
     if (frame !== null) cancelAnimationFrame(frame);
@@ -34,10 +40,11 @@ export function createCandleSpring(apply: (candle: SpringCandle) => void) {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     const x = close - target.close;
-    const temp = (velocity + STIFFNESS * x) * dt;
-    const decay = Math.exp(-STIFFNESS * dt);
-    velocity = (velocity - STIFFNESS * temp) * decay;
-    close = target.close + (x + temp) * decay;
+    const temp = (velocity + stiffness * x) * dt;
+    const decay = Math.exp(-stiffness * dt);
+    velocity = (velocity - stiffness * temp) * decay;
+    // Com velocidade herdada numa reversão, não deixa sair dos preços que existiram.
+    close = Math.min(target.high, Math.max(target.low, target.close + (x + temp) * decay));
 
     const eps = Math.abs(target.close) * 1e-6;
     if (Math.abs(close - target.close) <= eps && Math.abs(velocity) <= eps * 10) {
@@ -67,8 +74,12 @@ export function createCandleSpring(apply: (candle: SpringCandle) => void) {
         velocity = 0;
       }
       target = next;
+      const now = performance.now();
+      const interval = (now - lastSetAt) / 1000;
+      lastSetAt = now;
+      stiffness = Math.min(MAX_STIFFNESS, Math.max(MIN_STIFFNESS, SETTLE_RADIANS / interval));
       if (frame === null) {
-        last = performance.now();
+        last = now;
         frame = requestAnimationFrame(step);
       }
     },
