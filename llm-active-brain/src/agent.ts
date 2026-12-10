@@ -1289,20 +1289,20 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         `ANALISE DE PMI #${cycle} (${focus.trigger}). O PMI foi divulgado e o mercado toma direção. Sua cesta neste ciclo é SÓ ${focus.symbol} (preço ${focus.price}).${pmiBlock}\n` +
         `Faça: list_open_positions, get_mt5_quote de ${focus.symbol}, e decida: se um candle de 5m JÁ FECHOU além da resistência (LONG) ou do suporte (SHORT), ` +
         `abra com setupType="PMI_REACAO" (stop/alvo pela 1H, pontos médios/grandes). Sem rompimento fechado, não antecipe: stop com o motivo em 1 frase. ` +
-        `Todas as outras travas de risco continuam valendo.${stopSummary}${strategyDirective}`;
+        `Todas as outras travas de risco continuam valendo.${stopSummary}${strategyDirective}${economicCalendarBlock}${vixBlock}${newsBlock}`;
     } else if (focus && focus.trigger.startsWith("DANCA_")) {
       const lado = focus.trigger === "DANCA_SO_COMPRA" ? "LONG" : "SHORT";
       userMessage =
         `ENTRADA LIBERADA PELA DANCA DOS TEMPOS #${cycle}: ${focus.symbol} (preco ${focus.price}). O codigo ja conferiu 4H, 1H e 5m: ` +
         `o lado e SOMENTE ${lado}; o lado contrario sera recusado. Sua cesta neste ciclo e SO ${focus.symbol}. Faca: list_open_positions, ` +
         `get_mt5_quote de ${focus.symbol} e open_position ${lado}, a menos que haja um impedimento concreto (nesse caso, stop com o motivo em 1 frase). ` +
-        `A janela e curta: decida ja, sem resumos longos. Todas as travas de risco continuam valendo.${stopSummary}${strategyDirective}`;
+        `A janela e curta: decida ja, sem resumos longos. Todas as travas de risco continuam valendo.${stopSummary}${strategyDirective}${economicCalendarBlock}${vixBlock}${newsBlock}`;
     } else if (focus) {
       userMessage =
         `ANALISE RAPIDA DE GATILHO #${cycle}. O vigia mecanico detectou em ${focus.symbol}: ${focus.trigger} ` +
         `(preco ${focus.price}). Sua cesta neste ciclo e SO ${focus.symbol}. Faca: list_open_positions, ` +
         `get_mt5_quote de ${focus.symbol}, e decida rapido -- open_position se houver confluencia real (respeitando todas as regras), ` +
-        `senao stop com o motivo em 1 frase. Seja breve: sem resumos longos.${stopSummary}${strategyDirective}`;
+        `senao stop com o motivo em 1 frase. Seja breve: sem resumos longos.${stopSummary}${strategyDirective}${economicCalendarBlock}${vixBlock}${newsBlock}`;
     } else
     userMessage =
       `Ciclo #${cycle}. Comece checando suas posicoes abertas.${stopSummary}` +

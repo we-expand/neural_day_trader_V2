@@ -119,7 +119,7 @@ export function formatNewsBlock(briefing: MarketNewsBriefing): string {
   for (const h of briefing.headlines) byCategory[h.category]?.push(h);
   const lines: string[] = [];
   for (const cat of ["macro", "crypto", "forex"] as const) {
-    const items = byCategory[cat].slice(0, 4);
+    const items = byCategory[cat]; // 10/12 (Cleber): todas as manchetes que o endpoint devolver, sem corte de 4 por categoria
     if (items.length === 0) continue;
     const label = cat === "macro" ? "Macro/EUA" : cat === "crypto" ? "Cripto" : "Forex";
     lines.push(`${label}: ${items.map((h) => `"${h.title}" (${h.source}, há ${ageLabel(h.timestamp)})`).join(" | ")}`);
