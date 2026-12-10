@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, ShieldAlert, Loader2, Link2Off, Settings2, X, Z
 import { toast } from 'sonner';
 
 import { useTradingContext } from '../../contexts/TradingContext';
+import { OpenPositionsSummary } from '../chart/OpenPositionsSummary';
 import { getAssetBySymbol } from '../../config/assetDatabase';
 import { getContractSpec } from '../../../config/contractSpecs';
 import { formatPrice } from '../../utils/priceFormatter';
@@ -153,23 +154,14 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
     if (editingPendingId === orderId) setEditingPendingId(null);
   }
 
-  // 🛡️ Posições abertas em OUTRO símbolo — a linha/overlay de posição só pode
-  // ser desenhada no gráfico do próprio símbolo (não tem como sobrepor num
-  // preço de outro ativo), então trocar de ativo (ou logar de novo com o
-  // símbolo salvo diferente do da posição) faz a representação visual sumir
-  // mesmo a posição continuando real e aberta (Dashboard/Supabase confirmam).
-  // Isso por si só não é bug, mas ficar sem NENHUM indício de que existe
-  // risco aberto em outro lugar é inaceitável num app de trading — este
-  // alerta garante que o usuário nunca perde essa visibilidade, não importa
-  // em qual símbolo o gráfico esteja.
-  const otherSymbolPositionsBySymbol = useMemo(() => {
-    const bySymbol = new Map<string, number>();
-    for (const o of activeOrders) {
-      if (o.symbol === symbol) continue;
-      bySymbol.set(o.symbol, (bySymbol.get(o.symbol) || 0) + 1);
-    }
-    return Array.from(bySymbol.entries()).map(([sym, count]) => ({ symbol: sym, count }));
-  }, [activeOrders, symbol]);
+  // 🛡️ Total das posições abertas (todos os ativos): a linha no gráfico só existe
+  // no ativo da própria posição, então a boleta é onde o risco aberto em outro
+  // símbolo continua visível (borda âmbar) e a um clique de distância.
+  // Cada informação uma vez só: com uma única posição, deste ativo, a linha dela
+  // abaixo já diz tudo e o total não aparece.
+  const openSummary = (activeOrders.length > 1 || activeOrders.some((o) => o.symbol !== symbol)) && (
+    <OpenPositionsSummary orders={activeOrders} selectedSymbol={symbol} onSelectSymbol={setSelectedAsset} />
+  );
 
   // 🆕 2026-10-15: stop numa posição JÁ aberta (a linha desenhada no gráfico não é ordem -- ver setOpenPositionStop).
   const [stopEditId, setStopEditId] = useState<string | null>(null);
@@ -811,8 +803,8 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
           </div>
         )}
 
+        {openSummary}
         <div className="max-h-28 overflow-y-auto">
-          {/* Avisos "posição aberta em X" saíram do celular: o resumo ABERTAS logo abaixo já lista e navega. */}
           {symbolPositions.map((pos) => {
             const pnl = pos.currentProfit ?? 0;
             return (
@@ -854,18 +846,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
         className="inline-flex flex-col bg-black/90 backdrop-blur-sm border border-white/10 rounded-lg overflow-hidden shadow-2xl select-none"
         data-testid="order-ticket-compact"
       >
-        {otherSymbolPositionsBySymbol.map(({ symbol: otherSymbol, count }) => (
-          <button
-            key={otherSymbol}
-            type="button"
-            onClick={() => setSelectedAsset(otherSymbol)}
-            className="flex items-center justify-between gap-2 px-2.5 py-1 text-[9px] font-bold text-amber-200 bg-amber-500/20 hover:bg-amber-500/30 border-b border-amber-500/30 transition-colors text-left"
-            title={`Você tem ${count} posição(ões) aberta(s) em ${otherSymbol} — clique para ver`}
-          >
-            <span>⚠ {count > 1 ? `${count}x` : ''} posição aberta em {otherSymbol}</span>
-            <span className="underline shrink-0">ver</span>
-          </button>
-        ))}
+        {openSummary}
         <div className="flex items-center justify-between gap-3 px-2.5 py-1.5 border-b border-white/5 bg-white/[0.02]">
           <span className="text-[10px] font-black text-white tracking-tight">{symbol}</span>
           <div className="flex items-center gap-1.5">
@@ -986,18 +967,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
 
   return (
     <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : 'rounded-xl overflow-hidden shadow-2xl border-2 border-white/10'} data-testid="order-ticket-expanded">
-      {otherSymbolPositionsBySymbol.map(({ symbol: otherSymbol, count }) => (
-        <button
-          key={otherSymbol}
-          type="button"
-          onClick={() => setSelectedAsset(otherSymbol)}
-          className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[10px] font-bold text-amber-200 bg-amber-500/20 hover:bg-amber-500/30 border-b border-amber-500/30 transition-colors text-left"
-          title={`Você tem ${count} posição(ões) aberta(s) em ${otherSymbol} — clique para ver`}
-        >
-          <span>⚠ {count > 1 ? `${count}x` : ''} posição aberta em {otherSymbol}</span>
-          <span className="underline shrink-0">ver</span>
-        </button>
-      ))}
+      {openSummary}
       <div className={`flex bg-gradient-to-br from-neutral-950 to-black ${dock ? 'flex-col' : ''}`}>
       {/* Navegação de tipo de ordem — mesmo padrão da lista lateral do MT5 */}
       <div className={dock ? 'grid grid-cols-2 border-b border-white/10 bg-black/40' : 'w-[168px] border-r border-white/10 bg-black/40 py-2 shrink-0'}>

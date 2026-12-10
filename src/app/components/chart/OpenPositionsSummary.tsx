@@ -3,7 +3,7 @@ import type { TradeVisual } from '@/app/types/tradingState';
 import { getAssetBySymbol } from '@/app/config/assetDatabase';
 
 /**
- * 2026-12-02 (pedido do Cleber): painel no Gráfico com o TOTAL das operações
+ * 2026-12-02 (pedido do Cleber), dentro da boleta desde 12-10: TOTAL das operações
  * abertas no momento — todas, não só as do símbolo exibido. Lê o mesmo
  * `activeOrders` que desenha as linhas de posição (fonte única: P&L vem de
  * `currentProfit`, já calculado em useApexLogic.ts; nada é recalculado aqui).
@@ -13,8 +13,6 @@ interface Props {
   orders: TradeVisual[];
   selectedSymbol: string;
   onSelectSymbol: (symbol: string) => void;
-  /** Celular: no fluxo da página, largura total, nunca por cima do gráfico. */
-  inline?: boolean;
 }
 
 interface Row {
@@ -29,7 +27,7 @@ interface Row {
 const usd = (v: number) =>
   `${v >= 0 ? '+' : '-'}$${Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol, inline = false }: Props) {
+export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol }: Props) {
   const [expanded, setExpanded] = useState(false);
 
   const { rows, total } = useMemo(() => {
@@ -57,13 +55,14 @@ export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol, i
   const pnlColor = (v: number) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-red-400' : 'text-slate-300');
 
   return (
-    <div className={inline
-      ? 'relative z-[60] shrink-0 select-none border-b border-gray-800 bg-[#0a0a0a] text-[11px] text-slate-300'
-      : 'absolute left-2 top-2 z-[55] select-none rounded-md border border-gray-700/80 bg-black/80 text-[11px] text-slate-300 shadow-lg backdrop-blur-sm'}>
+    // `contain:inline-size`: o resumo nunca alarga a boleta recolhida, quebra linha dentro dela.
+    <div className={`w-full shrink-0 select-none border-b bg-[#0a0a0a] text-[10px] text-slate-300 [contain:inline-size] ${
+      orders.some((o) => o.symbol !== selectedSymbol) ? 'border-amber-500/50' : 'border-white/10'
+    }`}>
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className={`flex items-center gap-3 px-2.5 py-1.5 hover:bg-white/5 ${inline ? 'w-full' : ''}`}
+        className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 text-left hover:bg-white/5"
         title="Total das operações abertas (todos os ativos)"
       >
         <span className="font-bold tracking-wider text-slate-400">ABERTAS</span>
@@ -80,17 +79,17 @@ export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol, i
       </button>
 
       {expanded && (
-        <div className="border-t border-gray-700/80 px-2.5 py-1.5">
+        <div className="overflow-x-auto border-t border-gray-700/80 px-2.5 py-1.5">
           {rows.length === 0 ? (
             <div className="py-1 text-slate-500">Nenhuma operação aberta.</div>
           ) : (
             <table className="w-full">
               <thead>
                 <tr className="text-[10px] text-slate-500">
-                  <th className="pr-3 text-left font-normal">Ativo</th>
-                  <th className="pr-3 text-right font-normal">Qtd</th>
-                  <th className="pr-3 text-right font-normal">Lado</th>
-                  <th className="pr-3 text-right font-normal">Lote</th>
+                  <th className="pr-2 text-left font-normal">Ativo</th>
+                  <th className="pr-2 text-right font-normal">Qtd</th>
+                  <th className="pr-2 text-right font-normal">Lado</th>
+                  <th className="pr-2 text-right font-normal">Lote</th>
                   <th className="text-right font-normal">P&amp;L</th>
                 </tr>
               </thead>
@@ -102,23 +101,23 @@ export function OpenPositionsSummary({ orders, selectedSymbol, onSelectSymbol, i
                     className={`cursor-pointer hover:bg-white/5 ${r.symbol === selectedSymbol ? 'text-white' : ''}`}
                     title={`Abrir ${r.symbol} no gráfico`}
                   >
-                    <td className="pr-3 font-semibold">{r.symbol}</td>
-                    <td className="pr-3 text-right">{r.count}</td>
-                    <td className="pr-3 text-right">
+                    <td className="pr-2 font-semibold">{r.symbol}</td>
+                    <td className="pr-2 text-right">{r.count}</td>
+                    <td className="pr-2 text-right">
                       {r.longs > 0 && <span className="text-emerald-400">▲{r.longs} </span>}
                       {r.shorts > 0 && <span className="text-red-400">▼{r.shorts}</span>}
                     </td>
-                    <td className="pr-3 text-right">{r.lots.toFixed(2)}</td>
+                    <td className="pr-2 text-right">{r.lots.toFixed(2)}</td>
                     <td className={`text-right font-semibold ${pnlColor(r.pnl)}`}>{usd(r.pnl)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="border-t border-gray-700/80 font-bold">
-                  <td className="pr-3 pt-1">Total</td>
-                  <td className="pr-3 pt-1 text-right">{total.count}</td>
-                  <td className="pr-3 pt-1 text-right" />
-                  <td className="pr-3 pt-1 text-right">{total.lots.toFixed(2)}</td>
+                  <td className="pr-2 pt-1">Total</td>
+                  <td className="pr-2 pt-1 text-right">{total.count}</td>
+                  <td className="pr-2 pt-1 text-right" />
+                  <td className="pr-2 pt-1 text-right">{total.lots.toFixed(2)}</td>
                   <td className={`pt-1 text-right ${pnlColor(total.pnl)}`}>{usd(total.pnl)}</td>
                 </tr>
                 <tr className="text-[10px] text-slate-500">

@@ -8710,8 +8710,9 @@ export function ChartView({
                 BOLETA
               </button>
             )}
-            {activeOrders.length > 0 && (
-              <OpenPositionsSummary inline orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />
+            {/* Com a boleta aberta o total já está dentro dela. */}
+            {!mobileTicketOpen && activeOrders.length > 0 && (
+              <OpenPositionsSummary orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />
             )}
           </>
         )}
@@ -9269,9 +9270,6 @@ export function ChartView({
             )}
             </div>
 
-            {/* 2026-12-02: total das operações abertas (todos os ativos). Irmão do
-                container da klinecharts, nunca filho (mesmo motivo dos chips). */}
-            {!isPhone && <OpenPositionsSummary orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />}
             {isPhone && !mobileMenuOpen && <MobileChartAdjustButton onClick={() => setMobileMenuOpen(true)} />}
 
             {/* 🐛 FIX 2026-09-02: antes o gráfico ficava mudo (canvas em branco, sem
