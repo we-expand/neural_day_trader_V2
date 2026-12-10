@@ -273,6 +273,8 @@ export const config = {
   // 2026-12-08 (Cleber): no DEMO a posicao nasce SEM alvo e sai quando uma vela de 1H fechada depois da entrada
   // mostrar o MACD virado contra (stop e breakeven continuam; sem trailing). Real mantem o alvo na corretora.
   mt5RunUntil1hTurn: process.env.MT5_RUN_UNTIL_1H_TURN === "true",
+  // 2026-12-10 (Cleber): entrada de rompimento sai no primeiro degrau de Fibonacci (61,8%); a virada do MACD do 1H continua valendo. Rollback: MT5_EXIT_AT_FIRST_FIB=false.
+  mt5ExitAtFirstFib: process.env.MT5_EXIT_AT_FIRST_FIB !== "false",
   // 2026-12-08 (Cleber): mao maior so com rompimento confirmado por vela fechada, nunca pela confianca declarada.
   mt5HeavyOnlyOnBreakout: process.env.MT5_HEAVY_ONLY_ON_BREAKOUT === "true",
   mt5HardRiskUsd: Math.max(0, Number(process.env.MT5_HARD_RISK_USD ?? 0) || 0),

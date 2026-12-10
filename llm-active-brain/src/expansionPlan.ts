@@ -85,3 +85,9 @@ export function planExpansion(inp: ExpansionInput): ExpansionPlan {
     reducao: { price: Number(precoReducao.toFixed(4)), fracao: fracaoReducao },
   };
 }
+
+/** 10/12 (Cleber): no rompimento o ganho sai no PRIMEIRO degrau (61,8%). Preco do degrau, ou null se a entrada nao e de rompimento a favor ou o 61,8% ja ficou para tras. */
+export function firstFibExit(inp: ExpansionInput): number | null {
+  const plano = planExpansion(inp);
+  return plano.ativo && plano.alvo?.ratio === 0.618 ? plano.alvo.price : null;
+}

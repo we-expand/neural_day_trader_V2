@@ -18,7 +18,7 @@ import { linkDeskDecisionToTrade } from "./deskStore.js";
 import { estimateCommissionUsd } from "./commissionModel.js";
 import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
-import { planExpansion } from "./expansionPlan.js";
+import { planExpansion, firstFibExit } from "./expansionPlan.js";
 import { isLiveExecutionActive, isLiveSession, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 
 
@@ -3552,6 +3552,17 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         brokerPositionId = liveResult.brokerPositionId;
       }
       const regimeAtEntry = lastQuoteSnapshotBySymbol.get(symbol);
+      // 2026-12-10 (Cleber): no DEMO a posicao nasce sem alvo, exceto a de rompimento, que sai no 61,8%. So o alvo gravado muda; lote e travas nao.
+      let firstFibTarget: number | null = null;
+      if (config.mt5RunUntil1hTurn && config.mt5ExitAtFirstFib && !brokerPositionId) {
+        try {
+          const fib = await getFibLive(symbol);
+          firstFibTarget = firstFibExit({ side: side as "LONG" | "SHORT", entryPrice: realFillPrice, corridor: fib?.principal ?? null });
+          if (firstFibTarget != null) console.log(`[ALVO-FIB-618] ${symbol} ${side}: entrada de rompimento, saida no 61,8% em ${firstFibTarget.toFixed(4)}`);
+        } catch (err) {
+          console.warn(`[ALVO-FIB-618] ${symbol}: sem corredor agora, posicao segue sem alvo: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
       const tradeId = await openMt5Position({
         sessionId: session.sessionId,
         userId: session.userId,
@@ -3560,7 +3571,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         entryPrice: realFillPrice,
         amountUsd,
         stopLoss,
-        takeProfit: config.mt5RunUntil1hTurn && !brokerPositionId ? null : takeProfit,
+        takeProfit: config.mt5RunUntil1hTurn && !brokerPositionId ? firstFibTarget : takeProfit,
         reasoning,
         confidence,
         sessionAtEntry: regimeAtEntry?.session ?? null,
@@ -3623,7 +3634,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         lots,
         amount_usd: amountUsd,
         stop_loss: stopLoss,
-        take_profit: config.mt5RunUntil1hTurn && !brokerPositionId ? "sem alvo: sai quando o MACD do 1H virar" : takeProfit,
+        take_profit: config.mt5RunUntil1hTurn && !brokerPositionId ? (firstFibTarget ?? "sem alvo: sai quando o MACD do 1H virar") : takeProfit,
         risco_real_usd: Number(actualRiskUsd.toFixed(2)),
         retorno_projetado_usd: Number((amountUsd * takeProfitPct).toFixed(2)),
         retorno_limitado_pelo_teto_de_risco: rewardCappedByRisk,

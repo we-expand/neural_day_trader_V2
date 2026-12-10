@@ -32,6 +32,7 @@ ESPERAR não chame open_position naquele ativo: procure outro da cesta. O códig
 
 ## 0-C. Saída e tamanho (2026-12-08, demo)
 - A posição nasce SEM alvo: o ganho segue até uma vela de 1H fechada mostrar o MACD virado contra. O motor fecha sozinho.
+- Exceção, entrada de rompimento (10/12): o ganho sai no PRIMEIRO degrau de Fibonacci (61,8%), gravado pelo motor como alvo.
 - Com a posição aberta, o MACD tem preferência: estocástico do 1H chegando no extremo NÃO é saída se o MACD continua acompanhando.
 - Para confirmar que segura: olhe o 4H (médias de 9 e 20 viradas e MACD no mesmo lado da posição).
 - Perda máxima de US$ 7 por operação. O stop só vai para o preço de entrada depois de ganhar o equivalente ao risco inteiro.

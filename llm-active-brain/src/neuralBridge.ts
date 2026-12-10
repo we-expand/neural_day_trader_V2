@@ -1534,7 +1534,7 @@ export async function enforceMt5StopsAndTargets(
     if (process.env.MT5_MANUAL_ORDERS_AUTO_MANAGE !== "true" && (await isManualOrder(pos.id))) continue;
     // 2026-12-08 (Cleber): posicao sem alvo = o ganho segue ate o MACD do 1H virar; o MACD tem preferencia sobre o estocastico. So vale vela de 1H FECHADA depois da
     // entrada, para nao sair no mesmo instante por uma leitura que ja existia. Roda com a posicao ganhando ou perdendo.
-    const runUntil1h = config.mt5RunUntil1hTurn && !pos.broker_position_id && !(pos.take_profit != null && pos.take_profit > 0);
+    const runUntil1h = config.mt5RunUntil1hTurn && !pos.broker_position_id; // com ou sem alvo (61,8% no rompimento), a virada do 1H continua tirando
     if (runUntil1h && !quote.stale) {
       const c1h = await getDeepCandles(pos.symbol, "1H").catch(() => null);
       const openMs = (t: number) => (t < 1e12 ? t * 1000 : t);
