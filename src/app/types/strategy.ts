@@ -5,7 +5,14 @@ export type IndicatorType =
 
 export type OperatorType =
   | 'CROSS_ABOVE' | 'CROSS_BELOW' | 'ABOVE' | 'BELOW'
-  | 'BETWEEN' | 'RISING' | 'FALLING';
+  | 'BETWEEN' | 'RISING' | 'FALLING'
+  /**
+   * Repique após cruzamento (2026-12-11): a série cruzou acima da referência
+   * (ALTA) ou abaixo (BAIXA) há até PULLBACK_CROSS_LOOKBACK candles, houve um
+   * candle de cor contrária e o candle atual é o primeiro a favor depois dele.
+   * Sem estado: a regra só olha candles já fechados até o índice atual.
+   */
+  | 'PULLBACK_ALTA' | 'PULLBACK_BAIXA';
 
 export type BlockKind = 'ENTRY' | 'EXIT' | 'FILTER';
 

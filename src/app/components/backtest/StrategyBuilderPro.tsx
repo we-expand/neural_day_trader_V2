@@ -25,9 +25,10 @@ type IndicatorType =
   | 'SMA' | 'EMA' | 'RSI' | 'MACD' | 'BB' | 'STOCH' | 'ADX' | 'ATR' 
   | 'VWAP' | 'ICHIMOKU' | 'OBV' | 'MFI' | 'CCI' | 'WILLIAMS' | 'SAR';
 
-type OperatorType = 
-  | 'CROSS_ABOVE' | 'CROSS_BELOW' | 'ABOVE' | 'BELOW' 
-  | 'BETWEEN' | 'RISING' | 'FALLING';
+type OperatorType =
+  | 'CROSS_ABOVE' | 'CROSS_BELOW' | 'ABOVE' | 'BELOW'
+  | 'BETWEEN' | 'RISING' | 'FALLING'
+  | 'PULLBACK_ALTA' | 'PULLBACK_BAIXA';
 
 interface StrategyBlock {
   id: string;
@@ -418,7 +419,7 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy, i
     }
     // O espelho só vale para comparação entre indicadores: "RSI abaixo de 30" não vira "acima de 30" na venda.
     if (strategy.mirrorForSell) {
-      const opNames: Record<string, string> = { CROSS_ABOVE: 'cruza acima de', CROSS_BELOW: 'cruza abaixo de', ABOVE: 'acima de', BELOW: 'abaixo de', BETWEEN: 'entre' };
+      const opNames: Record<string, string> = { CROSS_ABOVE: 'cruza acima de', CROSS_BELOW: 'cruza abaixo de', ABOVE: 'acima de', BELOW: 'abaixo de', BETWEEN: 'entre', PULLBACK_ALTA: 'repique de alta após cruzar acima de', PULLBACK_BAIXA: 'repique de baixa após cruzar abaixo de' };
       const fixed = ([['Entrada', strategy.entryBlocks], ['Saída', strategy.exitBlocks], ['Filtros', strategy.filterBlocks]] as const)
         .flatMap(([tab, blocks]) => blocks
           .filter(b => !b.compareIndicator && b.operator !== 'RISING' && b.operator !== 'FALLING')
@@ -985,6 +986,8 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy, i
                                         <option value="BELOW">Abaixo</option>
                                         <option value="RISING">Subindo</option>
                                         <option value="FALLING">Descendo</option>
+                                        <option value="PULLBACK_ALTA">Repique de alta após cruzar acima (10 candles)</option>
+                                        <option value="PULLBACK_BAIXA">Repique de baixa após cruzar abaixo (10 candles)</option>
                                       </select>
                                     </div>
                                     <div>
@@ -1006,7 +1009,7 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy, i
                                     </div>
                                   </div>
 
-                                  {['CROSS_ABOVE', 'CROSS_BELOW', 'ABOVE', 'BELOW'].includes(block.operator || '') && (
+                                  {['CROSS_ABOVE', 'CROSS_BELOW', 'ABOVE', 'BELOW', 'PULLBACK_ALTA', 'PULLBACK_BAIXA'].includes(block.operator || '') && (
                                     <div className="grid grid-cols-2 gap-3 mt-3">
                                       <div>
                                         <label className="text-xs text-slate-500 mb-1 block">Comparar com</label>
