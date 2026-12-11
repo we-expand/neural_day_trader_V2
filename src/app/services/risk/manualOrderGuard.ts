@@ -45,6 +45,8 @@ export interface GuardInput {
   /** P&L realizado hoje (BRT), em US$ */
   dailyPnl: number;
   dailyLossLimitPct: number;
+  /** modo da conta: o limite de perda diária só vale no REAL (regra do Cleber, 30/11). Ausente = trata como real. */
+  executionMode?: 'DEMO' | 'LIVE';
   openPositions: { symbol: string; side: 'LONG' | 'SHORT' }[];
   /** leituras do estocástico lento 5,3,3; vazio quando não deu pra ler (sem dado real) */
   stoch: StochReading[];
@@ -76,9 +78,11 @@ export function evaluateManualOrder(input: GuardInput): GuardFinding[] {
   const out: GuardFinding[] = [];
   const isLong = input.side === 'LONG';
 
-  // 1. Limite de perda diária — único BLOQUEIO. Base = saldo no começo do dia.
+  // 1. Limite de perda diária — único BLOQUEIO, só no REAL. Na DEMO não existe (treino do robô; memória 30/11).
+  // Base = saldo no começo do dia.
   const startBalance = input.balance - input.dailyPnl;
-  if (input.dailyPnl < 0 && startBalance > 0 && input.dailyLossLimitPct > 0) {
+  const limitApplies = input.executionMode !== 'DEMO';
+  if (limitApplies && input.dailyPnl < 0 && startBalance > 0 && input.dailyLossLimitPct > 0) {
     const lostPct = (-input.dailyPnl / startBalance) * 100;
     if (lostPct >= input.dailyLossLimitPct) {
       out.push({

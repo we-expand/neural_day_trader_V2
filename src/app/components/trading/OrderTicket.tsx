@@ -528,6 +528,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
       balance: portfolio.balance,
       dailyPnl,
       dailyLossLimitPct: aiConfig.dailyLossLimit,
+      executionMode,
       openPositions: activeOrders.map((o) => ({ symbol: o.symbol, side: o.side })),
       stoch: stoch.readings,
       stochUnavailable: stoch.unavailable,
