@@ -69,7 +69,11 @@ export function judgeDance(side: "LONG" | "SHORT", r: DanceReadings): { ok: bool
     const nome = side === "SHORT" ? "sobrevendido: vender aqui é vender no fundo" : "sobrecomprado: comprar aqui é comprar no topo";
     return { ok: false, motivo: `${side} recusado: o 5m está ${nome} (${m.k}/${m.d}); espere o repique.` };
   }
-  if (m.dir !== want) return { ok: false, motivo: `${side} recusado: estocástico do 5m está ${m.dir} (${m.k}/${m.d}); o 5m ainda não virou, espere o cruzamento.` };
+  // 2026-12-11 (pedido do Cleber, "afrouxar a trava"): o 5m deixou de exigir virada para o lado.
+  // Continua vetando o extremo contrário acima. Para voltar ao rigor antigo: MT5_DANCE_5M_TURN_REQUIRED=true.
+  if (m.dir !== want && process.env.MT5_DANCE_5M_TURN_REQUIRED === "true") {
+    return { ok: false, motivo: `${side} recusado: estocástico do 5m está ${m.dir} (${m.k}/${m.d}); o 5m ainda não virou, espere o cruzamento.` };
+  }
   return { ok: true, motivo: "" };
 }
 

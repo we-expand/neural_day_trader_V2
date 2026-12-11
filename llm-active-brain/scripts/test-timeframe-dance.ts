@@ -10,7 +10,11 @@ assert.ok(judgeDance("LONG", { "1H": r("CAINDO", 12, "SUBINDO"), "5m": r("SUBIND
 assert.ok(judgeDance("SHORT", { "1H": r("SUBINDO", 88, "CAINDO"), "5m": r("CAINDO") }).ok);
 assert.match(judgeDance("SHORT", { ...up, "5m": r("CAINDO") }).motivo, /1H/); // vender no 5m com 1H de compra
 assert.ok(judgeDance("LONG", { ...up, "4H": r("CAINDO") }).ok); // 4H e contexto
+// 2026-12-11: 5m contra o lado deixou de vetar (afrouxamento). Volta com MT5_DANCE_5M_TURN_REQUIRED=true.
+assert.ok(judgeDance("LONG", { ...up, "5m": r("CAINDO") }).ok);
+process.env.MT5_DANCE_5M_TURN_REQUIRED = "true";
 assert.match(judgeDance("LONG", { ...up, "5m": r("CAINDO") }).motivo, /5m/);
+delete process.env.MT5_DANCE_5M_TURN_REQUIRED;
 assert.match(judgeDance("LONG", { ...up, "5m": r("SUBINDO", 85) }).motivo, /topo/);
 // US30 de 10/12 08:49: 1H e MACD de venda, mas 5m em 3,4 -- vendia no fundo
 assert.match(judgeDance("SHORT", { "1H": r("CAINDO", 26), "5m": r("CAINDO", 3.4) }).motivo, /fundo/);

@@ -82,7 +82,23 @@ for (const unifiedSymbol of DEFAULT_ANALYSIS_BASKET) {
     brokerSymbolByUnified.set(getBrokerSymbol(asset.symbol, 'infinox'), asset.symbol);
   }
 }
-console.log(`[streaming-relay] 📋 ${brokerSymbolByUnified.size} símbolos da cesta de análise assinados pra streaming (era ${ALL_ASSETS.length} antes, catálogo inteiro).`);
+// 2026-12-11 (pedido do Cleber, "reduzir símbolos"): a MetaAPI rebaixa assinaturas por rate limit
+// e os símbolos rebaixados ficavam com tick parado (SPX500/UK100/SOLUSD/XAGUSD desde 07:12 UTC).
+// O streaming passa a assinar só a cesta que o motor LLM opera (12 ativos, BTCUSD vai direto pela Binance).
+// Fora dela o app cai pro polling HTTP normal. Sobrescreva com RELAY_STREAM_SYMBOLS=UNIFIED1,UNIFIED2,...
+const ENGINE_STREAM_BASKET = [
+  'BTCUSD', 'SOLUSD', 'XETUSD', 'XAUUSD', 'UKOUSD', 'EURUSD',
+  'UK100', 'US30', 'NAS100', 'XAGUSD', 'US2000', 'SPX500',
+];
+const streamBasketOverride = process.env.RELAY_STREAM_SYMBOLS
+  ? process.env.RELAY_STREAM_SYMBOLS.split(',').map((s) => s.trim()).filter(Boolean)
+  : ENGINE_STREAM_BASKET;
+const streamBasketSet = new Set(streamBasketOverride);
+for (const [brokerSymbol, unifiedSymbol] of [...brokerSymbolByUnified.entries()]) {
+  if (!streamBasketSet.has(unifiedSymbol)) brokerSymbolByUnified.delete(brokerSymbol);
+}
+console.log(
+`[streaming-relay] 📋 ${brokerSymbolByUnified.size} símbolos da cesta de análise assinados pra streaming (era ${ALL_ASSETS.length} antes, catálogo inteiro).`);
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   realtime: { params: { eventsPerSecond: 20 } },
