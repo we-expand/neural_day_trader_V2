@@ -454,6 +454,7 @@ import { CandlestickChart,
   Minimize,
   Grid3x3,
   LayoutGrid,
+  Blocks,
   Star
 } from 'lucide-react';
 
@@ -8887,6 +8888,22 @@ export function ChartView({
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span>Multi-Gráfico</span>
+          </button>
+
+          {/* Renko ao lado do Multi-Gráfico: liga/desliga o tipo Renko (mesmo estado do painel de tipo de gráfico). */}
+          <button
+            type="button"
+            onClick={() => setChartTypePrefs((p) => ({ ...p, type: p.type === 'renko' ? 'candles' : 'renko' }))}
+            className={`flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+              chartTypePrefs.type === 'renko'
+                ? 'bg-purple-600 text-white border border-purple-500 shadow-lg shadow-purple-500/20'
+                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
+            }`}
+            title="Renko (blocos por movimento de preço). Clique para ligar/desligar"
+            aria-pressed={chartTypePrefs.type === 'renko'}
+          >
+            <Blocks className="w-3.5 h-3.5" />
+            <span>Renko</span>
           </button>
 
           {/* 🆕 Maximizar/Restaurar — canto direito do topo do gráfico (era um botão
