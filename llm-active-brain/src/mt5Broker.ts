@@ -12,6 +12,7 @@ import { config } from "./config.js";
 import { recordTick } from "./tickHistory.js";
 import { getStreamTick } from "./streamingTicks.js";
 import { withSpan } from "./otelHelpers.js";
+import { isSymbolTradable } from "./assetBasket.js";
 
 interface Mt5PriceTick {
   price: number;
@@ -162,9 +163,15 @@ function processTick(symbol: string, tick: Mt5PriceTick | null | undefined): Mt5
     const tickAgeMs = hasTickTime ? Math.max(0, Date.now() - tickTimeMs) : null;
     const stale = tickAgeMs !== null && tickAgeMs > STALE_TICK_MS;
     if (stale) {
+      // 2026-12-11: com o pregão ABERTO pela tabela de horários, tick parado é feed travado
+      // (ex.: rebaixamento de assinatura por rate limit na MetaAPI), não mercado fechado.
+      const pregaoAberto = isSymbolTradable(symbol);
+      const diagnostico = pregaoAberto
+        ? "FEED TRAVADO (pregao aberto pela tabela de horarios -- assinatura rebaixada ou feed parado no broker)"
+        : "mercado provavelmente fechado";
       console.warn(
         `[mt5Broker] ⚠️ ${symbol}: tick REAL porem OBSOLETO (${(tickAgeMs! / 1000).toFixed(0)}s de idade, ` +
-          `horario do tick ${tick.timestamp}) -- mercado provavelmente fechado ou feed parado. ` +
+          `horario do tick ${tick.timestamp}) -- ${diagnostico}. ` +
           `Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).`
       );
     }

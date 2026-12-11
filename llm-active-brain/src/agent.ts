@@ -1352,6 +1352,11 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
 
   let calledStop = false;
   const latestQuoteBySymbol = new Map<string, Record<string, any>>();
+  // Guarda do stop(): o ciclo só encerra depois de consultar uma parte mínima da cesta.
+  // Antes, o modelo chamava stop() após 1 ativo bloqueado e o ciclo ficava sem avaliar o resto.
+  // Análise focada (watcher/PMI) tem cesta de 1 ativo de propósito -- fica fora da guarda.
+  const STOP_GUARD_MIN_ASSETS = 3;
+  const consultedThisCycle = new Set<string>();
 
   for (let iteration = 1; iteration <= config.maxIterations; iteration++) {
     // Espaca as chamadas dentro do ciclo pra nao estourar de cara o TPM
@@ -1537,7 +1542,18 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
 
       console.log(`  -> chamando ferramenta: ${name}(${JSON.stringify(input)})`);
       let result: unknown;
-      try {
+      // Guarda do stop(): recusa encerrar o ciclo sem ter consultado a parte mínima da cesta.
+      // Só vale no ciclo de cesta inteira (não na análise focada) e deixa o modelo seguir até o limite de iterações.
+      const stopGuardNeed = Math.min(STOP_GUARD_MIN_ASSETS, effectiveBasket.length);
+      const stopGuardError =
+        name === "stop" && !focus && consultedThisCycle.size < stopGuardNeed && iteration < config.maxIterations
+          ? `stop RECUSADO: você consultou ${consultedThisCycle.size} de ${effectiveBasket.length} ativos da cesta neste ciclo; ` +
+            `consulte pelo menos ${stopGuardNeed} com get_mt5_quote antes de encerrar. Se um ativo estiver obsoleto, registre isso e siga para outro. ` +
+            `Posição NÃO aberta por este stop.`
+          : null;
+      if (stopGuardError) {
+        result = { error: stopGuardError };
+      } else try {
         result = await withSpan(
           "tool.execute",
           {
@@ -1562,6 +1578,9 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         result = { error: err instanceof Error ? err.message : String(err) };
       }
       console.log(`     resultado: ${JSON.stringify(result)}`);
+      if (name === "get_mt5_quote" && typeof input.symbol === "string" && !(result as { error?: string } | null)?.error) {
+        consultedThisCycle.add(input.symbol.toUpperCase());
+      }
 
       appendLedger({
         timestamp: new Date().toISOString(),
@@ -1602,7 +1621,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         });
       }
 
-      if (name === "stop") calledStop = true;
+      if (name === "stop" && !stopGuardError) calledStop = true;
     }
 
     // Estimativa do proximo pedido: o que foi enviado + a resposta + os resultados novos (~3 caracteres por token).
