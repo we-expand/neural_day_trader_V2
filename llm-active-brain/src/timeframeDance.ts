@@ -5,7 +5,8 @@ export interface DanceCandle { high: number; low: number; close: number }
 /** macd = barras do MT5 (linha EMA12-EMA26) contra a barra anterior; null quando não há velas suficientes. */
 export interface DanceReading { k: number; d: number; dir: "SUBINDO" | "CAINDO"; cruzouAgora: boolean; macd: "SUBINDO" | "CAINDO" | null; degraus: number }
 export type DanceTf = "5m" | "15m" | "30m" | "1H" | "4H" | "1D";
-export type DanceReadings = Partial<Record<DanceTf, DanceReading | null>>;
+/** macd1hLado = mesmo lado da direção de mercado (sinal da barra MACD 1H, getMacd). Ausente em chamadores antigos -> cai na inclinação. */
+export type DanceReadings = Partial<Record<DanceTf, DanceReading | null>> & { macd1hLado?: "ALTA" | "BAIXA" | null };
 
 const sma3 = (a: number[]) => a.slice(2).map((_, i) => (a[i] + a[i + 1] + a[i + 2]) / 3);
 
@@ -64,7 +65,16 @@ export function judgeDance(side: "LONG" | "SHORT", r: DanceReadings): { ok: bool
     return { ok: false, motivo: `${side} recusado: o 1H está ${nome} (${h.k}/${h.d}).` };
   }
   if (!zona && h.dir !== want) return { ok: false, motivo: `${side} recusado: estocástico do 1H está ${h.dir} (${h.k}/${h.d}); o 1H dá o lado.` };
-  if (h.macd !== want) return { ok: false, motivo: `${side} recusado: o MACD do 1H está ${h.macd ?? "sem leitura"}; espere ele virar.` };
+  // 2026-12-11: mesmo lado da direção de mercado (barra MACD 1H acima/abaixo de zero). Rollback: MT5_DANCE_MACD1H_BY_SIGN=false volta à inclinação da linha.
+  if (r.macd1hLado !== undefined && process.env.MT5_DANCE_MACD1H_BY_SIGN !== "false") {
+    const wantSign = side === "LONG" ? "ALTA" : "BAIXA";
+    if (r.macd1hLado !== wantSign) {
+      const estado = r.macd1hLado === "ALTA" ? "acima de zero" : r.macd1hLado === "BAIXA" ? "abaixo de zero" : "perto de zero";
+      return { ok: false, motivo: `${side} recusado: o MACD do 1H está ${estado} (lado ${r.macd1hLado ?? "neutro"}); o lado do 1H é outro. Espere ele virar.` };
+    }
+  } else if (h.macd !== want) {
+    return { ok: false, motivo: `${side} recusado: o MACD do 1H está ${h.macd ?? "sem leitura"}; espere ele virar.` };
+  }
   if (side === "SHORT" ? m.k <= 20 : m.k >= 80) {
     const nome = side === "SHORT" ? "sobrevendido: vender aqui é vender no fundo" : "sobrecomprado: comprar aqui é comprar no topo";
     return { ok: false, motivo: `${side} recusado: o 5m está ${nome} (${m.k}/${m.d}); espere o repique.` };
