@@ -17,6 +17,7 @@ import { supabase } from '@/lib/supabaseClient';
 // deixando o type-check cego para este módulo (que é caminho crítico do motor).
 import { projectId, publicAnonKey } from '../../../utils/supabase/info.tsx';
 import { getBrokerSymbol } from '@/app/config/brokerRegistry';
+import { readCandleWindow, writeCandleWindow } from './candleCache';
 
 export interface CandleData {
   time: number; // timestamp em ms
@@ -35,7 +36,14 @@ export interface HistoricalDataResponse {
   source: 'binance' | 'metaapi';
 }
 
-export type Timeframe = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
+export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d';
+
+/** `info` só vem do histórico pedido em partes ao servidor. */
+export type FetchProgress = (
+  downloaded: number,
+  fraction: number,
+  info?: { part: number; parts: number; candles: CandleData[] }
+) => void;
 
 export class BacktestDataUnavailableError extends Error {
   constructor(public symbol: string, message: string) {
@@ -62,32 +70,36 @@ const CRYPTO_CATALOG_TO_BINANCE_BASE: Record<string, string> = {
   ETCUSD: 'ETC',
 };
 
-let binanceSymbolsCache: Set<string> | null = null;
-async function getBinanceListedSymbols(): Promise<Set<string>> {
-  if (binanceSymbolsCache) return binanceSymbolsCache;
+// Consulta um símbolo por vez (a lista completa da Binance pesa ~18 MB). Só guarda
+// resposta definitiva: uma falha de rede não pode desviar a cripto para o servidor
+// pelo resto da sessão.
+const binanceListedCache = new Map<string, boolean>();
+async function isListedOnBinance(ticker: string): Promise<boolean> {
+  const cached = binanceListedCache.get(ticker);
+  if (cached !== undefined) return cached;
   try {
-    const res = await fetch('https://api.binance.com/api/v3/exchangeInfo');
-    if (!res.ok) throw new Error(`Binance exchangeInfo HTTP ${res.status}`);
-    const data = await res.json();
-    binanceSymbolsCache = new Set((data.symbols || []).map((s: any) => s.symbol as string));
+    const res = await fetch(`https://api.binance.com/api/v3/exchangeInfo?symbol=${encodeURIComponent(ticker)}`, { signal: AbortSignal.timeout(20_000) });
+    // 400 = a Binance não tem esse par.
+    if (res.ok || res.status === 400) {
+      binanceListedCache.set(ticker, res.ok);
+      return res.ok;
+    }
+    console.warn(`[BACKTEST_DATA] ⚠️ Binance HTTP ${res.status} ao consultar ${ticker}`);
   } catch (error) {
-    console.warn('[BACKTEST_DATA] ⚠️ Falha ao carregar exchangeInfo da Binance', error);
-    binanceSymbolsCache = new Set();
+    console.warn(`[BACKTEST_DATA] ⚠️ Falha ao consultar ${ticker} na Binance`, error);
   }
-  return binanceSymbolsCache;
+  return false;
 }
 
 /** Resolve o ticker da Binance para um símbolo do catálogo, ou null se não houver correspondência real. */
 export async function resolveBinanceTicker(catalogSymbol: string): Promise<string | null> {
-  const symbols = await getBinanceListedSymbols();
-
   // ✅ 2026-07-17: o símbolo já pode chegar no formato nativo da Binance
   // (ex: 'BTCUSDT' — é o default de `TradingContext.selectedAsset`, distinto
   // do símbolo de catálogo/corretora 'BTCUSD'). `catalogSymbol.endsWith('USD')`
   // é FALSO pra 'BTCUSDT' (termina em "USDT", não "USD") — sem este check, o
   // símbolo nunca resolvia via Binance e caía direto (e incorretamente) na
   // MetaAPI, que não conhece sufixo USDT.
-  if (catalogSymbol.endsWith('USDT') && symbols.has(catalogSymbol)) {
+  if (catalogSymbol.endsWith('USDT') && await isListedOnBinance(catalogSymbol)) {
     return catalogSymbol;
   }
 
@@ -96,7 +108,7 @@ export async function resolveBinanceTicker(catalogSymbol: string): Promise<strin
   if (!base) return null;
 
   const candidate = `${base}USDT`;
-  return symbols.has(candidate) ? candidate : null;
+  return await isListedOnBinance(candidate) ? candidate : null;
 }
 
 /**
@@ -123,7 +135,7 @@ class BacktestDataService {
 
   private getIntervalFromTimeframe(timeframe: Timeframe): string {
     const map: Record<Timeframe, string> = {
-      '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1d',
+      '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', '1d': '1d',
     };
     return map[timeframe];
   }
@@ -141,7 +153,8 @@ class BacktestDataService {
     catalogSymbol: string,
     startDate: Date,
     endDate: Date,
-    timeframe: Timeframe = '1h'
+    timeframe: Timeframe = '1h',
+    onProgress?: FetchProgress
   ): Promise<HistoricalDataResponse> {
     const cacheKey = this.cacheKey(catalogSymbol, timeframe, startDate, endDate);
     if (this.cache.has(cacheKey)) {
@@ -160,7 +173,7 @@ class BacktestDataService {
 
     if (binanceTicker) {
       try {
-        result = await this.fetchFromBinance(binanceTicker, startDate, endDate, timeframe);
+        result = await this.fetchFromBinance(binanceTicker, startDate, endDate, timeframe, onProgress);
       } catch (binanceError) {
         // ✅ 2026-07-17: chamada direta à Binance a partir do NAVEGADOR do
         // usuário pode falhar (CORS/bloqueio geográfico 451, já documentado
@@ -169,10 +182,10 @@ class BacktestDataService {
         // pra sempre. Cai pra MetaAPI (via broker de plataforma) como
         // segunda fonte real, em vez de desistir.
         console.warn(`[BACKTEST_DATA] ⚠️ Binance falhou pra ${binanceTicker}, tentando MetaAPI:`, binanceError);
-        result = await this.fetchFromMetaApiHistory(normalizeForBroker(catalogSymbol), startDate, endDate, timeframe);
+        result = await this.fetchFromMetaApiHistory(normalizeForBroker(catalogSymbol), startDate, endDate, timeframe, onProgress);
       }
     } else {
-      result = await this.fetchFromMetaApiHistory(normalizeForBroker(catalogSymbol), startDate, endDate, timeframe);
+      result = await this.fetchFromMetaApiHistory(normalizeForBroker(catalogSymbol), startDate, endDate, timeframe, onProgress);
     }
 
     this.cache.set(cacheKey, result.candles);
@@ -183,11 +196,12 @@ class BacktestDataService {
     binanceTicker: string,
     startDate: Date,
     endDate: Date,
-    timeframe: Timeframe
+    timeframe: Timeframe,
+    onProgress?: FetchProgress
   ): Promise<HistoricalDataResponse> {
     const interval = this.getIntervalFromTimeframe(timeframe);
     const msPerCandle: Record<Timeframe, number> = {
-      '1m': 60_000, '5m': 5 * 60_000, '15m': 15 * 60_000, '1h': 3_600_000, '4h': 4 * 3_600_000, '1d': 86_400_000,
+      '1m': 60_000, '5m': 5 * 60_000, '15m': 15 * 60_000, '30m': 30 * 60_000, '1h': 3_600_000, '4h': 4 * 3_600_000, '1d': 86_400_000,
     };
     const chunkMs = 1000 * msPerCandle[timeframe];
 
@@ -198,7 +212,7 @@ class BacktestDataService {
     while (currentStart < finalEnd) {
       const currentEnd = Math.min(currentStart + chunkMs, finalEnd);
       const url = `${this.binanceBaseUrl}/klines?symbol=${binanceTicker}&interval=${interval}&startTime=${currentStart}&endTime=${currentEnd}&limit=1000`;
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
       if (!response.ok) {
         throw new BacktestDataUnavailableError(binanceTicker, `Binance API HTTP ${response.status}`);
       }
@@ -212,6 +226,7 @@ class BacktestDataService {
         volume: parseFloat(item[5]),
       })));
       currentStart = currentEnd;
+      onProgress?.(allCandles.length, (currentStart - startDate.getTime()) / (finalEnd - startDate.getTime()));
       if (finalEnd - currentStart > 0) await new Promise(resolve => setTimeout(resolve, 150));
     }
 
@@ -238,21 +253,115 @@ class BacktestDataService {
   // o erro real de cada uma é propagado, nunca inventa candle.
   private static readonly METAAPI_RETRY_DELAYS_MS = [800, 2000]; // 2 retries: ~0.8s, depois ~2s
   private static isTransientMetaApiError(status: number): boolean {
-    return status === 504 || status === 429 || status === 502 || status === 503;
+    return status === 504 || status === 429 || status === 502 || status === 503 || status === 546;
   }
 
+  // O servidor não aguenta um período longo num pedido só (HTTP 546, "not having
+  // enough compute resources"): o histórico é pedido em partes de até ~2.880 candles,
+  // uma de cada vez porque a conta MetaAPI é compartilhada.
   private async fetchFromMetaApiHistory(
     catalogSymbol: string,
     startDate: Date,
     endDate: Date,
-    timeframe: Timeframe
+    timeframe: Timeframe,
+    onProgress?: FetchProgress
   ): Promise<HistoricalDataResponse> {
+    const minutes: Record<Timeframe, number> = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240, '1d': 1440 };
+    const windowMs = 2880 * minutes[timeframe] * 60_000;
+    const start = startDate.getTime();
+    const end = endDate.getTime();
+    const byTime = new Map<number, CandleData>();
+
+    // Do mais recente para o mais antigo: a corretora só guarda tempo gráfico curto
+    // por algumas semanas, então ao acabar o histórico usa o que existe.
+    // Os blocos seguem uma grade fixa no tempo para o cache valer em outros dias.
+    const lastBlock = Math.floor((end - 1) / windowMs);
+    const blocks: number[] = [];
+    for (let k = lastBlock; k >= Math.floor(start / windowMs); k--) blocks.push(k);
+
+    const parts = blocks.length;
+    let done = 0;
+    let emptyInARow = 0;
+    let stop = false;
+    const sorted = () => [...byTime.values()].sort((a, b) => a.time - b.time);
+
+    onProgress?.(0, 0, { part: 1, parts, candles: [] });
+    // 2 por vez e não mais: a conta MetaAPI é a mesma dos preços ao vivo e da IA.
+    for (let i = 0; i < blocks.length && !stop; i += 2) {
+      const results = await Promise.allSettled(
+        blocks.slice(i, i + 2).map(k => this.loadBlock(catalogSymbol, k * windowMs, windowMs, timeframe))
+      );
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          // Com dado suficiente já baixado, segue com ele (a tela mostra o período coberto).
+          if (byTime.size < 70) throw result.reason;
+          console.warn('[BACKTEST_DATA] ⚠️ Histórico interrompido', result.reason);
+          stop = true;
+          break;
+        }
+        let inRange = 0;
+        for (const candle of result.value) {
+          if (candle.time >= start && candle.time <= end) {
+            byTime.set(candle.time, candle);
+            inRange++;
+          }
+        }
+        emptyInARow = inRange === 0 ? emptyInARow + 1 : 0;
+        done++;
+        if (emptyInARow >= 3) {
+          stop = true;
+          break;
+        }
+      }
+      onProgress?.(byTime.size, done / parts, { part: Math.min(done + 1, parts), parts, candles: sorted() });
+    }
+
+    const candles = sorted();
+    if (candles.length === 0) {
+      throw new BacktestDataUnavailableError(catalogSymbol, `MetaAPI retornou 0 candles para ${catalogSymbol} (${timeframe})`);
+    }
+    return {
+      candles,
+      startTime: candles[0].time,
+      endTime: candles[candles.length - 1].time,
+      totalCandles: candles.length,
+      source: 'metaapi',
+    };
+  }
+
+  /** Bloco da grade: do navegador se já foi baixado, senão do servidor. */
+  private async loadBlock(catalogSymbol: string, from: number, windowMs: number, timeframe: Timeframe): Promise<CandleData[]> {
+    const to = from + windowMs;
+    // Só guarda bloco encerrado há mais de 1h; o que ainda está formando é sempre baixado.
+    const closed = to < Date.now() - 3_600_000;
+    const key = `${catalogSymbol}|${timeframe}|${from}`;
+    if (closed) {
+      const cached = await readCandleWindow(key);
+      if (cached) return cached;
+    }
+    const candles = await this.fetchMetaApiWindow(catalogSymbol, new Date(from), new Date(Math.min(to, Date.now())), timeframe);
+    // Vazio não é guardado: pode ter sido falha passageira.
+    if (closed && candles.length > 0) await writeCandleWindow(key, candles);
+    return candles;
+  }
+
+  /** Um pedido ao servidor. Lista vazia é válida (fim de semana, feriado). */
+  private async fetchMetaApiWindow(
+    catalogSymbol: string,
+    startDate: Date,
+    endDate: Date,
+    timeframe: Timeframe
+  ): Promise<CandleData[]> {
     const timeframeMap: Record<Timeframe, string> = {
-      '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1H', '4h': '4H', '1d': '1D',
+      '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1H', '4h': '4H', '1d': '1D',
     };
 
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
+    // getSession() pode ficar pendurado (trava entre abas do supabase-js). Candle histórico
+    // é aceito com a chave pública, então não vale segurar o backtest por causa disso.
+    const accessToken = await Promise.race([
+      supabase.auth.getSession().then(r => r.data.session?.access_token),
+      new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 3000)),
+    ]).catch(() => undefined);
 
     const attempts = BacktestDataService.METAAPI_RETRY_DELAYS_MS.length + 1; // 1 tentativa original + N retries
     let lastError: BacktestDataUnavailableError | null = null;
@@ -270,8 +379,11 @@ class BacktestDataService {
       // `undefined`, virando a URL literal ".../undefined/functions/v1/..." e
       // batendo HTTP 405 sempre. Também faltava o header `apikey`, exigido pelo
       // CORS da Edge Function (mesmo fix já aplicado nas outras rotas do app).
-      const response = await fetch(`https://${projectId}.supabase.co/functions/v1/server/mt5-candles-history`, {
+      let response: Response;
+      try {
+      response = await fetch(`https://${projectId}.supabase.co/functions/v1/server/mt5-candles-history`, {
         method: 'POST',
+        signal: AbortSignal.timeout(90_000),
         headers: {
           'Content-Type': 'application/json',
           'apikey': publicAnonKey,
@@ -284,6 +396,10 @@ class BacktestDataService {
           endTime: endDate.toISOString(),
         }),
       });
+      } catch (error: any) {
+        lastError = new BacktestDataUnavailableError(catalogSymbol, `Servidor de candles não respondeu: ${error?.message || error}`);
+        continue;
+      }
 
       // ✅ 2026-07-17: resposta não-JSON (ex: erro HTML/vazio de rede, ou 401 sem
       // corpo) fazia `.json()` lançar `SyntaxError: Unexpected end of JSON input`
@@ -301,6 +417,9 @@ class BacktestDataService {
         if (BacktestDataService.isTransientMetaApiError(response.status) && attempt < attempts - 1) continue;
         throw lastError;
       }
+
+      // 404 = a corretora não tem histórico nessa janela. Não é falha: quem decide é o laço.
+      if (response.status === 404) return [];
 
       if (!response.ok || !data.success) {
         lastError = new BacktestDataUnavailableError(
@@ -320,31 +439,13 @@ class BacktestDataService {
         volume: c.volume,
       }));
 
-      // ✅ 2026-08-09: `success: true` com `candles: []` (MetaAPI sem histórico
-      // pro timeframe pedido) fazia `candles[0].time` estourar TypeError
-      // genérico ("Cannot read properties of undefined") em vez do erro
-      // explícito que o projeto exige — achado em produção via
-      // ai_funnel_snapshots.samples.CANDLES_FETCH_FAILED, todos os ciclos do
-      // timeframe 15m batendo nesse crash.
-      if (candles.length === 0) {
-        lastError = new BacktestDataUnavailableError(
-          catalogSymbol,
-          `MetaAPI retornou 0 candles para ${catalogSymbol} (${timeframeMap[timeframe]})`
-        );
-        if (attempt < attempts - 1) continue;
-        throw lastError;
-      }
+      // Vazio é confirmado uma vez; o total vazio vira erro explícito em fetchFromMetaApiHistory.
+      if (candles.length === 0 && attempt === 0) continue;
 
-      return {
-        candles,
-        startTime: candles[0].time,
-        endTime: candles[candles.length - 1].time,
-        totalCandles: candles.length,
-        source: 'metaapi',
-      };
+      return candles;
     }
 
-    // Inatingível na prática (o loop sempre retorna ou lança antes) — só pro TS ficar satisfeito.
+    // Chega aqui quando todas as tentativas falharam por rede ou limite de espera.
     throw lastError || new BacktestDataUnavailableError(catalogSymbol, 'Falha desconhecida ao buscar candles reais.');
   }
 

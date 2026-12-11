@@ -11,7 +11,7 @@
  */
 
 import React, { useState } from 'react';
-import { X, Play, Calendar, TrendingUp, Settings, Zap, Clock, ArrowUp, ArrowDown, ArrowUpDown, Trash2, ChevronDown } from 'lucide-react';
+import { X, Play, Calendar, TrendingUp, Settings, Zap, Clock, ArrowUp, ArrowDown, ArrowUpDown, Trash2, Pencil, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AssetSelector } from '@/app/components/dashboard/AssetSelector';
 
@@ -31,7 +31,6 @@ interface BacktestConfig {
   periodPreset: PeriodPreset;
   startDate: string;
   endDate: string;
-  analysisDate: string;
   /** Capital fictício com que a simulação começa — nunca foi configurável antes (fixo em $10.000 no código), sem relação com o "Capital para IA" real das configurações de IA. */
   initialCapital: number;
   tradeDirection: TradeDirection;
@@ -39,7 +38,42 @@ interface BacktestConfig {
   strategyId: string | null;
 }
 
+const SETUP_KEY = 'neural_backtest_setup';
+
+/** Reaplica o último setup do usuário. Período pronto ("Último Mês") é recalculado a partir de hoje. */
+function withSavedSetup(defaults: BacktestConfig): BacktestConfig {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETUP_KEY) || 'null');
+    if (!saved) return defaults;
+    const config: BacktestConfig = { ...defaults, ...saved };
+    const months = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 }[config.periodPreset as string];
+    if (months) {
+      const start = new Date();
+      start.setMonth(start.getMonth() - months);
+      config.startDate = start.toISOString().split('T')[0];
+      config.endDate = defaults.endDate;
+    }
+    return config;
+  } catch {
+    return defaults;
+  }
+}
+
+function useSavedSetup(config: BacktestConfig) {
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(SETUP_KEY, JSON.stringify(config));
+    } catch { /* armazenamento indisponível: o setup vale só até recarregar */ }
+  }, [config]);
+}
+
+function timeframeOfStrategy(value?: string): Timeframe | undefined {
+  const tf = value?.toLowerCase();
+  return tf && ['1m', '5m', '15m', '30m', '1h', '4h', '1d'].includes(tf) ? (tf as Timeframe) : undefined;
+}
+
 interface StrategySummary {
+  timeframe?: string;
   id: string;
   name: string;
   description: string;
@@ -50,11 +84,13 @@ interface BacktestConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
   onStart: (config: BacktestConfig) => void;
-  onCreateStrategy: () => void;
+  onCreateStrategy: (direction: TradeDirection) => void;
   /** Estratégias reais (prontas + customizadas pelo usuário) — vem de useStrategies(). */
   strategies?: StrategySummary[];
   /** Apaga uma estratégia customizada do usuário (nunca chamado para presets). */
   onDeleteStrategy?: (id: string) => void;
+  /** Abre a estratégia no construtor para ver ou alterar. */
+  onEditStrategy?: (id: string) => void;
   /** Ativo atualmente selecionado no gráfico — usado como padrão ao abrir o modal (antes fixo em 'BTCUSD', ignorando o que estava na tela). */
   defaultAsset?: string;
 }
@@ -66,10 +102,11 @@ export function BacktestConfigModal({
   onCreateStrategy,
   strategies: strategiesProp,
   onDeleteStrategy,
+  onEditStrategy,
   defaultAsset,
 }: BacktestConfigModalProps) {
   const [showAssetSelector, setShowAssetSelector] = useState(false);
-  const [config, setConfig] = useState<BacktestConfig>({
+  const [config, setConfig] = useState<BacktestConfig>(() => withSavedSetup({
     asset: defaultAsset || 'BTCUSD',
     timeframe: '1h',
     periodPreset: '1M',
@@ -79,11 +116,6 @@ export function BacktestConfigModal({
       return date.toISOString().split('T')[0];
     })(),
     endDate: new Date().toISOString().split('T')[0],
-    analysisDate: (() => {
-      const date = new Date();
-      date.setFullYear(date.getFullYear() - 1);
-      return date.toISOString().split('T')[0];
-    })(),
     initialCapital: 10000,
     tradeDirection: 'both',
     tradingHours: {
@@ -92,17 +124,19 @@ export function BacktestConfigModal({
       endTime: '18:00'
     },
     strategyId: null
-  });
+  }));
 
-  // Sincroniza com o ativo do gráfico toda vez que o modal abre — o
-  // componente fica montado o tempo todo (só alterna `isOpen`), então sem
-  // isso o `asset` do state inicial nunca acompanharia trocas de símbolo no
-  // gráfico depois do primeiro mount.
+  useSavedSetup(config);
+
+  // Acompanha o ativo do gráfico só quando ele MUDA, nunca ao abrir a tela:
+  // o que o usuário configurou aqui vale até ele trocar.
+  const chartAssetRef = React.useRef(defaultAsset);
   React.useEffect(() => {
-    if (isOpen && defaultAsset) {
+    if (defaultAsset && defaultAsset !== chartAssetRef.current) {
+      chartAssetRef.current = defaultAsset;
       setConfig((prev) => ({ ...prev, asset: defaultAsset }));
     }
-  }, [isOpen, defaultAsset]);
+  }, [defaultAsset]);
 
   // Períodos pré-definidos
   const periodPresets = [
@@ -322,7 +356,7 @@ export function BacktestConfigModal({
                       >
                         <ArrowUp className="w-5 h-5 mb-1" />
                         <span className="text-xs font-medium">Comprado</span>
-                        <span className="text-[10px] text-slate-600">Long</span>
+                        <span className="text-[10px] text-slate-600">Compra</span>
                       </button>
                       <button
                         onClick={() => setConfig({ ...config, tradeDirection: 'short' })}
@@ -334,7 +368,7 @@ export function BacktestConfigModal({
                       >
                         <ArrowDown className="w-5 h-5 mb-1" />
                         <span className="text-xs font-medium">Vendido</span>
-                        <span className="text-[10px] text-slate-600">Short</span>
+                        <span className="text-[10px] text-slate-600">Venda</span>
                       </button>
                       <button
                         onClick={() => setConfig({ ...config, tradeDirection: 'both' })}
@@ -346,7 +380,7 @@ export function BacktestConfigModal({
                       >
                         <ArrowUpDown className="w-5 h-5 mb-1" />
                         <span className="text-xs font-medium">Ambos</span>
-                        <span className="text-[10px] text-slate-600">Long & Short</span>
+                        <span className="text-[10px] text-slate-600">Compra & Venda</span>
                       </button>
                     </div>
                   </div>
@@ -412,21 +446,6 @@ export function BacktestConfigModal({
 
                 {/* ROW 4: Análise + Quantidade */}
                 <div className="grid grid-cols-2 gap-6">
-                  {/* Período de Análise */}
-                  <div>
-                    <label className="flex items-center gap-2 text-sm text-slate-400 mb-2">
-                      <Calendar className="w-4 h-4" />
-                      Período de Análise (Warmup)
-                    </label>
-                    <input
-                      type="date"
-                      value={config.analysisDate}
-                      onChange={(e) => setConfig({ ...config, analysisDate: e.target.value })}
-                      className="w-full bg-zinc-800 text-slate-300 text-sm rounded px-3 py-2 border border-zinc-700 focus:border-blue-500 focus:outline-none"
-                    />
-                    <p className="text-xs text-slate-600 mt-1">Período usado para cálculo de indicadores</p>
-                  </div>
-
                   {/* Capital Inicial — antes fixo em $10.000 no código, sem relação com o capital real configurado na IA */}
                   <div>
                     <label className="flex items-center gap-2 text-sm text-slate-400 mb-2">
@@ -458,7 +477,7 @@ export function BacktestConfigModal({
                       Estratégia
                     </label>
                     <button
-                      onClick={onCreateStrategy}
+                      onClick={() => onCreateStrategy(config.tradeDirection)}
                       className="text-xs text-blue-400 hover:text-blue-300 font-medium transition-colors"
                     >
                       + Personalizado
@@ -476,7 +495,12 @@ export function BacktestConfigModal({
                         }`}
                       >
                         <button
-                          onClick={() => setConfig({ ...config, strategyId: strategy.id })}
+                          onClick={() => setConfig({
+                            ...config,
+                            strategyId: strategy.id,
+                            // Tempo gráfico definido na própria estratégia ('1M' = 1 minuto).
+                            timeframe: timeframeOfStrategy(strategy.timeframe) ?? config.timeframe,
+                          })}
                           className="flex-1 text-left px-3 py-2.5 min-w-0"
                         >
                           <div className="flex items-center gap-2 mb-1">
@@ -491,6 +515,19 @@ export function BacktestConfigModal({
                           </div>
                           <p className="text-xs text-slate-500 pl-4 truncate">{strategy.description}</p>
                         </button>
+                        {onEditStrategy && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditStrategy(strategy.id);
+                            }}
+                            className="flex items-center gap-1 px-2 py-1.5 rounded text-xs text-slate-300 border border-zinc-600 hover:text-blue-300 hover:border-blue-500 transition-colors shrink-0"
+                            title={strategy.isPreset ? 'Ver (salvar cria uma cópia sua)' : 'Ver ou editar'}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Editar
+                          </button>
+                        )}
                         {!strategy.isPreset && onDeleteStrategy && (
                           <button
                             onClick={(e) => {
@@ -499,10 +536,11 @@ export function BacktestConfigModal({
                                 onDeleteStrategy(strategy.id);
                               }
                             }}
-                            className="mr-2 p-1.5 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                            className="mr-2 flex items-center gap-1 px-2 py-1.5 rounded text-xs text-red-400 border border-red-500/40 hover:bg-red-500/10 transition-colors shrink-0"
                             title="Apagar estratégia"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
+                            Excluir
                           </button>
                         )}
                       </div>
