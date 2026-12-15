@@ -11,7 +11,7 @@ import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from ".
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
 import { MT5_ASSET_BASKET, LOT_SIZE, MIN_LOTS, isSymbolTradable, getCorrelatedGroup, isWeekendMode } from "./assetBasket.js";
 import { checkReasoningConsistency } from "./reasoningValidator.js";
-import { runTradingDesk, getRecentDeskRejection, rememberDeskRejection, type DeskRiskFacts } from "./desk.js";
+import { runTradingDesk, getRecentDeskRejection, rememberDeskRejection, computeDeskTargetPlan, type DeskResult, type DeskRiskFacts } from "./desk.js";
 import { linkDeskDecisionToTrade } from "./deskStore.js";
 import { estimateCommissionUsd } from "./commissionModel.js";
 import { getFibLive, getFibState } from "./fibLive.js";
@@ -3267,7 +3267,23 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       let entryFillPrice = fillPrice;
       const deskSnapshot: Record<string, unknown> = {};
       let deskDecisionId: string | null = null;
-      if (deskMode !== "off" && !isFomcBtcPlay) {
+      // 2026-12-15 (pedido do Cleber, "o alvo dinamico tem que permanecer"): com a mesa DESLIGADA (MT5_DESK_MODE=off) o
+      // plano do agente de alvo nao era calculado (ele vivia dentro da deliberacao da mesa) e o alvo ficava fixo. Agora o
+      // plano sai do codigo (desk.ts computeDeskTargetPlan, zero chamada de modelo) e o bloco abaixo aplica o alvo mesmo sem a mesa.
+      const targetAgentOn = process.env.MT5_TARGET_AGENT_LIVE !== "false" && !isFomcBtcPlay && !asymActive;
+      const offlineTargetPlan = deskMode === "off" && targetAgentOn
+        ? await computeDeskTargetPlan({
+            symbol,
+            side: side as "LONG" | "SHORT",
+            entryPrice: fillPrice,
+            stopPct,
+            takeProfitPct,
+            amountUsd,
+            balance,
+            targetPoints: session.userConfig?.targetPoints ?? null,
+          })
+        : undefined;
+      if ((deskMode !== "off" || offlineTargetPlan) && !isFomcBtcPlay) {
         let todayPnlUsd: number | null = null;
         try {
           todayPnlUsd = await getTodayRealizedPnl(session.sessionId);
@@ -3297,7 +3313,20 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           .filter(([sym, snap]) => sym !== symbol && snap.dayChangePct != null && Number.isFinite(snap.dayChangePct))
           .map(([sym, snap]) => ({ symbol: sym, dayChangePct: snap.dayChangePct as number }));
 
-        const desk = await runTradingDesk({
+        const desk: DeskResult = deskMode === "off"
+          ? {
+              id: "",
+              decision: "APPROVE",
+              sizeFactor: 1,
+              conviction: null,
+              reason: "mesa desligada (MT5_DESK_MODE=off): so o plano do alvo, calculado por codigo",
+              transcript: [],
+              failedAgents: [],
+              durationMs: 0,
+              llmCalls: 0,
+              targetPlan: offlineTargetPlan,
+            }
+          : await runTradingDesk({
           sessionId: session.sessionId,
           userId: session.userId,
           cycle,
@@ -3335,8 +3364,10 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
             targetNotes,
           },
         });
-        deskDecisionId = desk.id;
-        Object.assign(deskSnapshot, {
+        deskDecisionId = deskMode === "off" ? null : desk.id;
+        // Com a mesa desligada nao ha decisao de mesa para registrar: so o modo e o plano de alvo (fonte: codigo).
+        if (deskMode === "off") deskSnapshot.deskMode = "off";
+        if (deskMode !== "off") Object.assign(deskSnapshot, {
           deskDecisionId: desk.id,
           deskMode,
           llmOnlyTest,
@@ -3455,6 +3486,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
 
         // A deliberacao leva 1-2 min: o preco em que a mesa decidiu pode nao existir
         // mais. Reconfere a cotacao e entra no preco REAL de agora (nunca no antigo).
+        // (Com a mesa desligada nao ha deliberacao: entra no preco que ja foi cotado, como antes.)
+        if (deskMode !== "off") {
         const freshQuote = await getMt5Quote(symbol);
         if (!freshQuote || freshQuote.stale) {
           return {
@@ -3474,6 +3507,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           };
         }
         entryFillPrice = freshFillPrice;
+        }
       }
       let stopLoss = side === "LONG" ? entryFillPrice * (1 - stopPct) : entryFillPrice * (1 + stopPct);
       let takeProfit = side === "LONG" ? entryFillPrice * (1 + takeProfitPct) : entryFillPrice * (1 - takeProfitPct);
