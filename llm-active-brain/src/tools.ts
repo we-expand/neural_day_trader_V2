@@ -6,9 +6,7 @@ import { applyEconomyChange, getBalanceUsd } from "./economy.js";
 import { getAccount, getQuote as getBinanceQuote, placeMarketOrder } from "./broker.js";
 import { mirrorBuy, mirrorSell, openMt5Position, closeMt5Position, increaseMt5Position, listMt5OpenPositions, getRecentClosedTrades, getMt5AccountBalance, getTodayRealizedPnl, getTrialAbortReason, getEntriesCountLast24h, getEntriesTodayBySymbol, enforceMt5StopsAndTargets, type UserTradingConfig } from "./neuralBridge.js";
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
-import { judgeDance, describeDance } from "./timeframeDance.js";
-import { getPrevDayRange, prevDaySideBlock, prevDayMidGateActive } from "./prevDayRange.js";
-import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow, getDanceReadings } from "./atr.js";
+import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow, isVolumeFreeWindow } from "./atr.js";
 import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from "./hmmRegime.js";
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
 import { MT5_ASSET_BASKET, LOT_SIZE, MIN_LOTS, isSymbolTradable, getCorrelatedGroup, isWeekendMode } from "./assetBasket.js";
@@ -18,8 +16,9 @@ import { linkDeskDecisionToTrade } from "./deskStore.js";
 import { estimateCommissionUsd } from "./commissionModel.js";
 import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
-import { planExpansion, firstFibExit } from "./expansionPlan.js";
-import { isLiveExecutionActive, isLiveSession, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { getDayRolloverStatus } from "./dayRollover.js";
+import { planExpansion } from "./expansionPlan.js";
+import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 
 
 /**
@@ -654,8 +653,6 @@ export interface ExecuteToolSession {
   userId: string;
   userConfig?: UserTradingConfig;
   status: "RUNNING" | "STOPPED";
-  // DEMO ou LIVE por sessão (ai_sessions.execution_mode). Ausente = DEMO.
-  executionMode?: "DEMO" | "LIVE";
 }
 
 /** Cesta efetiva desta sessao: intersecao com `activeAssets` do Setup do usuario, ou a cesta inteira se ele nao filtrou nada. */
@@ -1096,13 +1093,11 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       return {
         ...quote,
         marketOpen: true,
-        // 2026-12-08: veredito da dança dos tempos (METODO_OPERACIONAL seção 0), o mesmo que open_position cobra.
-        modoConta: (await isLiveSession(session)) ? "REAL" : "DEMO",
-        dancaDosTempos: describeDance(await getDanceReadings(symbol)),
         marketDirection,
         trend,
         trendLongTerm,
         volume,
+        ...(isVolumeFreeWindow() ? { volumeIgnorado: "Janela de abertura dos mercados ate 23h Brasilia: volume NAO e fator de decisao (nem confirmacao exigida, nem motivo de cautela). Ignore volume/volumeLabel e julgue por tendencia, MACD, Estocastico, candle e S/R." } : {}),
         extension,
         supportResistance,
         macd,
@@ -1113,8 +1108,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         movingAverages,
         smcZones,
         fibonacci: await getFibState(symbol).catch(() => ({ estado: "SEM_DADO" })),
-        // 2026-12-04: experimento do fim de semana -- topo/meio/fundo do dia anterior (BRT) dao o lado.
-        diaAnterior: await getPrevDayRange(symbol, quote.price).catch(() => null),
         hmmRegime: hmmRegimeSlim,
         ...(avisos.length > 0 ? { aviso: avisos.join(" | ") } : {}),
       };
@@ -1195,7 +1188,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // Trava de seguranca do proprio teste: nunca vale com execucao real
       // ligada, e so vale com a mesa em "enforce" (sem ela ninguem julgaria).
       const deskMode = config.mt5DeskMode;
-      const liveExecActive = await isLiveSession(session);
+      const liveExecActive = await isLiveExecutionActive(session.userId);
       // 🔴 2026-10-15: no modo "veto" (mesa dissolvida -- 1 LLM + vetos de codigo)
       // as travas de JULGAMENTO deste case tambem saem da frente, igual ao teste
       // so-LLM: quem decide passa a ser SO os vetos de codigo (computeHardVetoes,
@@ -1235,8 +1228,15 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
               ((cor.direcao === "BAIXA" && relSide === "SHORT") || (cor.direcao === "ALTA" && relSide === "LONG"));
             if (cor && aFavor) {
               const stRel = await getSlowStochastic(relSymbol, cor.tf as import("./atr.js").SupportedTimeframe);
-              const validado = !!stRel && (relSide === "SHORT" ? stRel.k <= stRel.d : stRel.k >= stRel.d);
-              if (validado) {
+              // 2026-11-17 (regra do Cleber): ROMPEU o fundo/topo = o rompimento vira o 0% do Fibonacci e a expansao comeca;
+              // a entrada a favor sai MESMO com estocastico/MACD esticados ou virando. Rollback (volta a exigir o estocastico
+              // do corredor validando): MT5_EXPANSION_REQUIRE_STOCH=true.
+              const validado = process.env.MT5_EXPANSION_REQUIRE_STOCH !== "true" || (!!stRel && (relSide === "SHORT" ? stRel.k <= stRel.d : stRel.k >= stRel.d));
+              // Rompimento so vale depois do ciclo: fechou alem do nivel + retestou + RESISTIU (Cleber, 17/11/2026).
+              // Rollback: MT5_EXPANSION_REQUIRE_RETEST=false.
+              const retesteOk = process.env.MT5_EXPANSION_REQUIRE_RETEST === "false" || cor.reteste === "RESISTIU";
+              if (!retesteOk) console.log(`[EXPANSAO-LIBERA] ${relSymbol} ${relSide}: corredor ${cor.tf} a favor, mas o rompimento ainda nao cumpriu o ciclo (reteste: ${cor.reteste}) -- travas seguem normais`);
+              if (validado && retesteOk) {
                 expansionReleaseActive = true;
                 console.log(`[EXPANSAO-LIBERA] ${relSymbol} ${relSide}: corredor ${cor.tf} a favor (proximo degrau ${(cor.proximoDegrau!.ratio * 100).toFixed(1)}% em ${cor.proximoDegrau!.price.toFixed(2)}), estocastico ${cor.tf} validando (K ${stRel?.k} / D ${stRel?.d}) -- travas de julgamento liberadas`);
               } else {
@@ -1258,13 +1258,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const gateResult = <T extends { error: string }>(gateId: string, blocked: T): T | null => {
         // 🔴 2026-10-20 (UK100 LONG de 20/10: stop 0,46% x alvo 0,125%, R:R 0,27, -$4,25): R:R minimo
         // protege o dinheiro, nao e trava de julgamento -- nunca sai, nem no teste so-LLM/veto nem na expansao.
-        // 2026-12-08 (Cleber, regra fixa): no DEMO não existe trava, ela tem que operar; trava só no dinheiro real. Ficam só
-        // os limites que o próprio usuário escolheu no Setup (posições e ativos simultâneos).
-        if (!liveExecActive && gateId !== "TETO_POSICOES_ABERTAS" && gateId !== "TETO_ATIVOS_SIMULTANEOS") {
-          bypassedGates.push(gateId);
-          console.log(`[DEMO-SEM-TRAVA] ${gateId} ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")}: ${blocked.error.slice(0, 160)}`);
-          return null;
-        }
         if (gateId === "RR_MINIMO") return blocked;
         if (expansionReleaseActive && EXPANSION_RELEASED_GATES.has(gateId)) {
           if (TARGET_SPACE_GATES.has(gateId)) expansionBypassedTargetBlocks.push({ gateId, blocked });
@@ -1289,8 +1282,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 🔴 2026-10-20: aborto automatico pre-combinado do periodo de teste (ver getTrialAbortReason). Nunca sai por modo (so-LLM/veto/expansao):
       // e protecao de capital, nao trava de julgamento.
       {
-        // 2026-12-06 (Cleber, de novo): travas que bloqueiam entrada valem SO no dinheiro real; em DEMO nunca barram.
-        const trialAbort = liveExecActive ? await getTrialAbortReason(session.sessionId) : null;
+        const trialAbort = await getTrialAbortReason(session.sessionId);
         if (trialAbort) {
           console.warn(`[TESTE-ABORTADO] ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")} recusado: ${trialAbort}`);
           return {
@@ -1392,23 +1384,17 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 8/8 trades fechados desde o restart de hoje saíram por STOP (zero
       // por alvo), com a IA invertendo direção 3x no mesmo ativo em ~7h --
       // padrão de whipsaw de véspera de evento de alto impacto.
-      // 2026-12-04 (experimento do Cleber): lado so a favor do dia anterior. Acima do meio = so LONG,
-      // abaixo = so SHORT, colado no meio = lateral, nada. Sem dado real do dia anterior: nao bloqueia.
-      // Desliga com MT5_PREV_DAY_MID_GATE=false.
-      // 2026-12-08 (regra do Cleber): dança dos tempos. Recusa direta, fora do gateResult: nenhum modo (expansão,
-      // só-LLM, reversão, FOMC) libera. Única trava que vale também no DEMO (pedido do Cleber, 08/12). Desliga com MT5_DANCE_GATE=false.
-      if (process.env.MT5_DANCE_GATE !== "false") {
-        const dance = judgeDance(side as "LONG" | "SHORT", await getDanceReadings(symbol));
-        if (!dance.ok) {
-          console.log(`[VETO-DANCA] ${symbol} ${side}: ${dance.motivo}`);
-          return { error: `BLOQUEADO (dança dos tempos): ${dance.motivo}` };
-        }
-      }
-      if (prevDayMidGateActive) {
-        const prevDay = await getPrevDayRange(symbol).catch(() => null);
-        const msg = prevDay ? prevDaySideBlock(prevDay, side) : null;
-        if (msg) {
-          { const __blocked = gateResult("DIA_ANTERIOR_MEIO", { error: msg }); if (__blocked) return __blocked; }
+      // 2026-11-13 (Cleber): virada do dia do MT5 (17:00 Nova York) -- nada de entrada nova perto dela (o motor fica zerado na virada).
+      {
+        const rollover = getDayRolloverStatus();
+        if (rollover.phase) {
+          const __blocked = gateResult("VIRADA_DO_DIA", {
+            error: rollover.phase === "BEFORE"
+              ? `BLOQUEADO: faltam ${rollover.minutesToRollover} min para a virada do dia do MT5 (17:00 Nova York). Depois que o dia zera, o ativo tende a voltar contra o lado do dia ` +
+                `-- o motor fica fora do mercado nessa hora. Nenhuma posicao NOVA ate ${config.dayRolloverMinutesAfter} min depois da virada.`
+              : `BLOQUEADO: a virada do dia do MT5 passou ha ${rollover.minutesSinceRollover} min (janela de ${config.dayRolloverMinutesAfter} min). Espere a janela fechar para abrir posicao nova.`,
+          });
+          if (__blocked) return __blocked;
         }
       }
       if (config.highImpactNewsGateActive) {
@@ -1480,7 +1466,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
               `Abra ${symbol} sem esse setupType (regras normais) se a tese for outra.`,
           };
         }
-        if (await isLiveSession(session)) {
+        if (await isLiveExecutionActive(session.userId)) {
           return {
             error: `setupType="FOMC_BTC_PLAY" está restrito a modo DEMO (pedido explícito do Cleber) -- ` +
               `esta sessão tem execução real (LIVE) ativa. Posição NÃO aberta com esse setupType.`,
@@ -1516,9 +1502,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // prejuizo realizado do dia (00:00 America/Sao_Paulo) ja bateu o teto
       // configurado. Nao fecha posicao existente, so impede abrir mais uma
       // no dia ruim.
-      // 2026-11-30 (Cleber), reaplicado 2026-12-04 apos a volta a 12/11: na DEMO o limite diario NAO existe (conta de treino); so vale com dinheiro real.
       const dailyLossLimitPct = session.userConfig?.dailyLossLimitPct;
-      if (liveExecActive && config.mt5LiveExtraLocks && dailyLossLimitPct != null) {
+      if (dailyLossLimitPct != null) {
         const todayNetPnl = await getTodayRealizedPnl(session.sessionId);
         const balanceForLimit = await getMt5AccountBalance(session.sessionId);
         const lossPct = todayNetPnl < 0 ? (-todayNetPnl / balanceForLimit) * 100 : 0;
@@ -1802,9 +1787,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // verdade por -$7,12 -- maior perda da sessao ate entao. Agora conta
       // QUALQUER fechamento com resultado negativo (SL ou AI_SIGNAL), nao so
       // stop mecanico.
-      // 2026-12-06 (Cleber): cooldown por perdas seguidas so vale no dinheiro real; em DEMO a IA tem que operar.
       try {
-        const recentClosed = liveExecActive ? await getRecentClosedTrades(session.sessionId, symbol, config.mt5LossStreakThreshold) : [];
+        const recentClosed = await getRecentClosedTrades(session.sessionId, symbol, config.mt5LossStreakThreshold);
         const cooldownMs = config.mt5LossStreakCooldownMinutes * 60 * 1000;
         const isLoss = (t: Awaited<ReturnType<typeof getRecentClosedTrades>>[number]) => {
           const result = t.net_pnl ?? t.pnl;
@@ -1845,7 +1829,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       // 🔴 2026-08-30: teto de spread -- ver SPREAD_BLOCK_PCT acima pra
       // medicao real da cesta que sustenta o numero.
-      if (liveExecActive && Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
+      if (Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
         return {
           error:
             `Spread de ${symbol} esta em ${quote.spreadPct.toFixed(2)}% (bid ${quote.bid} / ask ${quote.ask}), acima do teto de ${SPREAD_BLOCK_PCT}%. ` +
@@ -1916,7 +1900,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // isWeekendMode(). Nao afeta dia util (continua usando volume real,
       // intocado) nem remove os outros fatores reais (MACD, Estocastico,
       // padrao de candle) que continuam valendo nos dois regimes.
-      const volumeForConfluence = isWeekendMode() ? null : volume;
+      const volumeForConfluence = isWeekendMode() || isVolumeFreeWindow() ? null : volume;
       const trend5mFinal = openPositionTimeframe === "5m" ? trend : trend5mForDirection;
       const trend15mFinal = openPositionTimeframe === "15m" ? trend : trend15mForDirection;
       const immediateMomentum5mFinal = openPositionTimeframe === "5m" ? immediateMomentumForGate : immediateMomentum5mForDirection;
@@ -2669,7 +2653,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const minStopForSpread = spreadPctFrac * config.mt5SpreadStopSafetyMultiplier;
       let widenedForSpread = false;
       if (minStopForSpread > stopPct) {
-        if (liveExecActive && minStopForSpread > config.mt5StopMaxPct) {
+        if (minStopForSpread > config.mt5StopMaxPct) {
           return {
             error:
               `Spread de ${symbol} (${quote.spreadPct.toFixed(2)}%) e alto demais pro stop ficar com margem real ` +
@@ -3091,7 +3075,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           const recentAsym = c1hAsym.slice(-config.mt5AsymSwingCandles);
           const swing = side === "LONG" ? Math.min(...recentAsym.map((c) => c.low)) : Math.max(...recentAsym.map((c) => c.high));
           const structPct = (side === "LONG" ? fillPrice - swing : swing - fillPrice) / fillPrice + config.mt5AsymStopBufferPct;
-          if (liveExecActive && structPct > config.mt5AsymMaxStopPct) {
+          if (structPct > config.mt5AsymMaxStopPct) {
             return {
               error:
                 `${symbol} ${side}: o ponto de invalidacao (${side === "LONG" ? "fundo" : "topo"} de 1H em ${swing.toFixed(2)}) fica a ${(structPct * 100).toFixed(2)}% do preco, ` +
@@ -3104,12 +3088,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           }
         }
       }
-      const breakoutConfirmed = side === "LONG" ? supportResistanceForTarget?.closedAboveResistance === true : supportResistanceForTarget?.closedBelowSupport === true;
-      const heavyEntry = config.mt5HeavyOnlyOnBreakout ? breakoutConfirmed : sizeInput === "forte";
-      if (heavyEntry) console.log(`[MAO-MAIOR] ${symbol} ${side}: entrada com multiplicador ${config.mt5HeavyMultiplier}x`);
       const targetRewardUsd = asymActive
         ? config.mt5AsymRiskUsd * riskScale.scale * (takeProfitPct / stopPct) * config.mt5LotMultiplier
-        : config.mt5TargetRewardUsd * (balance / config.mt5ReferenceCapitalUsd) * (heavyEntry ? config.mt5HeavyMultiplier : 1) * riskScale.scale * config.mt5LotMultiplier;
+        : config.mt5TargetRewardUsd * (balance / config.mt5ReferenceCapitalUsd) * (sizeInput === "forte" ? config.mt5HeavyMultiplier : 1) * riskScale.scale * config.mt5LotMultiplier;
       const rawLotsPreCap = takeProfitPct > 0 ? targetRewardUsd / (takeProfitPct * LOT_SIZE[symbol] * quote.price) : 0;
       // 🔴 2026-09-16 (pedido direto do Cleber): jogada FOMC_BTC_PLAY usa
       // sizing por EXPOSIÇÃO NOTIONAL (10% do patrimônio), não por retorno-
@@ -3162,7 +3143,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       if (!isFomcBtcPlay && actualRiskUsd > maxRiskUsd) {
         let riskCappedLots = maxRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price);
         riskCappedLots = Math.round(riskCappedLots / MIN_LOTS) * MIN_LOTS;
-        if (riskCappedLots < MIN_LOTS && !liveExecActive) riskCappedLots = MIN_LOTS;
         if (riskCappedLots < MIN_LOTS) {
           return {
             error:
@@ -3182,7 +3162,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // acima ja e o limite normal de operacao.
       if (amountUsd > config.mt5MaxNotionalUsd * config.mt5LotMultiplier) {
         lots = Math.floor((config.mt5MaxNotionalUsd * config.mt5LotMultiplier) / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS;
-        if (lots < MIN_LOTS && !liveExecActive) lots = MIN_LOTS;
         if (lots < MIN_LOTS) {
           return {
             error: `Exposicao minima possivel para ${symbol} neste preco excede o teto absoluto de seguranca ($${config.mt5MaxNotionalUsd}). Posicao NAO aberta.`,
@@ -3205,11 +3184,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           amountUsd = lots * LOT_SIZE[symbol] * quote.price;
           actualRiskUsd = amountUsd * stopPct;
         }
-      }
-      // 2026-12-08 (Cleber: perda maxima por operacao): se nem o lote minimo cabe no teto em US$, nao abre.
-      if (config.mt5HardRiskUsd > 0 && actualRiskUsd > config.mt5HardRiskUsd * 1.02) {
-        console.log(`[TETO-PERDA] ${symbol} ${side}: lote minimo arrisca $${actualRiskUsd.toFixed(2)}, teto $${config.mt5HardRiskUsd}`);
-        return { error: `${symbol}: mesmo no lote minimo o stop custaria $${actualRiskUsd.toFixed(2)}, acima da perda maxima de $${config.mt5HardRiskUsd} por operacao. Posicao NAO aberta; avalie outro ativo.` };
       }
       // 🔴 2026-08-30 (achado ao vivo, sessao aa279c75, monitoramento pos-
       // deploy): a checagem de teto do grupo correlacionado (acima, logo
@@ -3285,7 +3259,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         }
         return null;
       };
-      const minValueRefusal = liveExecActive ? minValueCheck(amountUsd) : null;
+      const minValueRefusal = minValueCheck(amountUsd);
       if (minValueRefusal) {
         console.log(`[PISO-DE-VALOR] ${symbol} ${side} recusado antes da mesa: ${minValueRefusal.slice(0, 200)}`);
         return { error: minValueRefusal };
@@ -3512,7 +3486,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // ligada, envia a ordem de verdade na Infinox ANTES de gravar o trade
       // -- fail-closed: qualquer falha aborta a abertura, nunca grava um
       // trade "OPEN" que nao existe de verdade na corretora.
-      if (await isLiveSession(session)) {
+      if (await isLiveExecutionActive(session.userId)) {
         const liveAccount = await getLiveAccountInfo(session.userId);
         if (!liveAccount) {
           return { error: "Execucao real ligada mas nao foi possivel confirmar saldo real da conta (MetaAPI) -- posicao NAO aberta." };
@@ -3526,13 +3500,13 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         // deposita um valor diferente, um numero fixo em dolar nao escala.
         const initialLiveBalance = liveAccount.balance; // aproximacao: saldo atual como piso de referencia deste ciclo.
         const absoluteLossLimitUsd = initialLiveBalance * (config.mt5LiveAbsoluteLossLimitPct / 100);
-        if (config.mt5LiveExtraLocks && initialLiveBalance - liveAccount.equity > absoluteLossLimitUsd) {
+        if (initialLiveBalance - liveAccount.equity > absoluteLossLimitUsd) {
           tripLiveCircuitBreaker(
             `Drawdown flutuante ($${(initialLiveBalance - liveAccount.equity).toFixed(2)}) excede o teto de ${config.mt5LiveAbsoluteLossLimitPct}% do saldo ($${absoluteLossLimitUsd.toFixed(2)}) -- posicao NOVA bloqueada.`
           );
           return { error: "Teto de perda absoluta (% do saldo) excedido -- circuit breaker acionado, posicao NAO aberta." };
         }
-        const liveResult = await executeLiveMarketOrder(session.userId, { executionMode: session.executionMode,
+        const liveResult = await executeLiveMarketOrder(session.userId, {
           side: side as "LONG" | "SHORT",
           symbol,
           volume: lots,
@@ -3552,17 +3526,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         brokerPositionId = liveResult.brokerPositionId;
       }
       const regimeAtEntry = lastQuoteSnapshotBySymbol.get(symbol);
-      // 2026-12-10 (Cleber): no DEMO a posicao nasce sem alvo, exceto a de rompimento, que sai no 61,8%. So o alvo gravado muda; lote e travas nao.
-      let firstFibTarget: number | null = null;
-      if (config.mt5RunUntil1hTurn && config.mt5ExitAtFirstFib && !brokerPositionId) {
-        try {
-          const fib = await getFibLive(symbol);
-          firstFibTarget = firstFibExit({ side: side as "LONG" | "SHORT", entryPrice: realFillPrice, corridor: fib?.principal ?? null });
-          if (firstFibTarget != null) console.log(`[ALVO-FIB-618] ${symbol} ${side}: entrada de rompimento, saida no 61,8% em ${firstFibTarget.toFixed(4)}`);
-        } catch (err) {
-          console.warn(`[ALVO-FIB-618] ${symbol}: sem corredor agora, posicao segue sem alvo: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
       const tradeId = await openMt5Position({
         sessionId: session.sessionId,
         userId: session.userId,
@@ -3571,7 +3534,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         entryPrice: realFillPrice,
         amountUsd,
         stopLoss,
-        takeProfit: config.mt5RunUntil1hTurn && !brokerPositionId ? firstFibTarget : takeProfit,
+        takeProfit,
         reasoning,
         confidence,
         sessionAtEntry: regimeAtEntry?.session ?? null,
@@ -3634,7 +3597,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         lots,
         amount_usd: amountUsd,
         stop_loss: stopLoss,
-        take_profit: config.mt5RunUntil1hTurn && !brokerPositionId ? (firstFibTarget ?? "sem alvo: sai quando o MACD do 1H virar") : takeProfit,
+        take_profit: takeProfit,
         risco_real_usd: Number(actualRiskUsd.toFixed(2)),
         retorno_projetado_usd: Number((amountUsd * takeProfitPct).toFixed(2)),
         retorno_limitado_pelo_teto_de_risco: rewardCappedByRisk,
@@ -3935,7 +3898,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // bug de reconciliacao alto demais pra este primeiro trilho de execucao
       // real. Bloqueado explicitamente em LIVE; open_position/close_position
       // continuam disponiveis normalmente.
-      if (await isLiveSession(session)) {
+      if (await isLiveExecutionActive(session.userId)) {
         return { error: "increase_position (pyramiding) nao esta disponivel em execucao real ainda -- use open_position/close_position." };
       }
 
@@ -3959,11 +3922,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       const position = positions.find((p) => p.id === tradeId);
       if (!position) return { error: `Posicao ${tradeId} nao encontrada entre as abertas.` };
-
-      if (process.env.MT5_DANCE_GATE !== "false") {
-        const dance = judgeDance(position.side as "LONG" | "SHORT", await getDanceReadings(position.symbol));
-        if (!dance.ok) return { error: `Reforco BLOQUEADO (dança dos tempos): ${dance.motivo}` };
-      }
 
       if (position.pyramid_adds_count >= MAX_PYRAMID_ADDS) {
         return {

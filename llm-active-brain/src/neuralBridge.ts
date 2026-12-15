@@ -1,9 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./config.js";
 import { getAtrPercent, getDeepCandles, getLatestOneMinuteCandle, getOneMinuteCandlesSince } from "./atr.js";
-import { readDance } from "./timeframeDance.js";
 import { estimateCommissionUsd, estimateMidPriceRoundTripCostUsd } from "./commissionModel.js";
 import { recordPlatformCommission } from "./platformCommissionLedger.js";
+import { getDayRolloverStatus } from "./dayRollover.js";
 
 /**
  * Ponte pro Neural Day Trader (2026-08-28): espelha cada ordem real de
@@ -491,7 +491,7 @@ export async function getUserTradingConfig(userId: string, fullBasket: string[])
     const value: UserTradingConfig = {
       riskPerTradePct: typeof raw.riskPerTrade === "number" && raw.riskPerTrade > 0 ? raw.riskPerTrade : null,
       allocatedCapitalUsd: typeof raw.allocatedCapital === "number" && raw.allocatedCapital > 0 ? raw.allocatedCapital : null,
-      dailyLossLimitPct: typeof raw.dailyLossLimit === "number" && raw.dailyLossLimit > 0 ? raw.dailyLossLimit : null,
+      dailyLossLimitPct: process.env.DAILY_LOSS_LIMIT_DISABLED === "true" ? null : (typeof raw.dailyLossLimit === "number" && raw.dailyLossLimit > 0 ? raw.dailyLossLimit : null),
       direction: raw.direction === "LONG" || raw.direction === "SHORT" ? raw.direction : "AUTO",
       // cesta do usuario intersectada com a cesta real vazia (nenhum ativo em comum) =
       // sem filtro util, cai pra cesta inteira em vez de travar o motor sem nenhum ativo pra operar.
@@ -526,7 +526,6 @@ export interface EligibleMt5Session {
   userId: string;
   symbols: string[];
   status: "RUNNING" | "STOPPED";
-  executionMode: "DEMO" | "LIVE";
 }
 
 /**
@@ -564,7 +563,7 @@ export async function listEligibleMt5Sessions(): Promise<EligibleMt5Session[]> {
   // que recusa quando session.status === 'STOPPED'.
   const { data, error } = await sb
     .from("ai_sessions")
-    .select("*") // "*" inclui execution_mode sem quebrar se a migração ainda não rodou (vira DEMO)
+    .select("id, user_id, symbols, status, created_at")
     .eq("strategy_name", MT5_STRATEGY_NAME)
     .in("status", ["RUNNING", "STOPPED"])
     .order("created_at", { ascending: false });
@@ -584,7 +583,6 @@ export async function listEligibleMt5Sessions(): Promise<EligibleMt5Session[]> {
     userId: row.user_id as string,
     symbols: (row.symbols ?? []) as string[],
     status: row.status as "RUNNING" | "STOPPED",
-    executionMode: row.execution_mode === "LIVE" ? "LIVE" : "DEMO",
   }));
 }
 
@@ -1055,7 +1053,7 @@ export async function closeMt5Position(params: {
     const sb = getClient();
     const { data: trade, error: fetchError } = await sb
       .from("ai_trades")
-      .select("entry_price, side, quantity, ai_reasoning, symbol, broker_position_id, user_id, session_id, entry_time, original_stop_distance, is_test_data, indicators_snapshot")
+      .select("entry_price, side, quantity, ai_reasoning, symbol, broker_position_id, user_id, session_id, entry_time, original_stop_distance, is_test_data")
       .eq("id", params.tradeId)
       .eq("status", "OPEN")
       .maybeSingle();
@@ -1073,8 +1071,7 @@ export async function closeMt5Position(params: {
     // -- antes ficava hardcoded em 0 aqui pra sempre.
     // 🔴 2026-10-21: ordem MANUAL (is_test_data=false) entra a preco medio -> o spread nao esta no preco, entra no custo; trade do
     // MOTOR (is_test_data=true) entra no ask/bid -> so comissao (ver commissionModel.ts).
-    // 2026-12-10: ordem manual aberta no preço do botão (ask/bid) também já tem o spread no preço.
-    const commissionUsd = trade.is_test_data === false && (trade.indicators_snapshot as any)?.filledAtQuote !== true
+    const commissionUsd = trade.is_test_data === false
       ? estimateMidPriceRoundTripCostUsd(trade.symbol, amountUsd, entryPrice)
       : estimateCommissionUsd(trade.symbol, amountUsd, entryPrice);
     // 🔴 2026-08-30 (achado do Agente 1, handoff em CLAUDE.md/SESSAO_2026-08-29
@@ -1153,7 +1150,7 @@ export interface StopEnforcementResult {
   tradeId: string;
   symbol: string;
   side: "LONG" | "SHORT";
-  reason: "SL" | "TP" | "TIMEOUT" | "AI_SIGNAL";
+  reason: "SL" | "TP" | "TIMEOUT";
   entryPrice: number;
   exitPrice: number;
 }
@@ -1532,28 +1529,19 @@ export async function enforceMt5StopsAndTargets(
     // do usuario fica so com o stop e o alvo que ELE marcou (SL/TP acima continuam valendo). Sem parcial, sem breakeven e sem trailing
     // automaticos. Rollback: MT5_MANUAL_ORDERS_AUTO_MANAGE=true.
     if (process.env.MT5_MANUAL_ORDERS_AUTO_MANAGE !== "true" && (await isManualOrder(pos.id))) continue;
-    // 2026-12-08 (Cleber): posicao sem alvo = o ganho segue ate o MACD do 1H virar; o MACD tem preferencia sobre o estocastico. So vale vela de 1H FECHADA depois da
-    // entrada, para nao sair no mesmo instante por uma leitura que ja existia. Roda com a posicao ganhando ou perdendo.
-    const runUntil1h = config.mt5RunUntil1hTurn && !pos.broker_position_id; // com ou sem alvo (61,8% no rompimento), a virada do 1H continua tirando
-    if (runUntil1h && !quote.stale) {
-      const c1h = await getDeepCandles(pos.symbol, "1H").catch(() => null);
-      const openMs = (t: number) => (t < 1e12 ? t * 1000 : t);
-      const bars = (c1h ?? []).filter((c) => openMs(c.timestamp) + 3_600_000 <= Date.now());
-      const lastCloseMs = bars.length ? openMs(bars[bars.length - 1].timestamp) + 3_600_000 : 0;
-      const reading = lastCloseMs > new Date(pos.entry_time).getTime() ? readDance(bars) : null;
-      if (reading && reading.macd === (pos.side === "LONG" ? "CAINDO" : "SUBINDO")) {
-        const okTurn = await closeMt5Position({
-          tradeId: pos.id,
-          exitPrice: price,
-          exitReason: "AI_SIGNAL",
-          reasoning: `Fechamento MECANICO: o MACD do 1H virou ${reading.macd} em vela fechada (estocastico ${reading.k}/${reading.d}), preco real ${price}.`,
-        });
-        if (okTurn) {
-          console.log(`[SAIDA-1H] ${pos.symbol} ${pos.side}: MACD do 1H virou ${reading.macd} (estocastico ${reading.k}/${reading.d}), fechado a ${price}`);
-          closed.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, reason: "AI_SIGNAL", entryPrice: pos.entry_price, exitPrice: price });
-        }
-        continue;
+    // 2026-11-13 (Cleber): zerado na virada do dia do MT5 (17:00 Nova York). So a janela ANTES da virada fecha;
+    // stop/alvo acima ja tiveram a vez. Ordem manual do usuario nao entra (pulada logo acima).
+    if (!quote.stale && getDayRolloverStatus().phase === "BEFORE") {
+      const okRoll = await closeMt5Position({
+        tradeId: pos.id,
+        exitPrice: price,
+        exitReason: "TIMEOUT",
+        reasoning: `Fechamento MECANICO por virada do dia do MT5 (faltam ${getDayRolloverStatus().minutesToRollover} min para 17:00 Nova York): motor fica zerado na virada, preco real ${price}.`,
+      });
+      if (okRoll) {
+        closed.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, reason: "TIMEOUT", entryPrice: pos.entry_price, exitPrice: price });
       }
+      continue;
     }
     // 2026-11-03 GESTAO DO CLEBER (ver config.ts mt5CleberMgmt): saida por prazo. Roda antes do teste de
     // "a favor" porque vale tambem para posicao parada ou perdendo.
@@ -1639,7 +1627,6 @@ export async function enforceMt5StopsAndTargets(
       continue; // so trilha (abaixo) a partir do ciclo em que ja estiver em breakeven -- evita usar stop_loss desatualizado no mesmo passo
     }
 
-    if (runUntil1h) continue; // 2026-12-08: sem trailing nesta modalidade -- quem tira o ganho e a virada do 1H
     // 🔴 2026-08-29 (pedido do Cleber): trailing CONTÍNUO -- uma vez em
     // breakeven, o stop continua subindo (LONG) / descendo (SHORT) atrás do
     // preço, sempre a uma distância ATR recalculada a cada ciclo (mesmo

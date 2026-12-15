@@ -18,7 +18,6 @@ import { getMarketNewsBriefing, formatNewsBlock } from "./news.js";
 import { MT5_ASSET_BASKET, isSymbolTradable } from "./assetBasket.js";
 import { getUsEconomicCalendar, getPmiStatus, getVixContext } from "./atr.js";
 import { withSpan } from "./otelHelpers.js";
-import { assistantMessageForPrompt, shrinkOlderTurns, SHRINK_ABOVE_TOKENS, supersedeOlderQuote, toolResultForPrompt } from "./compactForPrompt.js";
 import { SpanStatusCode } from "@opentelemetry/api";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -77,8 +76,6 @@ export interface Mt5Session {
   sessionId: string;
   userId: string;
   userConfig?: UserTradingConfig;
-  // DEMO ou LIVE, por sessão (ai_sessions.execution_mode). Ausente = DEMO.
-  executionMode?: "DEMO" | "LIVE";
   // 🔴 2026-08-31: STOPPED = "Desligar IA" -- ainda monitora posições OPEN
   // (breakeven/trailing/SL/TP), mas open_position (tools.ts) recusa abrir
   // posição NOVA enquanto este status estiver assim.
@@ -551,10 +548,35 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
    estado calculado pelo sistema -- EXPANSAO_DE_BAIXA/ALTA, RETRACAO (repique ou
    recuo contra a perna) ou SEM_ESTRUTURA. Você não desenha o Fibonacci: o
    sistema desenha a partir das velas e o alvo da ordem já vai no degrau.
-   A expansão serve para saber ATÉ ONDE o preço pode ir (alvo e invalidação).
-   Ela NÃO dispensa nada: lado e momento saem da dança dos tempos (estocástico
-   do 1H e do 5m, campo "dancaDosTempos"), também em expansão. Com veredito ESPERAR
-   não entre naquele ativo; procure outro da cesta.**
+   Em EXPANSAO a favor NÃO ESPERE cruzamento de Estocástico nem sinal de MACD:
+   nesse regime eles não aparecem (Estocástico colado no extremo, MACD sem
+   cruzar). A entrada a favor da expansão é o próprio sinal -- cite o estado,
+   o degrau, a invalidação (0 do corredor) e a posição do preço frente à média
+   de 9. Recusar "por falta de cruzamento" numa expansão é erro. Em RETRACAO,
+   volta o critério normal (estocástico/MACD/candle) e o repique contra a perna
+   só vira entrada com confirmação.**
+   **EXCEÇÃO ABSOLUTA -- MODO EXPANSÃO DE FIBONACCI (regra do Cleber,
+   14/10/2026): quando o placar traz um CORREDOR DE FIBONACCI em expansão
+   (rompimento de fundo/topo, com degrau livre à frente), TUDO o que está
+   acima sobre extremo NÃO vale mais. Em expansão de BAIXA o Estocástico
+   fica SOBREVENDIDO por dias -- isso NÃO é "já caiu demais, vai repicar", e
+   NUNCA é motivo para abrir LONG contra a expansão nem para deixar de
+   vender. O mercado tende a só parar no próximo degrau. O que vale: o
+   Estocástico do timeframe do corredor com %K abaixo de %D (venda) = repique
+   contra descartado -> venda a favor, reforce e reentre (espelho em alta).
+   **Rompimento de fundo/topo (regra do Cleber, 17/11/2026): o mercado
+   precisa FECHAR além do nível (o rompimento vira o 0% do Fibonacci); fechando,
+   na maioria das vezes volta a testar o nível (vira resistência/suporte) e a
+   ENTRADA vem depois que ele RESISTE. O placar traz o campo "reteste"
+   (SEM_FECHAMENTO, AGUARDANDO_RETESTE, RETESTANDO, RESISTIU, FALHOU): só
+   RESISTIU libera a entrada a favor -- aí vale MESMO com Estocástico/MACD no
+   extremo ou virando (venda em queda / compra em alta), alvo no próximo degrau.
+   Antes disso, espere; FALHOU = rompimento falso, não entre.**
+   Em expansão a favor, o código libera as travas de julgamento (extremo,
+   MACD, momento, extremo do dia, R:R, alvo colado) e põe o alvo no degrau.
+   Se uma entrada a favor foi recusada, tente o PRÓXIMO ativo da cesta que
+   também esteja no corredor -- não encerre o ciclo com stop() depois de
+   uma recusa só.**
    **Desde 2026-09-27: cada leitura "stochastic"/"stochasticLongTerm" traz o
    campo "directionalHint" com a implicação direcional JÁ PRONTA (zona +
    cruzamento). Ao citar Estocástico no raciocínio, copie o directionalHint
@@ -676,7 +698,14 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
      o código recusa se faltar qualquer um dos dois, ou se o Estocástico
      estiver em extremo NO SENTIDO do próprio movimento (isso é exaustão, não
      continuidade -- reforçar aí é perseguir o topo/fundo, o oposto do
-     mandato). Reforço também obedece à dança dos tempos, em expansão ou não.** Cada reforço trava o stop em breakeven-ou-melhor na hora --
+     mandato). **EXCEÇÃO (método do Cleber, 14/10): dentro de um CORREDOR DE
+     EXPANSÃO DE FIBONACCI a favor da posição (placar "CORREDOR DE FIBONACCI",
+     com degrau livre à frente), o Estocástico colado no extremo NÃO é
+     exaustão -- o reforço é permitido e ESPERADO, desde que o Estocástico do
+     timeframe do corredor esteja a favor (venda: %K abaixo de %D) = o repique
+     contra foi descartado. O mercado tende a só parar no próximo degrau.
+     Também vale REENTRAR (open_position) a favor depois do alvo, quando um
+     candle romper o extremo do anterior e a média de 20 não foi tocada.** Cada reforço trava o stop em breakeven-ou-melhor na hora --
      o lote original nunca volta a ficar exposto por causa do reforço. Máximo
      ${MAX_PYRAMID_ADDS} reforços por posição. NÃO é pra "recuperar" posição
      perdedora nem "dobrar a aposta" -- é exclusivamente pra tendências que
@@ -1076,7 +1105,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         parts.push(
           "Fechamentos automaticos (stop/alvo mecanico): " +
             closed
-              .map((c) => `${c.symbol} ${c.side} (${c.reason === "SL" ? "stop" : c.reason === "TIMEOUT" ? "prazo" : c.reason === "AI_SIGNAL" ? "virada do MACD no 1H" : "alvo"}, entrada ${c.entryPrice} -> saida ${c.exitPrice})`)
+              .map((c) => `${c.symbol} ${c.side} (${c.reason === "SL" ? "stop" : c.reason === "TIMEOUT" ? "prazo" : "alvo"}, entrada ${c.entryPrice} -> saida ${c.exitPrice})`)
               .join("; ")
         );
       }
@@ -1289,20 +1318,13 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         `ANALISE DE PMI #${cycle} (${focus.trigger}). O PMI foi divulgado e o mercado toma direção. Sua cesta neste ciclo é SÓ ${focus.symbol} (preço ${focus.price}).${pmiBlock}\n` +
         `Faça: list_open_positions, get_mt5_quote de ${focus.symbol}, e decida: se um candle de 5m JÁ FECHOU além da resistência (LONG) ou do suporte (SHORT), ` +
         `abra com setupType="PMI_REACAO" (stop/alvo pela 1H, pontos médios/grandes). Sem rompimento fechado, não antecipe: stop com o motivo em 1 frase. ` +
-        `Todas as outras travas de risco continuam valendo.${stopSummary}${strategyDirective}${economicCalendarBlock}${vixBlock}${newsBlock}`;
-    } else if (focus && focus.trigger.startsWith("DANCA_")) {
-      const lado = focus.trigger === "DANCA_SO_COMPRA" ? "LONG" : "SHORT";
-      userMessage =
-        `ENTRADA LIBERADA PELA DANCA DOS TEMPOS #${cycle}: ${focus.symbol} (preco ${focus.price}). O codigo ja conferiu 4H, 1H e 5m: ` +
-        `o lado e SOMENTE ${lado}; o lado contrario sera recusado. Sua cesta neste ciclo e SO ${focus.symbol}. Faca: list_open_positions, ` +
-        `get_mt5_quote de ${focus.symbol} e open_position ${lado}, a menos que haja um impedimento concreto (nesse caso, stop com o motivo em 1 frase). ` +
-        `A janela e curta: decida ja, sem resumos longos. Todas as travas de risco continuam valendo.${stopSummary}${strategyDirective}${economicCalendarBlock}${vixBlock}${newsBlock}`;
+        `Todas as outras travas de risco continuam valendo.${stopSummary}${strategyDirective}`;
     } else if (focus) {
       userMessage =
         `ANALISE RAPIDA DE GATILHO #${cycle}. O vigia mecanico detectou em ${focus.symbol}: ${focus.trigger} ` +
         `(preco ${focus.price}). Sua cesta neste ciclo e SO ${focus.symbol}. Faca: list_open_positions, ` +
         `get_mt5_quote de ${focus.symbol}, e decida rapido -- open_position se houver confluencia real (respeitando todas as regras), ` +
-        `senao stop com o motivo em 1 frase. Seja breve: sem resumos longos.${stopSummary}${strategyDirective}${economicCalendarBlock}${vixBlock}${newsBlock}`;
+        `senao stop com o motivo em 1 frase. Seja breve: sem resumos longos.${stopSummary}${strategyDirective}`;
     } else
     userMessage =
       `Ciclo #${cycle}. Comece checando suas posicoes abertas.${stopSummary}` +
@@ -1351,19 +1373,12 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
   ];
 
   let calledStop = false;
-  const latestQuoteBySymbol = new Map<string, Record<string, any>>();
-  // Guarda do stop(): o ciclo só encerra depois de consultar uma parte mínima da cesta.
-  // Antes, o modelo chamava stop() após 1 ativo bloqueado e o ciclo ficava sem avaliar o resto.
-  // Análise focada (watcher/PMI) tem cesta de 1 ativo de propósito -- fica fora da guarda.
-  const STOP_GUARD_MIN_ASSETS = 3;
-  const consultedThisCycle = new Set<string>();
 
   for (let iteration = 1; iteration <= config.maxIterations; iteration++) {
     // Espaca as chamadas dentro do ciclo pra nao estourar de cara o TPM
     // baixo do free tier do Groq (o historico + as tools crescem a cada
     // iteracao e cada request sozinha ja custa uma fatia relevante do limite).
-    // 2026-12-07: a pausa de 3 s por iteração era só pro TPM do Groq; no Ollama local só atrasa o ciclo.
-    if (iteration > 1 && config.llmProvider !== "ollama") await sleep(3000);
+    if (iteration > 1) await sleep(3000);
     // Ciclo GERAL cede o slot do LLM quando o vigia acha gatilho pendente
     // (senao um ciclo de ~16min seguraria a fila). Nada se perde: o ciclo
     // geral recomeca logo depois e as posicoes seguem protegidas pelo watchdog.
@@ -1474,7 +1489,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         }
       }
     }
-    messages.push(assistantMessageForPrompt(message));
+    messages.push(message);
 
     if (message.content && message.content.trim()) {
       console.log(`\n[ciclo ${cycle} / iteracao ${iteration}] Modelo: ${message.content.trim()}`);
@@ -1504,32 +1519,6 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
       break;
     }
 
-    // 🆕 2026-12-07 (Cleber: "cada ciclo tem que ser muito rápido"): o modelo pede as cotações da cesta TODAS na mesma rodada
-    // (9 get_mt5_quote), mas elas rodavam uma por vez (12-50 s cada = 4-5 min). Só leitura de mercado, sem efeito colateral:
-    // dispara em paralelo (limite MT5_QUOTE_CONCURRENCY, default 4, pra não estourar a cota compartilhada da MetaAPI) e o laço
-    // abaixo continua consumindo/registrando NA ORDEM original. Ferramentas que mexem em posição seguem estritamente em sequência.
-    const prestarted = new Map<string, Promise<unknown>>();
-    {
-      const limitN = Math.max(1, Number(process.env.MT5_QUOTE_CONCURRENCY ?? 4));
-      let running = 0;
-      const waiting: Array<() => void> = [];
-      const acquire = async () => { if (running >= limitN) await new Promise<void>((r) => waiting.push(r)); running++; };
-      const release = () => { running--; waiting.shift()?.(); };
-      if (limitN > 1) {
-        for (const call of toolCalls) {
-          if (call.type !== "function" || call.function.name !== "get_mt5_quote") continue;
-          let qInput: Record<string, unknown> = {};
-          try { qInput = JSON.parse(call.function.arguments || "{}"); } catch { qInput = {}; }
-          const p = (async () => {
-            await acquire();
-            try { return await executeTool("get_mt5_quote", qInput, cycle, toolSession); } finally { release(); }
-          })();
-          p.catch(() => {}); // o erro é tratado quando o laço abaixo aguarda este resultado
-          prestarted.set(call.id, p);
-        }
-      }
-    }
-
     for (const call of toolCalls) {
       if (call.type !== "function") continue;
       const name = call.function.name;
@@ -1542,18 +1531,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
 
       console.log(`  -> chamando ferramenta: ${name}(${JSON.stringify(input)})`);
       let result: unknown;
-      // Guarda do stop(): recusa encerrar o ciclo sem ter consultado a parte mínima da cesta.
-      // Só vale no ciclo de cesta inteira (não na análise focada) e deixa o modelo seguir até o limite de iterações.
-      const stopGuardNeed = Math.min(STOP_GUARD_MIN_ASSETS, effectiveBasket.length);
-      const stopGuardError =
-        name === "stop" && !focus && consultedThisCycle.size < stopGuardNeed && iteration < config.maxIterations
-          ? `stop RECUSADO: você consultou ${consultedThisCycle.size} de ${effectiveBasket.length} ativos da cesta neste ciclo; ` +
-            `consulte pelo menos ${stopGuardNeed} com get_mt5_quote antes de encerrar. Se um ativo estiver obsoleto, registre isso e siga para outro. ` +
-            `Posição NÃO aberta por este stop.`
-          : null;
-      if (stopGuardError) {
-        result = { error: stopGuardError };
-      } else try {
+      try {
         result = await withSpan(
           "tool.execute",
           {
@@ -1564,7 +1542,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
             "tool.side": typeof input.side === "string" ? input.side : "",
           },
           (toolSpan) => {
-            return (prestarted.get(call.id) ?? executeTool(name, input, cycle, toolSession)).then((r) => {
+            return executeTool(name, input, cycle, toolSession).then((r) => {
               const err = (r as { error?: string } | null)?.error;
               if (err) toolSpan.setStatus({ code: SpanStatusCode.ERROR, message: err });
               return r;
@@ -1578,9 +1556,6 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         result = { error: err instanceof Error ? err.message : String(err) };
       }
       console.log(`     resultado: ${JSON.stringify(result)}`);
-      if (name === "get_mt5_quote" && typeof input.symbol === "string" && !(result as { error?: string } | null)?.error) {
-        consultedThisCycle.add(input.symbol.toUpperCase());
-      }
 
       appendLedger({
         timestamp: new Date().toISOString(),
@@ -1591,13 +1566,11 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         txHash: (result as { tx_hash?: string }).tx_hash,
       });
 
-      const toolMessage = {
-        role: "tool" as const,
+      messages.push({
+        role: "tool",
         tool_call_id: call.id,
-        content: toolResultForPrompt(name, result),
-      };
-      messages.push(toolMessage);
-      supersedeOlderQuote(latestQuoteBySymbol, name, result, toolMessage);
+        content: JSON.stringify(result),
+      });
 
       // 🔴 2026-09-06: mesmo evento que ja ia pro ledger local e pro console
       // (linhas acima), agora tambem pro Supabase -- e o que alimenta o
@@ -1621,15 +1594,8 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         });
       }
 
-      if (name === "stop" && !stopGuardError) calledStop = true;
+      if (name === "stop") calledStop = true;
     }
-
-    // Estimativa do proximo pedido: o que foi enviado + a resposta + os resultados novos (~3 caracteres por token).
-    const newToolChars = messages
-      .slice(messages.map((m) => m.role).lastIndexOf("assistant") + 1)
-      .reduce((sum, m) => sum + String(m.content ?? "").length, 0);
-    const nextPromptTokens = (response.usage?.prompt_tokens ?? 0) + (response.usage?.completion_tokens ?? 0) + newToolChars / 3;
-    if (nextPromptTokens > SHRINK_ABOVE_TOKENS) shrinkOlderTurns(messages);
 
     if (calledStop) {
       console.log("\nAgente decidiu parar o ciclo.");

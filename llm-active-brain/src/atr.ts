@@ -1,5 +1,4 @@
 import { config } from "./config.js";
-import { readDance, groupCandles, type DanceReadings } from "./timeframeDance.js";
 import { analyzeSmc, type SmcZoneType } from "./smc.js";
 import { classifyRegimeHmm, type HmmRegimeResult, HMM_STATE_TREND } from "./hmmRegime.js";
 import { getTickTrend, getTickVolatility, getMomentumAcceleration } from "./tickHistory.js";
@@ -153,9 +152,9 @@ export async function getOneMinuteCandlesSince(
  * concorrencia da MetaAPI e mesma recusa de dado SIMULATED. Devolve null se nao houver dado real.
  */
 const deepCandlesCache = new Map<string, { candles: Candle[]; fetchedAt: number }>();
-export async function getDeepCandles(symbol: string, timeframe: "1m" | "5m" | "15m" | "1H" | "4H", limit = 300): Promise<Candle[] | null> {
+export async function getDeepCandles(symbol: string, timeframe: "1m" | "15m" | "1H", limit = 300): Promise<Candle[] | null> {
   const key = `${symbol}:${timeframe}:${limit}`;
-  const ttl = timeframe === "1m" ? 30_000 : timeframe === "5m" ? 60_000 : timeframe === "15m" ? 2 * 60_000 : timeframe === "4H" ? 10 * 60_000 : 5 * 60_000;
+  const ttl = timeframe === "1m" ? 30_000 : timeframe === "15m" ? 2 * 60_000 : 5 * 60_000;
   const cached = deepCandlesCache.get(key);
   if (cached && Date.now() - cached.fetchedAt < ttl) return cached.candles;
   await acquireCandleSlot();
@@ -277,39 +276,11 @@ async function fetchCandlesFromNetwork(
   }
 }
 
-/**
- * 2026-12-11 (achado do log: BTCUSD com TODAS as leituras de dança nulas numa cotação e completas minutos depois;
- * a falha era silenciosa -- timeout de 8s ou HTTP de erro devolviam null sem registro, e a dança lia null como
- * "sem 1H" -> ESPERAR -> veto). Agora: (1) cada falha é registrada com o motivo; (2) erro transitório (timeout,
- * rede, 429/5xx) ganha UMA nova tentativa depois de um intervalo curto. Dentro do semáforo, então não aumenta a
- * concorrência sobre a MetaAPI compartilhada. SIMULATED e vela insuficiente não são repetidos.
- */
-const CANDLE_MAX_ATTEMPTS = 2;
-const CANDLE_RETRY_DELAY_MS = 700;
-
-type CandleAttempt = { candles: Candle[] | null; reason: string; retryable: boolean };
-
 async function requestCandles(
   symbol: string,
   timeframe: SupportedTimeframe,
   cacheKey: string,
 ): Promise<Candle[] | null> {
-  let last: CandleAttempt = { candles: null, reason: "sem tentativa", retryable: false };
-  for (let attempt = 1; attempt <= CANDLE_MAX_ATTEMPTS; attempt++) {
-    last = await requestCandlesOnce(symbol, timeframe, cacheKey);
-    if (last.candles) return last.candles;
-    if (!last.retryable || attempt === CANDLE_MAX_ATTEMPTS) break;
-    await new Promise((resolve) => setTimeout(resolve, CANDLE_RETRY_DELAY_MS));
-  }
-  console.warn(`[candles] ${symbol} ${timeframe}: sem vela real (${last.reason})${last.retryable ? " apos nova tentativa" : ""} -- leituras que dependem dela ficam nulas`);
-  return null;
-}
-
-async function requestCandlesOnce(
-  symbol: string,
-  timeframe: SupportedTimeframe,
-  cacheKey: string,
-): Promise<CandleAttempt> {
   const url = `${config.neuralSupabaseUrl}/functions/v1/server/mt5-candles`;
   try {
     const res = await fetch(url, {
@@ -328,32 +299,21 @@ async function requestCandlesOnce(
       body: JSON.stringify({ symbol, timeframe, limit: 60 }),
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) {
-      // 429 (limite do provedor) e 5xx são transitórios; 4xx (exceto 429) não melhora sozinho.
-      const retryable = res.status === 429 || res.status >= 500;
-      return { candles: null, reason: `HTTP ${res.status}`, retryable };
-    }
+    if (!res.ok) return null;
     const result = (await res.json()) as Mt5CandlesResponse;
-    if (result.source === "SIMULATED") {
-      // mesma trava de mt5Broker.ts -- nunca decide em cima de candle fabricado
-      return { candles: null, reason: "fonte SIMULATED (candle fabricado, recusado)", retryable: false };
-    }
+    if (result.source === "SIMULATED") return null; // mesma trava de mt5Broker.ts -- nunca decide em cima de candle fabricado
     const candles = result.candles;
     // 🔴 2026-08-30: mínimo subiu de 15 pra 35 -- abaixo disso o MACD (que
     // agora também consome esta mesma função) sairia capenga (EMA26 sem
     // warm-up suficiente). ATR/tendência/volume/S&R continuam funcionando
     // bem acima desse mínimo, então não perdem precisão com o ajuste.
-    if (!Array.isArray(candles) || candles.length < 35) {
-      return { candles: null, reason: `vela insuficiente (${Array.isArray(candles) ? candles.length : 0} de 35 minimas)`, retryable: false };
-    }
+    if (!Array.isArray(candles) || candles.length < 35) return null;
 
     candlesCache.set(cacheKey, { candles, fetchedAt: Date.now() });
     archiveCandles(symbol, timeframe, candles);
-    return { candles, reason: "ok", retryable: false };
-  } catch (err) {
-    // timeout (AbortSignal de 8s) ou erro de rede: transitório
-    const msg = err instanceof Error ? err.name + ": " + err.message : String(err);
-    return { candles: null, reason: msg, retryable: true };
+    return candles;
+  } catch {
+    return null;
   }
 }
 
@@ -683,6 +643,20 @@ function isVolumeEveningWindow(now: Date = new Date()): boolean {
   const nowUtcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
   const nowBrasiliaMin = (nowUtcMin - BRASILIA_UTC_OFFSET_HOURS * 60 + 24 * 60) % (24 * 60);
   return nowBrasiliaMin >= VOLUME_EVENING_START_BRASILIA_MIN && nowBrasiliaMin < VOLUME_EVENING_END_BRASILIA_MIN;
+}
+
+// 2026-11-16 (pedido do Cleber): "retirar o peso de validacao da LLM para
+// volume na abertura dos mercados -- toda vez que os mercados abrirem, mantem
+// ate 23h sem validacao por volume". Janela diaria em Brasilia, do inicio
+// (default 04h = abertura de Londres, 07:00 UTC) ate 23:00. Dentro dela o
+// volume deixa de contar como fator de confluencia nos gates de open_position
+// (tools.ts) e o LLM e avisado pra nao usa-lo. Fim de semana ja ignora volume
+// por isWeekendMode(). Ajustavel: MT5_VOLUME_FREE_START_HOUR_BRT /
+// MT5_VOLUME_FREE_END_HOUR_BRT. Fora da janela (23h-04h) volume vale como antes.
+export function isVolumeFreeWindow(now: Date = new Date()): boolean {
+  const nowUtcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const nowBrasiliaMin = (nowUtcMin - BRASILIA_UTC_OFFSET_HOURS * 60 + 24 * 60) % (24 * 60);
+  return nowBrasiliaMin >= config.mt5VolumeFreeStartHourBrt * 60 && nowBrasiliaMin < config.mt5VolumeFreeEndHourBrt * 60;
 }
 
 /**
@@ -2047,22 +2021,4 @@ export async function getHmmMarketRegime(symbol: string, timeframe: SupportedTim
   const candles = await fetchRecentCandles(symbol, timeframe);
   if (!candles) return null;
   return classifyRegimeHmm(candles);
-}
-
-/** 2026-12-08: estocástico 5,3,3 + MACD em todos os tempos (dança dos tempos, ver timeframeDance.ts). Tempo sem vela real vira null. */
-export async function getDanceReadings(symbol: string): Promise<DanceReadings> {
-  const [m5, m15, h1, h4, deep15, deep1h] = await Promise.all([
-    fetchRecentCandles(symbol, "5m"), fetchRecentCandles(symbol, "15m"), fetchRecentCandles(symbol, "1H"),
-    fetchRecentCandles(symbol, "4H"), getDeepCandles(symbol, "15m"), getDeepCandles(symbol, "1H"),
-  ]);
-  const ms = (c: Candle) => (c.timestamp < 1e12 ? c.timestamp * 1000 : c.timestamp);
-  // 2026-12-11: o lado do MACD 1H é o MESMO que a direção do mercado usa (sinal da barra MACD, ALTA/BAIXA), e não
-  // a inclinação da linha. Antes a dança aceitava LONG com a barra subindo abaixo de zero enquanto a direção dava BAIXA.
-  // getMacd lê do mesmo cache de velas, então não gera busca nova.
-  const macd1h = await getMacd(symbol, "1H").catch(() => null);
-  return {
-    "5m": readDance(m5), "15m": readDance(m15), "30m": deep15 ? readDance(groupCandles(deep15, ms, 30)) : null,
-    "1H": readDance(h1), "4H": readDance(h4), "1D": deep1h ? readDance(groupCandles(deep1h, ms, 1440)) : null,
-    macd1hLado: macd1h?.label === "ALTA" || macd1h?.label === "BAIXA" ? macd1h.label : null,
-  };
 }

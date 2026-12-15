@@ -16,11 +16,10 @@ import { primeQuotes, getQuote as getMt5Quote, getQuoteSingleAttempt } from "./m
 import { startStreamingTicks } from "./streamingTicks.js";
 import { startSpreadCollector } from "./spreadCollector.js";
 import { startMarketWatcher } from "./watcher.js";
-import { startDanceScanner } from "./danceScanner.js";
 import { startDeskOutcomeJob } from "./deskStore.js";
 import { hasPendingTrigger, runExclusive, takeTrigger } from "./llmQueue.js";
 import { initTuning, refreshTuning } from "./tuning.js";
-import { isLiveExecutionActive, isUserBrokerConnected, getLivePositions, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { isLiveExecutionActive, getLivePositions, tripLiveCircuitBreaker } from "./liveExecution.js";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -195,7 +194,6 @@ async function liveReconcileTick(): Promise<void> {
   liveReconcileBusy = true;
   try {
     for (const session of liveReconcileSessions) {
-      if (session.executionMode !== "LIVE") continue; // reconciliação com a corretora só para sessão REAL
       let expected: Mt5OpenPosition[];
       try {
         expected = await listMt5OpenPositions(session.sessionId);
@@ -205,13 +203,6 @@ async function liveReconcileTick(): Promise<void> {
       }
       const expectedLive = expected.filter((p): p is Mt5OpenPosition & { broker_position_id: string } => Boolean(p.broker_position_id));
       if (expectedLive.length === 0) continue; // nada real aberto pra este usuario -- nada pra reconciliar.
-
-      // 🔴 2026-12-05: sem conta real conectada nao da pra ler a corretora.
-      // Antes, isso caia no catch abaixo e disparava o circuit breaker a cada
-      // 15s, pra sempre, sem nunca fechar nada. Agora so espera: a conferencia
-      // final roda na desconexao (Edge Function) e, ao reconectar, este tick
-      // volta a fechar o que tiver sumido do MT5.
-      if (!(await isUserBrokerConnected(session.userId))) continue;
 
       let real: Awaited<ReturnType<typeof getLivePositions>>;
       try {
@@ -402,7 +393,6 @@ async function resolveMt5Sessions(): Promise<Mt5Session[]> {
         userId: s.userId,
         userConfig: await getUserTradingConfig(s.userId, MT5_ASSET_BASKET),
         status: s.status,
-        executionMode: s.executionMode,
       }))
     );
   }
@@ -618,7 +608,6 @@ async function main() {
   if (config.mt5TradingEnabled) startStopWatchdog();
   if (config.mt5TradingEnabled && config.mt5NyOpenTradeEnabled) startNyOpenWatch(); // operacao da abertura de NY (nyOpenTrade.ts)
   if (process.env.WATCHER_ENABLED !== "false") startMarketWatcher(drainTriggers); // vigia mecanico, so observador (watcher.ts)
-  if (config.mt5TradingEnabled && process.env.MT5_DANCE_SCAN !== "false") startDanceScanner(drainTriggers); // danca dos tempos a cada 1 min, sem LLM (danceScanner.ts)
   startDeskOutcomeJob(); // mede o desfecho (alvo ou stop primeiro) das decisoes da mesa -> aprendizado continuo (deskStore.ts)
   startSpreadCollector(); // spread real medido -> custo (research/COST_SOURCE_OF_TRUTH.md)
   // 🔴 2026-11-03 (Cleber, operando LIVE: "fechei no MetaTrader e nao fechou na plataforma"): a reconciliacao so
