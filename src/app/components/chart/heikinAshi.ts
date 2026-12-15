@@ -136,17 +136,61 @@ const registerRenko = () => {
       ctx.save();
       ctx.lineWidth = 1;
       ctx.setLineDash([]);
-      for (let i = visibleRange.from; i < visibleRange.to; i++) {
-        const cell = indicator.result[i];
-        if (!cell || !cell.length) continue;
-        const x = Math.round(xAxis.convertToPixel(i));
-        for (const s of cell) {
+      // Renko clássico: tijolos em sequência, um por "slot", alinhados à direita no último
+      // candle, com espaçamento uniforme (não mais na coluna do candle que os formou).
+      // Só desenho: os dados, ordens, stop/alvo (linhas de preço) continuam nos candles reais.
+      const flat: RenkoStep[] = [];
+      for (const cell of indicator.result as RenkoStep[][]) {
+        if (cell && cell.length) for (const s of cell) flat.push(s);
+      }
+      const n = flat.length;
+      if (n) {
+        const slot = Math.max(1, barSpace.bar);
+        const lastX = xAxis.convertToPixel(indicator.result.length - 1);
+        const maxX = ctx.canvas.width + slot;
+        for (let k = 0; k < n; k++) {
+          const x = Math.round(lastX - (n - 1 - k) * slot);
+          if (x < -slot || x > maxX) continue;
+          const s = flat[k];
           const up = s.to > s.from;
           const color = up ? prefs.upColor : prefs.downColor;
           const yTop = yAxis.convertToPixel(Math.max(s.from, s.to));
           const yBottom = yAxis.convertToPixel(Math.min(s.from, s.to));
           drawBox(ctx, x, width, yTop, yBottom, color, false);
         }
+        // Médias calculadas sobre o fechamento de cada tijolo (não sobre os candles reais).
+        const closes = flat.map((s) => s.to);
+        const sma = (p: number) => closes.map((_, k) => {
+          if (k + 1 < p) return NaN;
+          let sum = 0;
+          for (let j = k + 1 - p; j <= k; j++) sum += closes[j];
+          return sum / p;
+        });
+        const ema = (p: number) => {
+          const a = 2 / (p + 1);
+          let prev = NaN;
+          return closes.map((c, k) => {
+            if (k + 1 < p) return NaN;
+            prev = Number.isNaN(prev) ? closes.slice(k + 1 - p, k + 1).reduce((t, v) => t + v, 0) / p : a * c + (1 - a) * prev;
+            return prev;
+          });
+        };
+        const drawLine = (vals: number[], color: string) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          let started = false;
+          for (let k = 0; k < vals.length; k++) {
+            if (Number.isNaN(vals[k])) continue;
+            const x = Math.round(lastX - (n - 1 - k) * slot);
+            if (x < -slot || x > maxX) continue;
+            const y = yAxis.convertToPixel(vals[k]);
+            if (started) ctx.lineTo(x, y); else { ctx.moveTo(x, y); started = true; }
+          }
+          ctx.stroke();
+        };
+        drawLine(sma(20), '#eab308');
+        drawLine(ema(9), '#38bdf8');
       }
       ctx.restore();
       return true;
@@ -169,6 +213,24 @@ export const applyChartType = (chart: any, prefs: ChartTypePrefs) => {
       },
     },
   });
+  // No Renko, esconde as médias móveis calculadas sobre os candles reais (o Renko desenha as
+  // próprias, sobre os tijolos). Só esconde (visible=false), não remove: a lista de indicadores
+  // do usuário não muda, e ao sair do Renko voltam só as que foram escondidas por aqui.
+  try {
+    const hidden: Set<string> = chart.__renkoHiddenMAs || (chart.__renkoHiddenMAs = new Set<string>());
+    const pane = chart.getIndicatorByPaneId('candle_pane');
+    if (pane instanceof Map) {
+      pane.forEach((ind: any, name: string) => {
+        if (!/^(MA|SMA|EMA)(__\d+)?$/.test(name)) return;
+        if (prefs.type === 'renko') {
+          if (ind.visible !== false) { hidden.add(name); chart.overrideIndicator({ name, visible: false }, 'candle_pane'); }
+        } else if (hidden.has(name)) {
+          hidden.delete(name);
+          chart.overrideIndicator({ name, visible: true }, 'candle_pane');
+        }
+      });
+    }
+  } catch { /* não crítico: pior caso, as médias antigas continuam visíveis */ }
   const wanted = prefs.type === 'heikin-ashi' ? HA_NAME : prefs.type === 'renko' ? RENKO_NAME : null;
   for (const name of [HA_NAME, RENKO_NAME]) {
     if (name !== wanted && chart.getIndicatorByPaneId('candle_pane', name)) chart.removeIndicator('candle_pane', name);
