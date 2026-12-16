@@ -9566,7 +9566,7 @@ export function ChartView({
                 suspeita forte de alguma camada do gráfico (canvas de crosshair/
                 desenho, gerenciada fora do React pela klinecharts) capturando o
                 clique por cima. Isto elimina essa hipótese de vez. */}
-            {!isPhone && !showStrategyBuilder && (
+            {paneMode && !showStrategyBuilder && (
             <div className="absolute top-[17px] right-[99px] z-[220] flex flex-col items-end gap-2">
               <div className="pointer-events-auto">
                 <OrderTicket symbol={selectedSymbol} currentPrice={currentPrice} />
@@ -9606,11 +9606,9 @@ export function ChartView({
           {/* Coluna lateral (layout compacto, protótipo grafico-compacto.html): posições abertas.
               Só no gráfico principal; cada pane do multigráfico fica sem ela (cabe pouco). */}
           {!isPhone && !paneMode && (
-            <aside className="w-[204px] shrink-0 border-l border-white/5 bg-[#0b0e13] flex flex-col min-h-0 overflow-y-auto">
-              {activeOrders.length > 0 ? (
-                <OpenPositionsSummary orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />
-              ) : (
-                <div className="px-3 py-2 text-[10px] font-mono uppercase tracking-widest text-gray-600">Sem posições abertas</div>
+            <aside className="relative w-[204px] shrink-0 border-l border-white/5 bg-[#0b0e13] flex flex-col min-h-0 overflow-y-auto">
+              {!showStrategyBuilder && (
+                <OrderTicket variant="side" symbol={selectedSymbol} currentPrice={currentPrice} />
               )}
             </aside>
           )}

@@ -32,7 +32,8 @@ interface OrderTicketProps {
   symbol: string;
   currentPrice: number | null;
   /** 'dock' = faixa de celular abaixo do gráfico; a ficha completa abre como painel. */
-  variant?: 'floating' | 'dock';
+  /** 'side' = coluna fixa à direita do gráfico (recolhida ocupa a largura da coluna; a ficha completa abre como painel à esquerda). */
+  variant?: 'floating' | 'dock' | 'side';
   onCollapse?: () => void;
 }
 
@@ -79,6 +80,7 @@ const ORDER_TYPE_TABS: { type: OrderType; label: string; icon: typeof Zap }[] = 
  */
 export function OrderTicket({ symbol, currentPrice, variant = 'floating', onCollapse }: OrderTicketProps) {
   const dock = variant === 'dock';
+  const side = variant === 'side';
   const { isLiveConnected, isLiveStatusKnown, portfolio, activeOrders, orderHistory, aiConfig, openManualPosition, recordLiveManualPosition, openManualPendingOrder, closeManualPosition, setOpenPositionStop, setOpenPositionTarget, closeLiveManualPosition, setSelectedAsset, pendingOrders, cancelManualPendingOrder, updateManualPendingOrder } = useTradingContext();
   const [closingTradeId, setClosingTradeId] = useState<string | null>(null);
 
@@ -863,7 +865,9 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
   if (!expanded) {
     return (
       <div
-        className="inline-flex flex-col bg-black/90 backdrop-blur-sm border border-white/10 rounded-lg overflow-hidden shadow-2xl select-none"
+        className={side
+          ? 'flex w-full flex-col bg-[#0b0e13] border-b border-white/5 select-none'
+          : 'inline-flex flex-col bg-black/90 backdrop-blur-sm border border-white/10 rounded-lg overflow-hidden shadow-2xl select-none'}
         data-testid="order-ticket-compact"
       >
         {openSummary}
@@ -986,7 +990,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
   };
 
   return (
-    <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : 'rounded-xl overflow-hidden shadow-2xl border-2 border-white/10'} data-testid="order-ticket-expanded">
+    <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : side ? 'absolute right-full top-0 mr-2 z-[220] rounded-xl overflow-hidden shadow-2xl border-2 border-white/10' : 'rounded-xl overflow-hidden shadow-2xl border-2 border-white/10'} data-testid="order-ticket-expanded">
       {openSummary}
       {executionMode === 'LIVE' && <BrokerLinkBadge />}
       <div className={`flex bg-gradient-to-br from-neutral-950 to-black ${dock ? 'flex-col' : ''}`}>
