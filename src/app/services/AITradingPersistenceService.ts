@@ -725,20 +725,32 @@ class AITradingPersistenceService {
     options?: { startDate?: string; endDate?: string; limit?: number }
   ): Promise<AITrade[]> {
     try {
-      let query = supabase
-        .from('ai_trades')
-        .select('*')
-        .eq('user_id', userId)
-        .order('entry_time', { ascending: false });
+      // Paginado de propósito: o PostgREST corta cada resposta (ex.: 1000 linhas)
+      // e um .limit(2000) fixo truncava o histórico em silêncio. Aqui percorremos
+      // todas as páginas até o teto (options.limit ou 50.000).
+      const PAGE = 1000;
+      const cap = options?.limit ?? 50000;
+      const all: AITrade[] = [];
+      for (let from = 0; from < cap; from += PAGE) {
+        const to = Math.min(from + PAGE, cap) - 1;
+        let query = supabase
+          .from('ai_trades')
+          .select('*')
+          .eq('user_id', userId)
+          .order('entry_time', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to);
 
-      if (options?.startDate) query = query.gte('entry_time', options.startDate);
-      if (options?.endDate) query = query.lte('entry_time', options.endDate);
-      query = query.limit(options?.limit ?? 2000);
+        if (options?.startDate) query = query.gte('entry_time', options.startDate);
+        if (options?.endDate) query = query.lte('entry_time', options.endDate);
 
-      const { data, error } = await query;
-
-      if (error) throw error;
-      return (data || []) as AITrade[];
+        const { data, error } = await query;
+        if (error) throw error;
+        const page = (data || []) as AITrade[];
+        all.push(...page);
+        if (page.length < to - from + 1) break;
+      }
+      return all;
     } catch (error) {
       console.error(`${this.LOG_PREFIX} ❌ Erro ao buscar trades do usuário:`, error);
       return [];

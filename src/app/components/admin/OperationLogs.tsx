@@ -70,7 +70,12 @@ export function OperationLogs() {
 
   const today = new Date().toISOString().slice(0, 10);
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const [startDate, setStartDate] = useState(thirtyDaysAgo);
+  // Padrão = histórico inteiro (o primeiro trade é de 06/07/2026). Antes era só 30 dias,
+  // e por isso a tela parava em 15/11.
+  const ALL_HISTORY_START = '2026-01-01';
+  const [startDate, setStartDate] = useState(ALL_HISTORY_START);
+  // Teto de decisões por consulta (ver getUserDecisions, default 2000). Se atingido, avisamos.
+  const DECISIONS_CAP = 2000;
   const [endDate, setEndDate] = useState(today);
   const [symbolFilter, setSymbolFilter] = useState<string>('ALL');
   const [modeFilter, setModeFilter] = useState<string>('ALL');
@@ -200,6 +205,10 @@ export function OperationLogs() {
           <label className="block text-xs text-slate-500 mb-1">Até</label>
           <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="bg-black border border-white/10 rounded-lg px-3 py-2 text-sm text-white" />
         </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => { setStartDate(ALL_HISTORY_START); setEndDate(today); }} className="text-sm bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 rounded-lg px-3 py-2">Tudo</button>
+          <button type="button" onClick={() => { setStartDate(thirtyDaysAgo); setEndDate(today); }} className="text-sm bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 rounded-lg px-3 py-2">Últimos 30 dias</button>
+        </div>
         <div>
           <label className="block text-xs text-slate-500 mb-1">Símbolo</label>
           <select value={symbolFilter} onChange={(e) => setSymbolFilter(e.target.value)} className="bg-black border border-white/10 rounded-lg px-3 py-2 text-sm text-white">
@@ -255,6 +264,12 @@ export function OperationLogs() {
               </span>
             ))}
           </div>
+        </div>
+      )}
+
+      {decisions.length >= DECISIONS_CAP && (
+        <div className="mb-4 text-sm text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-4 py-3">
+          Funil de decisões: mostrando só as {DECISIONS_CAP.toLocaleString('pt-BR')} mais recentes do período. Para ver mais, reduza o intervalo de datas (a aba Trades não tem esse corte).
         </div>
       )}
 
