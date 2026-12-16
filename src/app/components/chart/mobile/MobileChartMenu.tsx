@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FibChannelIcon, FibExtensionIcon, FibRetracementIcon, FibSpeedArcsIcon, FibSpeedFanIcon } from '../FibonacciIcons';
 import {
-  Activity, ArrowDownUp, Check, Loader2, Magnet, Save, ChevronLeft, ChevronRight, EyeOff, FlaskConical, Grid3x3,
+  Activity, ArrowDownUp, Check, Loader2, Magnet, Save, Smile, ChevronLeft, ChevronRight, EyeOff, FlaskConical, Grid3x3,
   ArrowUpRight, Circle, Eye, GitFork, Layers, Ruler, Square, Triangle, Lock, LockOpen, Minus, PenLine, Slash, TriangleRight, Type, Rewind, Settings2, Shapes, Trash2, X,
 } from 'lucide-react';
 
@@ -35,6 +35,8 @@ interface MenuProps {
   onBacktest: () => void;
   /** Liga uma ferramenta de desenho pelo id da barra (ex.: 'fib-extension', 'text'). */
   onSelectTool: (tool: string) => void;
+  /** Ícone (emoji) escolhido: vira marcador no gráfico no próximo toque. */
+  onEmojiSelect: (emoji: string) => void;
   /** Salva indicadores, objetos e ajustes no servidor. true = salvou. */
   onSaveLayout: () => Promise<boolean>;
 }
@@ -133,6 +135,14 @@ function Pill({ on, labels }: { on: boolean; labels: [string, string] }) {
 }
 
 
+/** Emojis do menu Ícones no celular (mesmos do picker do desktop, em ordem). */
+const EMOJI_CHOICES = [
+  '📈', '📉', '🟢', '🔴', '🟡', '⚠️', '✅', '❌', '🎯', '🛑',
+  '💰', '💸', '🔥', '⚡', '🚀', '🧲', '👀', '🧠', '⏰', '📍',
+  '🔔', '💡', '⭐', '🏁', '⬆️', '⬇️', '➡️', '⬅️', '📊', '🕯️',
+  '🐂', '🐻', '💎', '🧱', '🌊', '🏦', '📰', '🧨', '🎲', '🙏',
+];
+
 const ic = 'h-[18px] w-[18px]';
 /** Ferramentas do "Adicionar objeto" (ids da barra de desenho; so as que desenham de verdade). */
 const ADD_GROUPS: { label: string; items: { id: string; label: string; icon: ReactNode }[] }[] = [
@@ -167,7 +177,7 @@ const ADD_GROUPS: { label: string; items: { id: string; label: string; icon: Rea
 
 /** Menu do ativo (⋯ do gráfico no celular): folha inferior com grupos, ícones e subpáginas. */
 export function MobileChartMenu(p: MenuProps) {
-  const [page, setPage] = useState<'main' | 'objects' | 'settings' | 'add'>('main');
+  const [page, setPage] = useState<'main' | 'objects' | 'settings' | 'add' | 'icons'>('main');
   const [drawings, setDrawings] = useState<DrawingItem[]>([]);
   const [shown, setShown] = useState(false);
   const act = (fn: () => void) => () => { p.onClose(); fn(); };
@@ -203,13 +213,13 @@ export function MobileChartMenu(p: MenuProps) {
         {/* brilho sutil no topo */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.18),transparent_70%)]" />
 
-        {page === 'objects' || page === 'add' ? (
+        {page === 'objects' || page === 'add' || page === 'icons' ? (
         <header className="relative grid grid-cols-[44px_1fr_44px] items-center px-4 pb-3 pt-4">
-          <button type="button" onClick={() => setPage(page === 'add' ? 'objects' : 'main')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.06] text-slate-200 active:bg-white/15">
+          <button type="button" onClick={() => setPage(page === 'icons' ? 'add' : page === 'add' ? 'objects' : 'main')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.06] text-slate-200 active:bg-white/15">
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <p className="text-center text-[17px] font-bold text-white">{page === 'add' ? 'Adicionar objeto' : 'Objetos'}</p>
-          {page === 'add' ? <span /> : <button type="button" disabled={drawings.length === 0} onClick={() => { p.onDeleteAll(); refresh(); }} aria-label="Apagar todos os objetos" className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-500 text-white shadow-[0_0_16px_rgba(59,130,246,0.45)] transition-opacity active:bg-blue-600 disabled:opacity-30 disabled:shadow-none">
+          <p className="text-center text-[17px] font-bold text-white">{page === 'add' ? 'Adicionar objeto' : page === 'icons' ? 'Ícones' : 'Objetos'}</p>
+          {page !== 'objects' ? <span /> : <button type="button" disabled={drawings.length === 0} onClick={() => { p.onDeleteAll(); refresh(); }} aria-label="Apagar todos os objetos" className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-500 text-white shadow-[0_0_16px_rgba(59,130,246,0.45)] transition-opacity active:bg-blue-600 disabled:opacity-30 disabled:shadow-none">
             <Trash2 className="h-[18px] w-[18px]" />
           </button>}
         </header>
@@ -340,8 +350,19 @@ export function MobileChartMenu(p: MenuProps) {
             </>
           )}
 
+          {page === 'icons' && (
+            <div className="grid grid-cols-6 gap-2">
+              {EMOJI_CHOICES.map((e) => (
+                <button key={e} type="button" onClick={act(() => p.onEmojiSelect(e))} aria-label={`Emoji ${e}`} className="flex h-12 items-center justify-center rounded-2xl border border-white/[0.06] bg-white/[0.035] text-[24px] active:bg-white/10">
+                  {e}
+                </button>
+              ))}
+            </div>
+          )}
+
           {page === 'add' && (
             <>
+              <Row icon={Smile} tone="amber" title="Ícones" subtitle="Escolha um emoji e toque no gráfico" onClick={() => setPage('icons')} />
               {ADD_GROUPS.map((g) => (
                 <section key={g.label}>
                   <p className="mb-1.5 px-1 text-[13px] font-bold text-slate-400">{g.label}</p>

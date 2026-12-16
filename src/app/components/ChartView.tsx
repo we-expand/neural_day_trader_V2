@@ -9587,6 +9587,7 @@ export function ChartView({
             drawingsLocked={drawingsLocked}
             magnetOn={magnetActive}
             onToggleMagnet={() => setMagnetActive((v) => !v)}
+            onEmojiSelect={handleEmojiSelect}
             gridOn={showGridOverlay}
             srOn={showSrOverlay}
             getDrawings={(): DrawingItem[] => {
