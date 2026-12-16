@@ -653,7 +653,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             }
             resetOptionalFields();
           } else {
-            toast.error('Ordem recusada pela corretora', { description: result.error || result.message });
+            toast.error((result.riskBlocked || /Validação de risco/.test(result.error || '')) ? 'Ordem bloqueada pelo gate de risco da plataforma' : 'Ordem recusada pela corretora', { description: result.error || result.message });
           }
         }
         return;
@@ -689,7 +689,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             toast.success(`Ordem ${orderType.toLowerCase()} enviada`, { description: `${symbol} · ${side === 'BUY' ? 'compra' : 'venda'} @ ${formatPrice(triggerNum, symbol)} na corretora` });
             resetOptionalFields();
           } else {
-            toast.error('Ordem recusada pela corretora', { description: result.error || result.message });
+            toast.error((result.riskBlocked || /Validação de risco/.test(result.error || '')) ? 'Ordem bloqueada pelo gate de risco da plataforma' : 'Ordem recusada pela corretora', { description: result.error || result.message });
           }
         }
         return;
@@ -703,7 +703,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
           toast.success('Ordem stop limit enviada', { description: `${symbol} · ${side === 'BUY' ? 'compra' : 'venda'} na corretora` });
           resetOptionalFields();
         } else {
-          toast.error('Ordem recusada pela corretora', { description: result.error || result.message });
+          toast.error((result.riskBlocked || /Validação de risco/.test(result.error || '')) ? 'Ordem bloqueada pelo gate de risco da plataforma' : 'Ordem recusada pela corretora', { description: result.error || result.message });
         }
       }
     } catch (err: any) {
