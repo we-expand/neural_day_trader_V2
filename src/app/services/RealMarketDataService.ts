@@ -313,12 +313,28 @@ export function getLastKnownRealPrice(symbol: string): RealMarketData | undefine
  */
 const realtimeListenersBySymbol = new Map<string, Set<(data: RealMarketData) => void>>();
 let realtimeChannelInitialized = false;
+let turboChannel: any = null;
+
+/**
+ * Pede ao streaming-relay que assine (push) o símbolo que o usuário está olhando, mesmo que ele
+ * esteja fora da cesta fixa do relay. Sem isso, o gráfico fica só no polling REST (~2s+ de defasagem).
+ * O relay limita quantos símbolos extras aceita; o pedido é idempotente.
+ */
+export function requestRealtimeWatch(symbol: string): void {
+  ensureRealtimeStreamingInitialized();
+  if (!turboChannel) return;
+  try {
+    void turboChannel.send({ type: 'broadcast', event: 'watch-symbol', payload: { symbol: symbol.toUpperCase() } });
+  } catch (err) {
+    console.warn('[RealMarketData] Falha ao pedir push do símbolo:', err);
+  }
+}
 
 function ensureRealtimeStreamingInitialized(): void {
   if (realtimeChannelInitialized || !supabase) return;
   realtimeChannelInitialized = true;
 
-  supabase
+  turboChannel = supabase
     .channel('turbo-main-channel', { config: { broadcast: { self: true } } })
     .on('broadcast', { event: 'price-update' }, ({ payload }) => {
       if (!payload?.asset_symbol || typeof payload.price !== 'number') return;

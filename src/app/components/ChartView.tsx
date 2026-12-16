@@ -482,7 +482,7 @@ import { type MarketAsset } from '@/app/data/market-assets';
 import { fetchCandles, fetchCandlesCacheOnly, type CandleData } from '@/app/services/market-service';
 import { lastCompletedSessionPivots, type SessionPivotsResult } from '@/app/services/analysis/sessionPivots';
 import { getPrecisionForSymbol, padIntegerPart } from '@/app/utils/priceFormatter';
-import { getRealMarketData, subscribeToSymbol, subscribeToRealtimePrice, getLastKnownRealPrice, getBatchedMT5Data, type RealMarketData } from '@/app/services/RealMarketDataService';
+import { getRealMarketData, subscribeToSymbol, subscribeToRealtimePrice, requestRealtimeWatch, getLastKnownRealPrice, getBatchedMT5Data, type RealMarketData } from '@/app/services/RealMarketDataService';
 import { isMarketOpen } from '@/app/utils/marketHours';
 
 // Preço ao vivo a mais de 10% da última vela real não é movimento de mercado
@@ -8028,9 +8028,20 @@ export function ChartView({
         }
       }
     };
-    const stopPolling = subscribeToSymbol(selectedSymbol, handleTick, priceIntervalMs);
-    // ⚡ Canal em tempo real (streaming-relay): quando há tick, chega sem esperar o polling.
-    const stopRealtime = subscribeToRealtimePrice(selectedSymbol, handleTick);
+    // ⚡ Latência: o push do relay é a fonte preferida. Pede ao relay o símbolo aberto (mesmo fora da cesta fixa).
+    // Enquanto o push estiver fresco, a leitura REST atrasada não sobrescreve o preço mais novo.
+    let lastPushAt = 0;
+    requestRealtimeWatch(selectedSymbol);
+    const onPolled = (d: RealMarketData) => {
+      if (Date.now() - lastPushAt < 3_000) return;
+      handleTick(d);
+    };
+    const onPushed = (d: RealMarketData) => {
+      lastPushAt = Date.now();
+      handleTick(d);
+    };
+    const stopPolling = subscribeToSymbol(selectedSymbol, onPolled, priceIntervalMs);
+    const stopRealtime = subscribeToRealtimePrice(selectedSymbol, onPushed);
     const unsubscribe = () => { stopPolling(); stopRealtime(); };
 
     // Cleanup ao desmontar

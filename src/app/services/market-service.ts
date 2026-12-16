@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { isMarketOpen } from '@/app/utils/marketHours';
 import { isCustomTimeframe, timeframeMs } from '@/app/utils/customTimeframe';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { ensureSecondSampling, aggregateSecondSamples } from './secondCandleSampler';
 
 const MT5_CANDLES_HISTORY_URL = `https://${projectId}.supabase.co/functions/v1/server/mt5-candles-history`;
 const BINANCE_KLINES_URL = `https://${projectId}.supabase.co/functions/v1/server/binance-klines`;
@@ -158,8 +159,9 @@ async function fetchCustomTimeframeCandles(symbol: string, timeframe: string, li
   if (assetType === 'crypto') {
     baseCandles = await fetchCandlesFromBinance(symbol, baseTf, baseLimit, baseLimit);
   } else if (isSeconds) {
-    console.warn(`[MarketService] ⚠️ ${symbol} não tem histórico de segundos na corretora -- ${timeframe} indisponível`);
-    return [];
+    // Corretora sem histórico de segundos: monta a partir das cotações reais da plataforma (amostra de 2s).
+    ensureSecondSampling(symbol);
+    return aggregateSecondSamples(symbol, targetMs, limit);
   } else if (assetType === 'forex' || assetType === 'index' || assetType === 'commodity') {
     baseCandles = await fetchCandlesFromMetaAPI(symbol, '1m', baseLimit, baseLimit);
   } else {

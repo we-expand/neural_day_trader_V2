@@ -271,6 +271,30 @@ function withTimeoutOuter<T>(promise: Promise<T>, ms: number, label: string): Pr
   ]);
 }
 
+// Símbolos que o app pediu pra assinar em tempo real (gráfico aberto), além da cesta fixa.
+// Limite fixo: a conta MetaAPI é compartilhada e não pode ser sobrecarregada.
+const WATCH_EXTRA_MAX = 15;
+const watchedExtraBrokerSymbols = new Set<string>();
+let activeMetaConnection: QuoteSubscriber | null = null;
+
+relayChannel.on('broadcast', { event: 'watch-symbol' }, ({ payload }: any) => {
+  const unified = String(payload?.symbol ?? '').toUpperCase();
+  if (!unified || !activeMetaConnection) return;
+  if ([...brokerSymbolByUnified.values()].includes(unified)) return; // já na cesta ou já assinado
+  const broker = getBrokerSymbol(unified, 'infinox');
+  if (watchedExtraBrokerSymbols.has(broker)) return;
+  if (watchedExtraBrokerSymbols.size >= WATCH_EXTRA_MAX) {
+    console.warn(`[streaming-relay] ⚠️ Limite de ${WATCH_EXTRA_MAX} símbolos extras atingido; ignorando ${unified}.`);
+    return;
+  }
+  watchedExtraBrokerSymbols.add(broker);
+  brokerSymbolByUnified.set(broker, unified);
+  console.log(`[streaming-relay] 👁️ Assinando ${unified} (${broker}) a pedido do gráfico.`);
+  void subscribeQuotes(activeMetaConnection, broker).catch((err) =>
+    console.error(`[streaming-relay] ⚠️ Falha ao assinar ${unified}:`, err instanceof Error ? err.message : err)
+  );
+});
+
 async function main() {
   await relayChannel.subscribe();
   console.log('[streaming-relay] ✅ Conectado ao canal Supabase Realtime (turbo-main-channel).');
@@ -284,6 +308,7 @@ async function main() {
   const connection = account.getStreamingConnection();
   connection.addSynchronizationListener(new RelaySynchronizationListener());
   liveStateConnection = connection as any;
+  activeMetaConnection = connection as any;
 
   await connection.connect();
   await withTimeoutOuter(connection.waitSynchronized(), CONNECT_TIMEOUT_MS, 'connection.waitSynchronized');

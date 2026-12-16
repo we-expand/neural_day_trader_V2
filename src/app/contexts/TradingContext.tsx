@@ -458,7 +458,11 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     let cancelled = false;
     let inFlight = false;
     let lastPushAt = 0;
-    const POLL_MS = 3_000; // sem push recente (relay fora do ar / migration não rodou): polling REST como antes, só mais rápido
+    let nextRestAt = 0;
+    const REST_BASE_MS = 15_000; // intervalo mínimo entre leituras REST na corretora (fallback sem push)
+    const REST_MAX_MS = 60_000; // teto do backoff quando a corretora não responde
+    let restBackoffMs = REST_BASE_MS;
+    const POLL_MS = 3_000; // checagem barata da linha do banco; a leitura REST respeita nextRestAt acima
     const PUSH_FRESH_MS = 8_000; // com push recente o polling vira só rede de segurança e fica quieto
 
     const applyLiveState = (positions: any[], accountInfo: any) => {
@@ -511,7 +515,9 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
           applyLiveState(liveRow.positions, liveRow.account_info);
           return;
         }
-        // 2) Relay fora do ar / linha velha: REST na corretora, como antes.
+        // 2) Relay fora do ar / linha velha: REST na corretora. Com backoff: cada leitura REST pesa na conta
+        // MetaAPI compartilhada, então, se falhar, espera cada vez mais (15s → 60s) em vez de martelar a cada 3s.
+        if (Date.now() < nextRestAt) return;
         const { getPositionsOrThrow, getAccountInfoOrThrow } = await import('../services/BrokerClient');
         const [positions, accountInfo] = await Promise.all([
           getPositionsOrThrow(),
@@ -519,7 +525,11 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
         ]);
         if (cancelled) return;
         applyLiveState(positions, accountInfo);
+        restBackoffMs = REST_BASE_MS;
+        nextRestAt = Date.now() + REST_BASE_MS;
       } catch (err) {
+        restBackoffMs = Math.min(restBackoffMs * 2, REST_MAX_MS);
+        nextRestAt = Date.now() + restBackoffMs;
         console.warn('[TradingContext] Falha ao reconciliar posições LIVE (mantendo último estado):', err);
       } finally {
         inFlight = false;

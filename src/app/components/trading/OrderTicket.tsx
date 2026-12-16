@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { useTradingContext } from '../../contexts/TradingContext';
 import { OpenPositionsSummary } from '../chart/OpenPositionsSummary';
+import { BrokerLinkBadge } from './BrokerLinkBadge';
 import { getAssetBySymbol } from '../../config/assetDatabase';
 import { getContractSpec } from '../../../config/contractSpecs';
 import { formatPrice } from '../../utils/priceFormatter';
@@ -987,6 +988,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
   return (
     <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : 'rounded-xl overflow-hidden shadow-2xl border-2 border-white/10'} data-testid="order-ticket-expanded">
       {openSummary}
+      {executionMode === 'LIVE' && <BrokerLinkBadge />}
       <div className={`flex bg-gradient-to-br from-neutral-950 to-black ${dock ? 'flex-col' : ''}`}>
       {/* Navegação de tipo de ordem — mesmo padrão da lista lateral do MT5 */}
       <div className={dock ? 'grid grid-cols-2 border-b border-white/10 bg-black/40' : 'w-[168px] border-r border-white/10 bg-black/40 py-2 shrink-0'}>
