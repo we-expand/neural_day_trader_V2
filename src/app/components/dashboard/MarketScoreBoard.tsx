@@ -972,11 +972,11 @@ export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) =
                 <div className="flex items-center gap-4">
                     {/* 2026-12-16: antes era `hidden md:flex` — no celular o preço do ativo
                         selecionado nunca aparecia (o Cleber não via o preço do EURUSD).
-                        Agora fica visível em todas as telas; no celular a fonte é menor e
-                        o cronômetro do candle some para caber. */}
+                        Agora o bloco inteiro (preço, cronômetro do candle e selo LIVE) fica
+                        visível em todas as telas; no celular a fonte do preço é menor. */}
                     <div className="flex flex-col items-end">
                         <div className="flex items-center gap-2 mb-1">
-                            <div className="hidden md:flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-white/5 border border-white/10">
+                            <div className="flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-white/5 border border-white/10">
                                 <Clock className="w-3 h-3 text-neutral-400" />
                                 <span className="text-[10px] font-mono font-bold text-neutral-300">{candleTimeLeft}</span>
                             </div>

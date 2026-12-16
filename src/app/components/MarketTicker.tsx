@@ -122,14 +122,14 @@ export function MarketTicker() {
       WHEUSD: 'WHEAT', COFUSD: 'COFFEE', SUGUSD: 'SUGAR', COPUSD: 'COPPER',
     };
 
-    const fetchTickers = async () => {
+    const fetchTickersOnce = async (): Promise<boolean> => {
       try {
         // ✅ 2026-09-03: pula símbolo com mercado fechado (fim de semana,
         // pausa diária de manutenção, fora do pregão de ações) — rodapé é só
         // decorativo, não precisa brigar pela cota MetaAPI compartilhada por
         // um ativo que nem está operando. Cripto é 24/7, sempre entra.
         const openSymbols = Object.keys(symbolMap).filter(sym => isMarketOpen(sym).isOpen);
-        if (openSymbols.length === 0) return;
+        if (openSymbols.length === 0) return true; // nada aberto agora não é falha
 
         const data = await getBatchedMT5Data(openSymbols);
 
@@ -148,12 +148,35 @@ export function MarketTicker() {
             return prev.map(p => byDisplay.get(p.symbol) || p);
           });
         }
+        return formatted.length > 0;
       } catch (e) {
         console.warn('[MarketTicker] Erro ao buscar dados:', e);
+        return false;
       }
     };
 
-    fetchTickers();
+    // 2026-12-16 (pedido do Cleber): retry e atualização periódica voltam. A busca
+    // única do mount deixava o rodapé em "$---" para sempre se falhasse. Agora: até 3
+    // tentativas no mount (5s e 15s) e depois atualiza a cada 120s, só com a aba visível.
+    // Preço que já chegou é mantido se uma atualização vier vazia (ver setAssets).
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = async (n: number) => {
+      if (cancelled) return;
+      const ok = await fetchTickersOnce();
+      if (!ok && n < 3 && !cancelled) {
+        retryTimer = setTimeout(() => attempt(n + 1), n === 1 ? 5000 : 15000);
+      }
+    };
+    attempt(1);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchTickersOnce();
+    }, 120000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      if (retryTimer) clearTimeout(retryTimer);
+    };
     // 🔴 2026-09-11 (pedido explícito do Cleber, mitigação temporária pra
     // investigar a instabilidade recorrente da MetaAPI/feed): polling
     // periódico DESLIGADO -- busca 1x no mount e para. Motivo: este rodapé
@@ -165,8 +188,6 @@ export function MarketTicker() {
     // a instabilidade sumir com isso desligado, é sinal real; se persistir
     // igual, descarta esta hipótese. Reverter (religar o `setInterval`
     // abaixo) só depois de decisão consciente, não por default.
-    // const interval = setInterval(fetchTickers, 120000);
-    // return () => clearInterval(interval);
   }, []);
 
   // ✅ 2026-09-03: esconde do rodapé ativo com mercado fechado (fim de

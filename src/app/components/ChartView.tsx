@@ -8987,7 +8987,7 @@ export function ChartView({
             {/* Lupa para acertar o ponto de desenho (Fibonacci, tendência...): aparece com ferramenta de desenho ativa */}
             <DrawingLoupe
               targetRef={chartContainerRef}
-              enabled={!isPhone && !['crosshair', 'eraser', 'presentation'].includes(activeTool as string)}
+              enabled={!['crosshair', 'eraser', 'presentation'].includes(activeTool as string)}
             />
             {/* Chart Container */}
             <div
@@ -9585,6 +9585,8 @@ export function ChartView({
             drawingToolsOpen={mobileDrawingOpen}
             drawingsHidden={drawingsHidden}
             drawingsLocked={drawingsLocked}
+            magnetOn={magnetActive}
+            onToggleMagnet={() => setMagnetActive((v) => !v)}
             gridOn={showGridOverlay}
             srOn={showSrOverlay}
             getDrawings={(): DrawingItem[] => {
