@@ -9603,7 +9603,30 @@ export function ChartView({
             )}
           </div>
 
+          {/* Coluna lateral (layout compacto, protótipo grafico-compacto.html): posições abertas.
+              Só no gráfico principal; cada pane do multigráfico fica sem ela (cabe pouco). */}
+          {!isPhone && !paneMode && (
+            <aside className="w-[204px] shrink-0 border-l border-white/5 bg-[#0b0e13] flex flex-col min-h-0 overflow-y-auto">
+              {activeOrders.length > 0 ? (
+                <OpenPositionsSummary orders={activeOrders} selectedSymbol={selectedSymbol} onSelectSymbol={setSelectedAsset} />
+              ) : (
+                <div className="px-3 py-2 text-[10px] font-mono uppercase tracking-widest text-gray-600">Sem posições abertas</div>
+              )}
+            </aside>
+          )}
         </div>
+
+        {/* Rodapé de status, uma linha (só dados reais do próprio gráfico). */}
+        {!isPhone && !paneMode && (
+          <div className="h-[22px] shrink-0 border-t border-white/5 bg-black flex items-center gap-4 px-3 text-[10px] font-mono text-gray-500">
+            <span className="text-gray-300">{selectedSymbol}</span>
+            <span>{timeframe}</span>
+            <span className="tabular-nums">{formatCountdown(candleCountdown)}</span>
+            <span className="flex-1" />
+            {isPriceStale && <span className="text-amber-400">preço atrasado</span>}
+            <span>{isLiveStatusKnown ? (isLiveConnected ? 'LIVE' : 'DEMO') : '—'}</span>
+          </div>
+        )}
 
         {isPhone && mobileMenuOpen && (
           <MobileChartMenu
