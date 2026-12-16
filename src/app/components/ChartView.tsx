@@ -8745,26 +8745,23 @@ export function ChartView({
         {!isPhone && (
           <>
         {/* Header with Price - ALWAYS VISIBLE */}
-        <div className="h-20 border-b border-gray-800 px-6 flex items-center justify-between bg-black shrink-0 z-30">
-          <div className="flex items-center gap-6">
+        <div className="h-11 border-b border-white/5 px-3 flex items-center justify-between bg-black shrink-0 z-30">
+          <div className="flex items-center gap-3">
             {/* Asset Info */}
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setShowAssetList(!showAssetList)}
-                className="hover:bg-gray-900 px-3 py-2 rounded transition-colors"
+                className="hover:bg-white/5 px-2 py-1 rounded transition-colors"
               >
-                <div className="flex items-center gap-2">
-                  <h2 className="text-xl font-bold text-white">{selectedSymbol}</h2>
-                  <ChevronDown className="w-4 h-4 text-gray-400" />
-                </div>
-                <div className="text-xs text-gray-500 text-left">
-                  {liveAssets.find(a => a.symbol === selectedSymbol)?.name || selectedSymbol}
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-sm font-semibold tracking-wide text-white">{selectedSymbol}</h2>
+                  <ChevronDown className="w-3 h-3 text-gray-500" />
                 </div>
               </button>
             </div>
 
             {/* Price Info - DIGITAL DISPLAY */}
-            <div className="flex items-center gap-6 pl-6 border-l border-gray-800">
+            <div className="flex items-center gap-3 pl-3 border-l border-white/5">
               {/* Current Price - ESTILO BINANCE */}
               <div>
                 <div className="text-xs text-gray-500 mb-1 font-medium uppercase tracking-wide flex items-center gap-1.5">
@@ -8783,7 +8780,7 @@ export function ChartView({
                     </span>
                   )}
                 </div>
-                <div className="text-4xl font-bold text-white tracking-tight tabular-nums" style={{fontFamily: 'ui-monospace, monospace'}}>
+                <div className="text-base font-medium text-white tracking-tight tabular-nums" style={{fontFamily: 'ui-monospace, monospace'}}>
                   {displayedPrice !== null ? (
                     formatBrazilianPrice(displayedPrice, getPrecisionForSymbol(selectedSymbol, displayedPrice))
                   ) : (
@@ -8793,18 +8790,18 @@ export function ChartView({
               </div>
               
               {/* Change Display - Red Box with Icon */}
-              <div className={`flex items-center gap-3 px-5 py-3 rounded-xl border-2 ${
-                isPositive 
-                  ? 'bg-green-500/10 border-green-500/30' 
-                  : 'bg-red-500/15 border-red-500/40'
+              <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded ${
+                isPositive
+                  ? 'bg-green-500/10'
+                  : 'bg-red-500/10'
               }`}>
                 {isPositive ? (
-                  <TrendingUp className="w-6 h-6 text-green-400" />
+                  <TrendingUp className="w-3 h-3 text-green-400" />
                 ) : (
-                  <TrendingDown className="w-6 h-6 text-red-400" />
+                  <TrendingDown className="w-3 h-3 text-red-400" />
                 )}
-                <div>
-                  <div className={`text-2xl font-bold tracking-tight tabular-nums ${
+                <div className="flex items-baseline gap-1.5">
+                  <div className={`text-xs font-medium tracking-tight tabular-nums ${
                     isPositive ? 'text-green-400' : 'text-red-400'
                   }`} style={{fontFamily: 'ui-monospace, monospace'}}>
                     {/* ✅ 2026-07-20: NÃO usar formatBrazilianPrice/padIntegerPart aqui —
@@ -8814,10 +8811,10 @@ export function ChartView({
                         (ex: 0.00246) — resultava em "-0000.00246", ilegível. */}
                     {isPositive ? '+' : '-'}{Math.abs(dailyChange).toFixed(getPrecisionForSymbol(selectedSymbol, displayedPrice ?? Math.abs(dailyChange)))}
                   </div>
-                  <div className={`text-sm font-medium ${
+                  <div className={`text-[10px] font-medium ${
                     isPositive ? 'text-green-400' : 'text-red-400'
                   }`}>
-                    {isPositive ? '+' : '-'}{Math.abs(dailyChangePercent || 0).toFixed(2)}% hoje
+                    {isPositive ? '+' : '-'}{Math.abs(dailyChangePercent || 0).toFixed(2)}%
                   </div>
                 </div>
               </div>
