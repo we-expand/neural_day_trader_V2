@@ -1535,6 +1535,8 @@ export function useApexLogic(
           if (!wasConnected && status.configured) {
             setEquityHistory([]);
             setOrderHistory([]);
+            // 2026-12-16: posições DEMO (sem id de corretora) saem da tela no momento da conexão.
+            setActiveOrders(prev => prev.filter(o => o.id.startsWith('mt5-') || !!o.brokerPositionId));
           }
           // 2026-12-02 (Cleber: "voltei pro demo e as posições/dados do real estavam lá"): desconectou -> tira da tela
           // posições, histórico e curva da conta real e recarrega a página pra hidratar o DEMO limpo (filtrado acima).
@@ -4143,7 +4145,13 @@ export function useApexLogic(
 
       // Descarta entradas mt5-* cujo número de posição não existe mais na corretora (fechada lá). As que vieram do
       // banco (brokerPositionId) ficam: quem fecha no banco é a reconciliação do motor, e o Realtime traz de volta.
-      const kept = prev.filter(o => !o.id.startsWith('mt5-') || incomingById.has(o.id.slice(4)));
+      // 🔴 2026-12-16 (Cleber: posição aberta no DEMO apareceu no LIVE depois de conectar a corretora): posição DEMO
+      // (ordem simulada, sem id de corretora) nunca pertence à conta real. Antes ela era mantida aqui pra sempre, porque
+      // só `mt5-*` e `brokerPositionId` eram checados. Agora só fica o que é da corretora.
+      const kept = prev.filter(o => {
+        if (o.id.startsWith('mt5-')) return incomingById.has(o.id.slice(4));
+        return !!o.brokerPositionId;
+      });
 
       const newOnes: TradeVisual[] = positions
         .filter((pos: any) => !trackedBrokerIds.has(String(pos.id)))
