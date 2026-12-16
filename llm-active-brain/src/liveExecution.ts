@@ -110,6 +110,12 @@ export async function isLiveExecutionActive(userId: string): Promise<boolean> {
   return isUserBrokerConnected(userId);
 }
 
+/** Gestão de posição REAL JÁ ABERTA (fechar, mover stop): NÃO depende do kill-switch de ENTRADA nem do circuit breaker --
+ * senão uma posição real ficaria sem saída ou sem proteção. Só exige broker conectado. */
+export async function canManageLivePosition(userId: string): Promise<boolean> {
+  return isUserBrokerConnected(userId);
+}
+
 const jwtCacheByUser = new Map<string, { token: string; obtainedAtMs: number }>();
 const JWT_TTL_MS = 50 * 60 * 1000; // magic link vira sessão de ~1h; renova aos 50min por margem.
 
@@ -259,7 +265,7 @@ export interface LiveCloseResult {
 /** Fecha posição REAL por id, pro usuario dono da sessao. FAIL-CLOSED: se não confirmar preço real de saída, aciona o breaker em vez de inventar. */
 export async function executeLiveClose(userId: string, brokerPositionId: string): Promise<LiveCloseResult> {
   return withSpan("order.close", { "order.broker_position_id": brokerPositionId, "trading.user_id": userId }, async (span) => {
-  if (!(await isLiveExecutionActive(userId))) return { success: false, error: "Execucao real desligada (kill-switch, circuit breaker ou broker nao conectado)." };
+  if (!(await canManageLivePosition(userId))) return { success: false, error: "Broker real nao conectado pra este usuario -- fechamento real impossivel." };
 
   const before = await getLivePositions(userId);
   const target = before.find((p) => String(p.id) === brokerPositionId);
@@ -326,6 +332,45 @@ export interface LivePosition {
   volume: number;
   openPrice: number;
   currentPrice: number;
+  stopLoss: number; // 0 = sem stop na corretora
+  takeProfit: number; // 0 = sem alvo na corretora
+}
+
+export interface LiveStopModifyResult {
+  success: boolean;
+  error?: string;
+}
+
+/** Move o STOP de uma posição real na corretora (POSITION_MODIFY) e CONFERE na lista real depois.
+ * Fail-closed: só retorna sucesso se a corretora mostrar o stop pedido. Sem isso o banco ficaria dizendo um stop
+ * que a corretora não tem -- exatamente o gap que deixava posição real sem proteção. */
+export async function modifyLiveStopLoss(
+  userId: string,
+  brokerPositionId: string,
+  stopLoss: number,
+  takeProfit: number | null,
+): Promise<LiveStopModifyResult> {
+  if (!(await canManageLivePosition(userId))) return { success: false, error: "Broker real nao conectado pra este usuario." };
+  if (!Number.isFinite(stopLoss) || stopLoss <= 0) return { success: false, error: "Stop invalido (nao finito ou <= 0)." };
+  const body: Record<string, unknown> = { action: "modifyPosition", positionId: brokerPositionId, stopLoss };
+  if (takeProfit != null && Number.isFinite(takeProfit) && takeProfit > 0) body.takeProfit = takeProfit;
+  const result = await callBrokerExecute(userId, body);
+  if (!result.success) return { success: false, error: result.error ?? "modifyPosition recusado pela corretora" };
+
+  const after = await getLivePositions(userId);
+  const pos = after.find((p) => p.id === brokerPositionId);
+  if (!pos) {
+    // Posição sumiu logo após o modify: quem decide o fechamento é a reconciliação; não é falha do stop.
+    return { success: false, error: "Posicao nao existe mais na corretora depois do modify." };
+  }
+  const tolerance = Math.max(Math.abs(stopLoss) * 1e-5, 1e-8);
+  if (Math.abs(pos.stopLoss - stopLoss) > tolerance) {
+    tripLiveCircuitBreaker(
+      `Stop da posicao ${brokerPositionId} pedido em ${stopLoss} mas a corretora mostra ${pos.stopLoss} -- alteracao NAO confirmada.`
+    );
+    return { success: false, error: `Corretora mostra stop ${pos.stopLoss}, pedido ${stopLoss} -- nao confirmado.` };
+  }
+  return { success: true };
 }
 
 /** Posições REAIS abertas na corretora agora, do usuario. Lança em falha (chamador decide fail-closed). */
@@ -340,5 +385,7 @@ export async function getLivePositions(userId: string): Promise<LivePosition[]> 
     volume: Number(p.volume),
     openPrice: Number(p.openPrice),
     currentPrice: Number(p.currentPrice),
+    stopLoss: Number(p.stopLoss) || 0,
+    takeProfit: Number(p.takeProfit) || 0,
   }));
 }

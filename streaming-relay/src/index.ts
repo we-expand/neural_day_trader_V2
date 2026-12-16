@@ -120,7 +120,7 @@ const previousCloseBySymbol = new Map<string, number>();
 // cliente com a chave anon consegue ouvir. Se a migration ainda não rodou, o relay só loga 1x e segue (preços seguem).
 const LIVE_STATE_TABLE = 'live_account_state';
 const LIVE_STATE_POSITION_DEBOUNCE_MS = 150; // mudança de posição: quase imediato
-const LIVE_STATE_ACCOUNT_MIN_INTERVAL_MS = 2_000; // equity/saldo mudam a cada tick: no máx. 1 gravação a cada 2s
+const LIVE_STATE_ACCOUNT_MIN_INTERVAL_MS = 500; // equity/saldo mudam a cada tick: no máx. 1 gravação a cada 2s
 let liveStateConnection: { terminalState: { positions: any[]; accountInformation?: any } } | null = null;
 let liveStateTimer: ReturnType<typeof setTimeout> | undefined;
 let liveStateLastFlushAt = 0;

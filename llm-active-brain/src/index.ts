@@ -243,6 +243,8 @@ async function liveReconcileTick(): Promise<void> {
             `conhecido no momento da deteccao, nao o preco exato do fechamento na corretora (MetaAPI nao expoe historico de deals nesta integracao).`,
           // Sem stop/alvo gravado nao foi o stop nem o alvo que fechou: foi o usuario no MT5 (ou Stop Out por margem).
           exitReason: trade.stop_loss || trade.take_profit ? "SL" : "MANUAL",
+          // A posição JÁ NÃO EXISTE na corretora (está fora da lista real): não há o que fechar lá.
+          brokerAlreadyClosed: true,
         });
         if (closed) {
           console.warn(`[live-reconcile] 🔴 Posicao real ${trade.broker_position_id} (${trade.symbol}) sumiu da corretora -- fechada no banco (Stop Out/externo).`);

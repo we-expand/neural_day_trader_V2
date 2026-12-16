@@ -2,8 +2,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./config.js";
 import { getAtrPercent, getDeepCandles, getLatestOneMinuteCandle, getOneMinuteCandlesSince } from "./atr.js";
 import { estimateCommissionUsd, estimateMidPriceRoundTripCostUsd } from "./commissionModel.js";
+import { executeLiveClose, modifyLiveStopLoss } from "./liveExecution.js";
 import { recordPlatformCommission } from "./platformCommissionLedger.js";
-import { getDayRolloverStatus } from "./dayRollover.js";
 
 /**
  * Ponte pro Neural Day Trader (2026-08-28): espelha cada ordem real de
@@ -491,7 +491,7 @@ export async function getUserTradingConfig(userId: string, fullBasket: string[])
     const value: UserTradingConfig = {
       riskPerTradePct: typeof raw.riskPerTrade === "number" && raw.riskPerTrade > 0 ? raw.riskPerTrade : null,
       allocatedCapitalUsd: typeof raw.allocatedCapital === "number" && raw.allocatedCapital > 0 ? raw.allocatedCapital : null,
-      dailyLossLimitPct: process.env.DAILY_LOSS_LIMIT_DISABLED === "true" ? null : (typeof raw.dailyLossLimit === "number" && raw.dailyLossLimit > 0 ? raw.dailyLossLimit : null),
+      dailyLossLimitPct: typeof raw.dailyLossLimit === "number" && raw.dailyLossLimit > 0 ? raw.dailyLossLimit : null,
       direction: raw.direction === "LONG" || raw.direction === "SHORT" ? raw.direction : "AUTO",
       // cesta do usuario intersectada com a cesta real vazia (nenhum ativo em comum) =
       // sem filtro util, cai pra cesta inteira em vez de travar o motor sem nenhum ativo pra operar.
@@ -1047,6 +1047,8 @@ export async function closeMt5Position(params: {
   exitPrice: number;
   reasoning: string;
   exitReason?: "AI_SIGNAL" | "SL" | "TP" | "TIMEOUT" | "MANUAL";
+  /** true só quando a corretora JÁ fechou a posição (reconciliação: posição sumiu da lista real). Nesse caso não há o que fechar lá. */
+  brokerAlreadyClosed?: boolean;
 }): Promise<boolean> {
   if (!config.neuralBridgeEnabled) return false;
   try {
@@ -1061,6 +1063,17 @@ export async function closeMt5Position(params: {
     if (!trade) {
       console.error(`[neuralBridge/mt5] tentativa de fechar posição inexistente/já fechada: ${params.tradeId}`);
       return false;
+    }
+    // 🔴 2026-12-16: fechamento MECÂNICO (stop/alvo/virada/prazo) também tem que ir à corretora. Antes só marcava CLOSED
+    // no banco e a posição real seguia aberta sem dono. Fail-closed: se a corretora não confirmar, NÃO grava CLOSED --
+    // o enforcer tenta de novo no próximo ciclo. Preço de saída = o real confirmado pela corretora (não o pedido).
+    if (trade.broker_position_id && !params.brokerAlreadyClosed) {
+      const liveClose = await executeLiveClose(String(trade.user_id), String(trade.broker_position_id));
+      if (!liveClose.success || !Number.isFinite(liveClose.exitPrice)) {
+        console.error(`[neuralBridge/mt5] fechamento real NÃO confirmado (${trade.symbol} ${trade.broker_position_id}): ${liveClose.error ?? "sem preço"} -- trade segue OPEN, nova tentativa no próximo ciclo.`);
+        return false;
+      }
+      params.exitPrice = liveClose.exitPrice as number;
     }
     const entryPrice = Number(trade.entry_price);
     const amountUsd = Number(trade.quantity);
@@ -1254,6 +1267,23 @@ async function realizePartialProfit(args: {
 async function updateStopLoss(tradeId: string, newStopLoss: number): Promise<boolean> {
   try {
     const sb = getClient();
+    // 🔴 2026-12-16: posição REAL -- o stop tem que mudar NA CORRETORA primeiro (e ser conferido). Só depois grava no banco.
+    // Antes só o banco mudava: breakeven/trailing não protegiam nada de verdade. Falha na corretora = não move (fail-closed).
+    const { data: trade, error: fetchError } = await sb
+      .from("ai_trades")
+      .select("broker_position_id, user_id, take_profit")
+      .eq("id", tradeId)
+      .eq("status", "OPEN")
+      .maybeSingle();
+    if (fetchError) throw fetchError;
+    if (trade?.broker_position_id) {
+      const tp = Number(trade.take_profit);
+      const mod = await modifyLiveStopLoss(String(trade.user_id), String(trade.broker_position_id), newStopLoss, tp > 0 ? tp : null);
+      if (!mod.success) {
+        console.error(`[neuralBridge/mt5] stop real NÃO alterado (${trade.broker_position_id}): ${mod.error ?? "erro"} -- banco mantém o stop anterior.`);
+        return false;
+      }
+    }
     const { error } = await sb.from("ai_trades").update({ stop_loss: newStopLoss }).eq("id", tradeId).eq("status", "OPEN");
     if (error) throw error;
     return true;
@@ -1529,20 +1559,6 @@ export async function enforceMt5StopsAndTargets(
     // do usuario fica so com o stop e o alvo que ELE marcou (SL/TP acima continuam valendo). Sem parcial, sem breakeven e sem trailing
     // automaticos. Rollback: MT5_MANUAL_ORDERS_AUTO_MANAGE=true.
     if (process.env.MT5_MANUAL_ORDERS_AUTO_MANAGE !== "true" && (await isManualOrder(pos.id))) continue;
-    // 2026-11-13 (Cleber): zerado na virada do dia do MT5 (17:00 Nova York). So a janela ANTES da virada fecha;
-    // stop/alvo acima ja tiveram a vez. Ordem manual do usuario nao entra (pulada logo acima).
-    if (!quote.stale && getDayRolloverStatus().phase === "BEFORE") {
-      const okRoll = await closeMt5Position({
-        tradeId: pos.id,
-        exitPrice: price,
-        exitReason: "TIMEOUT",
-        reasoning: `Fechamento MECANICO por virada do dia do MT5 (faltam ${getDayRolloverStatus().minutesToRollover} min para 17:00 Nova York): motor fica zerado na virada, preco real ${price}.`,
-      });
-      if (okRoll) {
-        closed.push({ tradeId: pos.id, symbol: pos.symbol, side: pos.side, reason: "TIMEOUT", entryPrice: pos.entry_price, exitPrice: price });
-      }
-      continue;
-    }
     // 2026-11-03 GESTAO DO CLEBER (ver config.ts mt5CleberMgmt): saida por prazo. Roda antes do teste de
     // "a favor" porque vale tambem para posicao parada ou perdendo.
     if (config.mt5CleberMgmt && !quote.stale) {

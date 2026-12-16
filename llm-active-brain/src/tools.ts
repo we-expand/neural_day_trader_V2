@@ -6,17 +6,16 @@ import { applyEconomyChange, getBalanceUsd } from "./economy.js";
 import { getAccount, getQuote as getBinanceQuote, placeMarketOrder } from "./broker.js";
 import { mirrorBuy, mirrorSell, openMt5Position, closeMt5Position, increaseMt5Position, listMt5OpenPositions, getRecentClosedTrades, getMt5AccountBalance, getTodayRealizedPnl, getTrialAbortReason, getEntriesCountLast24h, getEntriesTodayBySymbol, enforceMt5StopsAndTargets, type UserTradingConfig } from "./neuralBridge.js";
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
-import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow, isVolumeFreeWindow } from "./atr.js";
+import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow } from "./atr.js";
 import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from "./hmmRegime.js";
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
 import { MT5_ASSET_BASKET, LOT_SIZE, MIN_LOTS, isSymbolTradable, getCorrelatedGroup, isWeekendMode } from "./assetBasket.js";
 import { checkReasoningConsistency } from "./reasoningValidator.js";
-import { runTradingDesk, getRecentDeskRejection, rememberDeskRejection, computeDeskTargetPlan, type DeskResult, type DeskRiskFacts } from "./desk.js";
+import { runTradingDesk, getRecentDeskRejection, rememberDeskRejection, type DeskRiskFacts } from "./desk.js";
 import { linkDeskDecisionToTrade } from "./deskStore.js";
 import { estimateCommissionUsd } from "./commissionModel.js";
 import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
-import { getDayRolloverStatus } from "./dayRollover.js";
 import { planExpansion } from "./expansionPlan.js";
 import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 
@@ -1097,7 +1096,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         trend,
         trendLongTerm,
         volume,
-        ...(isVolumeFreeWindow() ? { volumeIgnorado: "Janela de abertura dos mercados ate 23h Brasilia: volume NAO e fator de decisao (nem confirmacao exigida, nem motivo de cautela). Ignore volume/volumeLabel e julgue por tendencia, MACD, Estocastico, candle e S/R." } : {}),
         extension,
         supportResistance,
         macd,
@@ -1228,15 +1226,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
               ((cor.direcao === "BAIXA" && relSide === "SHORT") || (cor.direcao === "ALTA" && relSide === "LONG"));
             if (cor && aFavor) {
               const stRel = await getSlowStochastic(relSymbol, cor.tf as import("./atr.js").SupportedTimeframe);
-              // 2026-11-17 (regra do Cleber): ROMPEU o fundo/topo = o rompimento vira o 0% do Fibonacci e a expansao comeca;
-              // a entrada a favor sai MESMO com estocastico/MACD esticados ou virando. Rollback (volta a exigir o estocastico
-              // do corredor validando): MT5_EXPANSION_REQUIRE_STOCH=true.
-              const validado = process.env.MT5_EXPANSION_REQUIRE_STOCH !== "true" || (!!stRel && (relSide === "SHORT" ? stRel.k <= stRel.d : stRel.k >= stRel.d));
-              // Rompimento so vale depois do ciclo: fechou alem do nivel + retestou + RESISTIU (Cleber, 17/11/2026).
-              // Rollback: MT5_EXPANSION_REQUIRE_RETEST=false.
-              const retesteOk = process.env.MT5_EXPANSION_REQUIRE_RETEST === "false" || cor.reteste === "RESISTIU";
-              if (!retesteOk) console.log(`[EXPANSAO-LIBERA] ${relSymbol} ${relSide}: corredor ${cor.tf} a favor, mas o rompimento ainda nao cumpriu o ciclo (reteste: ${cor.reteste}) -- travas seguem normais`);
-              if (validado && retesteOk) {
+              const validado = !!stRel && (relSide === "SHORT" ? stRel.k <= stRel.d : stRel.k >= stRel.d);
+              if (validado) {
                 expansionReleaseActive = true;
                 console.log(`[EXPANSAO-LIBERA] ${relSymbol} ${relSide}: corredor ${cor.tf} a favor (proximo degrau ${(cor.proximoDegrau!.ratio * 100).toFixed(1)}% em ${cor.proximoDegrau!.price.toFixed(2)}), estocastico ${cor.tf} validando (K ${stRel?.k} / D ${stRel?.d}) -- travas de julgamento liberadas`);
               } else {
@@ -1384,19 +1375,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 8/8 trades fechados desde o restart de hoje saíram por STOP (zero
       // por alvo), com a IA invertendo direção 3x no mesmo ativo em ~7h --
       // padrão de whipsaw de véspera de evento de alto impacto.
-      // 2026-11-13 (Cleber): virada do dia do MT5 (17:00 Nova York) -- nada de entrada nova perto dela (o motor fica zerado na virada).
-      {
-        const rollover = getDayRolloverStatus();
-        if (rollover.phase) {
-          const __blocked = gateResult("VIRADA_DO_DIA", {
-            error: rollover.phase === "BEFORE"
-              ? `BLOQUEADO: faltam ${rollover.minutesToRollover} min para a virada do dia do MT5 (17:00 Nova York). Depois que o dia zera, o ativo tende a voltar contra o lado do dia ` +
-                `-- o motor fica fora do mercado nessa hora. Nenhuma posicao NOVA ate ${config.dayRolloverMinutesAfter} min depois da virada.`
-              : `BLOQUEADO: a virada do dia do MT5 passou ha ${rollover.minutesSinceRollover} min (janela de ${config.dayRolloverMinutesAfter} min). Espere a janela fechar para abrir posicao nova.`,
-          });
-          if (__blocked) return __blocked;
-        }
-      }
       if (config.highImpactNewsGateActive) {
         const activeNewsWindow = await getActiveHighImpactNewsWindow(
           config.highImpactNewsGateMinutesBefore,
@@ -1900,7 +1878,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // isWeekendMode(). Nao afeta dia util (continua usando volume real,
       // intocado) nem remove os outros fatores reais (MACD, Estocastico,
       // padrao de candle) que continuam valendo nos dois regimes.
-      const volumeForConfluence = isWeekendMode() || isVolumeFreeWindow() ? null : volume;
+      const volumeForConfluence = isWeekendMode() ? null : volume;
       const trend5mFinal = openPositionTimeframe === "5m" ? trend : trend5mForDirection;
       const trend15mFinal = openPositionTimeframe === "15m" ? trend : trend15mForDirection;
       const immediateMomentum5mFinal = openPositionTimeframe === "5m" ? immediateMomentumForGate : immediateMomentum5mForDirection;
@@ -3267,23 +3245,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       let entryFillPrice = fillPrice;
       const deskSnapshot: Record<string, unknown> = {};
       let deskDecisionId: string | null = null;
-      // 2026-12-15 (pedido do Cleber, "o alvo dinamico tem que permanecer"): com a mesa DESLIGADA (MT5_DESK_MODE=off) o
-      // plano do agente de alvo nao era calculado (ele vivia dentro da deliberacao da mesa) e o alvo ficava fixo. Agora o
-      // plano sai do codigo (desk.ts computeDeskTargetPlan, zero chamada de modelo) e o bloco abaixo aplica o alvo mesmo sem a mesa.
-      const targetAgentOn = process.env.MT5_TARGET_AGENT_LIVE !== "false" && !isFomcBtcPlay && !asymActive;
-      const offlineTargetPlan = deskMode === "off" && targetAgentOn
-        ? await computeDeskTargetPlan({
-            symbol,
-            side: side as "LONG" | "SHORT",
-            entryPrice: fillPrice,
-            stopPct,
-            takeProfitPct,
-            amountUsd,
-            balance,
-            targetPoints: session.userConfig?.targetPoints ?? null,
-          })
-        : undefined;
-      if ((deskMode !== "off" || offlineTargetPlan) && !isFomcBtcPlay) {
+      if (deskMode !== "off" && !isFomcBtcPlay) {
         let todayPnlUsd: number | null = null;
         try {
           todayPnlUsd = await getTodayRealizedPnl(session.sessionId);
@@ -3313,20 +3275,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           .filter(([sym, snap]) => sym !== symbol && snap.dayChangePct != null && Number.isFinite(snap.dayChangePct))
           .map(([sym, snap]) => ({ symbol: sym, dayChangePct: snap.dayChangePct as number }));
 
-        const desk: DeskResult = deskMode === "off"
-          ? {
-              id: "",
-              decision: "APPROVE",
-              sizeFactor: 1,
-              conviction: null,
-              reason: "mesa desligada (MT5_DESK_MODE=off): so o plano do alvo, calculado por codigo",
-              transcript: [],
-              failedAgents: [],
-              durationMs: 0,
-              llmCalls: 0,
-              targetPlan: offlineTargetPlan,
-            }
-          : await runTradingDesk({
+        const desk = await runTradingDesk({
           sessionId: session.sessionId,
           userId: session.userId,
           cycle,
@@ -3364,10 +3313,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
             targetNotes,
           },
         });
-        deskDecisionId = deskMode === "off" ? null : desk.id;
-        // Com a mesa desligada nao ha decisao de mesa para registrar: so o modo e o plano de alvo (fonte: codigo).
-        if (deskMode === "off") deskSnapshot.deskMode = "off";
-        if (deskMode !== "off") Object.assign(deskSnapshot, {
+        deskDecisionId = desk.id;
+        Object.assign(deskSnapshot, {
           deskDecisionId: desk.id,
           deskMode,
           llmOnlyTest,
@@ -3486,8 +3433,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
 
         // A deliberacao leva 1-2 min: o preco em que a mesa decidiu pode nao existir
         // mais. Reconfere a cotacao e entra no preco REAL de agora (nunca no antigo).
-        // (Com a mesa desligada nao ha deliberacao: entra no preco que ja foi cotado, como antes.)
-        if (deskMode !== "off") {
         const freshQuote = await getMt5Quote(symbol);
         if (!freshQuote || freshQuote.stale) {
           return {
@@ -3507,7 +3452,6 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           };
         }
         entryFillPrice = freshFillPrice;
-        }
       }
       let stopLoss = side === "LONG" ? entryFillPrice * (1 - stopPct) : entryFillPrice * (1 + stopPct);
       let takeProfit = side === "LONG" ? entryFillPrice * (1 + takeProfitPct) : entryFillPrice * (1 - takeProfitPct);
@@ -3900,15 +3844,10 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // modo LIVE (tem broker_position_id) -- uma posicao DEMO aberta antes
       // de conectar o broker continua fechando como simulada normalmente,
       // mesmo que o usuario ja tenha conectado a conta real depois.
-      if (position.broker_position_id) {
-        const liveClose = await executeLiveClose(session.userId, position.broker_position_id);
-        if (!liveClose.success || !Number.isFinite(liveClose.exitPrice)) {
-          return { error: `Fechamento real falhou: ${liveClose.error ?? "erro desconhecido"}. Posicao NAO fechada.` };
-        }
-        realExitPrice = liveClose.exitPrice as number;
-      }
+      // 2026-12-16: o fechamento real na corretora agora acontece DENTRO de closeMt5Position (mesmo funil dos
+      // fechamentos mecanicos). Aqui so chama uma vez -- antes fechava duas vezes.
       const closed = await closeMt5Position({ tradeId, exitPrice: realExitPrice, reasoning });
-      if (!closed) return { error: "Falha ao fechar a posicao (ver log do processo)." };
+      if (!closed) return { error: "Fechamento NAO confirmado na corretora (ver log do processo). Posicao segue aberta." };
       return { trade_id: tradeId, exit_price: realExitPrice };
     }
 
