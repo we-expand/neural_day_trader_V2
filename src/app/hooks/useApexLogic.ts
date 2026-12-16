@@ -1413,6 +1413,11 @@ export function useApexLogic(
         }
 
         setActiveOrders(prev => {
+          // 2026-12-16 (Cleber: posições oscilando no Dashboard na conta real): com corretora conectada, a lista
+          // de posições é SÓ da corretora (syncPositionsFromMT5, via live_account_state/MetaAPI). Este reconcile
+          // (banco) escrevia ao mesmo tempo e apagava as `mt5-*` de símbolos que ele também rastreia; a sync
+          // as recolocava 3s depois. Dois escritores = pisca-pisca. Com conexão real, este bloco não escreve.
+          if (brokerConnectedCacheRef.current.connected) return prev;
           // Preserva `currentPrice`/`currentProfit` já calculados localmente
           // pro tick de PnL (linha ~1235) — só sincroniza QUAIS posições
           // existem e seus dados de abertura, não sobrescreve o preço ao vivo.
@@ -1524,7 +1529,9 @@ export function useApexLogic(
       // bater no banco a cada 5s; falha transitória de getAccountInfo aqui
       // PRESERVA o saldo real anterior (não cai pro simulado por engano).
       const now = Date.now();
-      if (now - brokerConnectedCacheRef.current.checkedAtMs > 20_000) {
+      // 2026-12-16: checagem a cada tick (antes 20s). Com o cache velho, o reconcile escrevia posições DEMO por até 20s
+      // depois de conectar a corretora, e o sync do MT5 apagava de novo -> a tela oscilava.
+      if (now - brokerConnectedCacheRef.current.checkedAtMs > 4_000) {
         try {
           const { getBrokerCredentialsStatus } = await import('../services/BrokerClient');
           const status = await getBrokerCredentialsStatus();
@@ -4148,9 +4155,11 @@ export function useApexLogic(
       // 🔴 2026-12-16 (Cleber: posição aberta no DEMO apareceu no LIVE depois de conectar a corretora): posição DEMO
       // (ordem simulada, sem id de corretora) nunca pertence à conta real. Antes ela era mantida aqui pra sempre, porque
       // só `mt5-*` e `brokerPositionId` eram checados. Agora só fica o que é da corretora.
+      // Ordens do banco com id de corretora ficam SÓ enquanto a corretora ainda as tem (fechada no MT5 = some daqui).
       const kept = prev.filter(o => {
         if (o.id.startsWith('mt5-')) return incomingById.has(o.id.slice(4));
-        return !!o.brokerPositionId;
+        if (o.brokerPositionId) return incomingById.has(String(o.brokerPositionId));
+        return false;
       });
 
       const newOnes: TradeVisual[] = positions
