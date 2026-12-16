@@ -6748,7 +6748,7 @@ app.get('/binance-ticker/:symbol', async (c) => {
 // 2026-10-23 (Cleber: grafico do BTC sumiu): o navegador buscava os candles direto em api.binance.com e a rede dele passou a
 // bloquear (pfBlockerNG responde com certificado falso). O servidor nao tem esse problema: esta rota repassa o /klines da Binance
 // SEM alterar o dado (mesmo array cru), so valida os parametros. Nunca fabrica candle: qualquer falha vira erro explicito.
-const BINANCE_KLINE_INTERVALS = new Set(['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d', '3d', '1w', '1M']);
+const BINANCE_KLINE_INTERVALS = new Set(['1s', '1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d', '3d', '1w', '1M']);
 app.get('/binance-klines', async (c) => {
   const symbol = (c.req.query('symbol') || '').toUpperCase().trim();
   const interval = (c.req.query('interval') || '').trim();

@@ -538,6 +538,8 @@ import type { TradeVisual, PendingOrderVisual } from '@/app/hooks/useApexLogic';
 import { OpenPositionsSummary } from './chart/OpenPositionsSummary';
 import { createCandleSpring } from './chart/candleSpring';
 import { reconcileCandles } from './chart/reconcileCandles';
+import { isValidTimeframe, timeframeMs } from '@/app/utils/customTimeframe';
+import { CustomTimeframeInput } from './chart/CustomTimeframeInput';
 
 // 🚀 PERF 2026-09-23 (Cleber: "gráfico demora demais pra entrar"): teto de
 // candles pedido só na 1ª pintura de um símbolo/timeframe — cabe numa única
@@ -1417,7 +1419,8 @@ const applyNewDataKeepingDrawings = (chart: any, drawingIds: string[], newCandle
 const CHART_BUILD_TAG = '21/10-arraste-v3';
 console.log('[ChartView] build', CHART_BUILD_TAG);
 
-export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1H' | '2H' | '4H' | '1D' | '1W' | '1M';
+// Fixos (1m, 1H...) ou minutagem personalizada: `15s` (segundos) / `7m` (minutos). Ver utils/customTimeframe.ts.
+export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1H' | '2H' | '4H' | '1D' | '1W' | '1M' | `${number}s` | `${number}m`;
 
 type DrawingTool = 
   | 'crosshair'
@@ -1728,7 +1731,6 @@ export function ChartView({
 
   // ❌ REMOVIDO: useMarketData() - agora usamos apenas os candles do gráfico
 
-  const VALID_TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '30m', '1H', '2H', '4H', '1D', '1W', '1M'];
   const [timeframe, setTimeframe] = useState<Timeframe>(() => {
     // 🆕 Lido de forma SÍNCRONA (cache local) pra já nascer com o timeframe certo,
     // sem precisar de um 2º dispose()+init() do chart via setState assíncrono
@@ -1738,7 +1740,7 @@ export function ChartView({
     const sessionCached = paneMode ? null : readCachedChartSessionState(user?.id);
     const favoriteCached = paneMode ? null : readCachedFavoriteChartSetup(user?.id);
     const tf = (paneMode ? paneInitialTimeframe : (sessionCached?.timeframe ?? favoriteCached?.timeframe)) as Timeframe | undefined;
-    return tf && VALID_TIMEFRAMES.includes(tf) ? tf : '1H';
+    return tf && isValidTimeframe(tf) ? (tf as Timeframe) : '1H';
   });
   const [currentPrice, setCurrentPrice] = useState<number | null>(null); // 🔥 Null até carregar dados reais
   // Ref sempre atualizada — os handlers de arraste dos overlays de ordem
@@ -5172,16 +5174,10 @@ export function ChartView({
     }
   };
 
-  // Candle countdown
-  const TIMEFRAME_INTERVALS_MS: Record<Timeframe, number> = {
-    '1m': 60000, '5m': 300000, '15m': 900000, '30m': 1800000,
-    '1H': 3600000, '2H': 7200000, '4H': 14400000,
-    '1D': 86400000, '1W': 604800000, '1M': 2592000000,
-  };
-
+  // Candle countdown (duração do candle: fixa ou personalizada, ver utils/customTimeframe.ts)
   useEffect(() => {
     const updateCountdown = () => {
-      const interval = TIMEFRAME_INTERVALS_MS[timeframe];
+      const interval = timeframeMs(timeframe);
 
       // Ancora o cronômetro no timestamp real do último candle recebido do
       // servidor (Binance/MetaAPI), não em Date.now() % interval — o boundary
@@ -5287,14 +5283,7 @@ export function ChartView({
   // Quanto estender a caixa do Order Block adiante do último candle
   // carregado, em ms — 20 barras do timeframe atual, mesmo efeito visual do
   // indicador original (a zona "flutua" à frente do preço).
-  const timeframeToMs = (tf: string): number => {
-    const match = /^(\d+)([mHDW])$/.exec(tf) || /^(\d+)([mhdw])$/i.exec(tf);
-    if (!match) return 15 * 60_000; // fallback: 15min
-    const n = parseInt(match[1], 10);
-    const unit = match[2].toLowerCase();
-    const unitMs = unit === 'm' ? 60_000 : unit === 'h' ? 3_600_000 : unit === 'd' ? 86_400_000 : 604_800_000;
-    return n * unitMs;
-  };
+  const timeframeToMs = (tf: string): number => timeframeMs(tf);
 
   const MACRO_SR_WINDOW_DAYS = 1825; // ~5 anos, mesma janela do Detector de Liquidez do Dashboard
   const MACRO_SR_REFRESH_MS = 30 * 60 * 1000; // dado diário muda pouco — não precisa refazer a cada troca de candle
@@ -7714,7 +7703,8 @@ export function ChartView({
 
       fetchData();
 
-      // 🔄 AUTO-REFRESH: Atualizar candles a cada 30 segundos
+      // 🔄 AUTO-REFRESH: 30s (fixo). Minutagem em segundos (ex: 15s) refaz a cada 10s, senão a vela ficaria defasada.
+      const refreshMs = timeframeMs(timeframe) < 60_000 ? 10_000 : 30_000;
       const refreshInterval = setInterval(() => {
         if (showBacktestReplayRef.current) {
           // Replay de mercado ativo: não deixar o refresh de dado AO VIVO
@@ -7727,7 +7717,7 @@ export function ChartView({
         }
         console.log('[ChartView] 🔄 Auto-refreshing candles...');
         fetchData();
-      }, 30000); // 30 segundos
+      }, refreshMs);
 
       // Handle resize
       const handleResize = () => {
@@ -7991,7 +7981,7 @@ export function ChartView({
         // o refresh de 30s trazer o candle novo do servidor — sem isso, o
         // candle "velho" seguia sendo esticado por até 30s depois do
         // cronômetro chegar a zero, ficando visualmente fora de sincronia.
-        const intervalMs = TIMEFRAME_INTERVALS_MS[timeframe];
+        const intervalMs = timeframeMs(timeframe);
         const elapsedIntervals = Math.floor((Date.now() - lastCandle.timestamp) / intervalMs);
         const candleTurnedOver = !deviatesTooMuch && elapsedIntervals >= 1;
         // 🔴 2026-12-08 (UKOUSD 1H: a vela das 11h sumiu, só um traço no preço atual): a vela criada abaixo nasce
@@ -8853,6 +8843,8 @@ export function ChartView({
                   {tf}
                 </button>
               ))}
+              {/* Minutagem personalizada editável (ex: 15s, 10s, 7m) */}
+              <CustomTimeframeInput activeTimeframe={timeframe} onApply={(tf) => selectTimeframe(tf as Timeframe)} />
             </div>
           </div>
           
@@ -9594,7 +9586,7 @@ export function ChartView({
                   <div
                     className="h-full bg-blue-500 transition-[width] duration-1000 ease-linear"
                     style={{
-                      width: `${100 - (candleCountdown / TIMEFRAME_INTERVALS_MS[timeframe]) * 100}%`,
+                      width: `${100 - (candleCountdown / timeframeMs(timeframe)) * 100}%`,
                     }}
                   />
                 </div>
@@ -10057,7 +10049,7 @@ export function ChartView({
                           const chart = chartInstanceRef.current;
                           if (!chart) return;
                           activeTemplateConfigRef.current = template.config;
-                          if (template.config.timeframe !== timeframe && VALID_TIMEFRAMES.includes(template.config.timeframe as Timeframe)) {
+                          if (template.config.timeframe !== timeframe && isValidTimeframe(template.config.timeframe)) {
                             pendingTemplateApplyRef.current = template.config;
                             setTimeframe(template.config.timeframe as Timeframe);
                           } else {

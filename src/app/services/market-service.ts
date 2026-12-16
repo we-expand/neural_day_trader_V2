@@ -1,6 +1,7 @@
 import { symbolMappingService } from './SymbolMappingService';
 import { supabase } from '@/lib/supabaseClient';
 import { isMarketOpen } from '@/app/utils/marketHours';
+import { isCustomTimeframe, timeframeMs } from '@/app/utils/customTimeframe';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
 
 const MT5_CANDLES_HISTORY_URL = `https://${projectId}.supabase.co/functions/v1/server/mt5-candles-history`;
@@ -69,6 +70,11 @@ function resolveLookbackMs(msPerCandle: number, previousBarCount: number, maxCan
 export async function fetchCandles(symbol: string, timeframe: string, limit: number = 200, maxCandlesOverride?: number): Promise<CandleData[]> {
   console.log(`[MarketService] 🎯 Fetching candles for ${symbol} ${timeframe} via intelligent routing...`);
 
+  // Minutagem personalizada (ex: 15s, 7m): agrega barras reais da fonte, ver função abaixo.
+  if (isCustomTimeframe(timeframe)) {
+    return fetchCustomTimeframeCandles(symbol, timeframe, limit, maxCandlesOverride);
+  }
+
   // 🔍 Detectar tipo de ativo
   const mapping = symbolMappingService.findMapping(symbol);
   const assetType = mapping?.type || detectAssetType(symbol);
@@ -131,6 +137,60 @@ function detectAssetType(symbol: string): 'crypto' | 'forex' | 'index' | 'commod
 }
 
 /**
+ * 🧩 Minutagem personalizada (ex: 15s, 10s, 7m): agrega barras REAIS da fonte.
+ *  - cripto: barras de 1s da Binance (segundos) ou de 1m (minutos)
+ *  - demais ativos (MetaAPI): só 1m existe como histórico -- minutos agregam 1m;
+ *    segundos não têm histórico na corretora, então devolve [] (nunca inventa).
+ * Buckets alinhados ao relógio UTC (múltiplos do próprio tamanho do candle).
+ */
+async function fetchCustomTimeframeCandles(symbol: string, timeframe: string, limit: number, maxCandlesOverride?: number): Promise<CandleData[]> {
+  const targetMs = timeframeMs(timeframe);
+  const isSeconds = timeframe.toLowerCase().endsWith('s');
+  const baseTf = isSeconds ? '1s' : '1m';
+  const baseMs = isSeconds ? 1_000 : 60_000;
+  const factor = Math.round(targetMs / baseMs);
+  const baseLimit = Math.max(1, limit) * factor;
+
+  const mapping = symbolMappingService.findMapping(symbol);
+  const assetType = mapping?.type || detectAssetType(symbol);
+
+  let baseCandles: CandleData[] = [];
+  if (assetType === 'crypto') {
+    baseCandles = await fetchCandlesFromBinance(symbol, baseTf, baseLimit, baseLimit);
+  } else if (isSeconds) {
+    console.warn(`[MarketService] ⚠️ ${symbol} não tem histórico de segundos na corretora -- ${timeframe} indisponível`);
+    return [];
+  } else if (assetType === 'forex' || assetType === 'index' || assetType === 'commodity') {
+    baseCandles = await fetchCandlesFromMetaAPI(symbol, '1m', baseLimit, baseLimit);
+  } else {
+    return [];
+  }
+
+  return aggregateCandles(baseCandles, targetMs).slice(-Math.max(1, limit));
+}
+
+/** Agrega barras (ordenadas ou não) em candles de `bucketMs`, alinhados ao relógio UTC. */
+function aggregateCandles(bars: CandleData[], bucketMs: number): CandleData[] {
+  const sorted = [...bars].sort((a, b) => a.timestamp - b.timestamp);
+  const out: CandleData[] = [];
+  let current: CandleData | null = null;
+  for (const bar of sorted) {
+    const key = Math.floor(bar.timestamp / bucketMs) * bucketMs;
+    if (!current || current.timestamp !== key) {
+      if (current) out.push(current);
+      current = { timestamp: key, open: bar.open, high: bar.high, low: bar.low, close: bar.close, volume: bar.volume };
+    } else {
+      current.high = Math.max(current.high, bar.high);
+      current.low = Math.min(current.low, bar.low);
+      current.close = bar.close;
+      current.volume += bar.volume;
+    }
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+/**
  * 📡 Buscar candles da Binance (crypto)
  */
 async function fetchCandlesFromBinance(symbol: string, timeframe: string, limit: number, maxCandlesOverride?: number): Promise<CandleData[]> {
@@ -162,6 +222,7 @@ async function fetchCandlesFromBinance(symbol: string, timeframe: string, limit:
   
   // Mapear timeframes para formato Binance
   const timeframeMap: Record<string, string> = {
+    '1s': '1s', // só usado por minutagem personalizada em segundos (ver fetchCustomTimeframeCandles)
     '1m': '1m',
     '5m': '5m',
     '15m': '15m',
@@ -178,7 +239,7 @@ async function fetchCandlesFromBinance(symbol: string, timeframe: string, limit:
   const binanceInterval = timeframeMap[timeframe] || '1h';
 
   const msPerCandle: Record<string, number> = {
-    '1m': 60_000, '5m': 5 * 60_000, '15m': 15 * 60_000, '30m': 30 * 60_000,
+    '1s': 1_000, '1m': 60_000, '5m': 5 * 60_000, '15m': 15 * 60_000, '30m': 30 * 60_000,
     '1h': 3_600_000, '2h': 2 * 3_600_000, '4h': 4 * 3_600_000,
     '1d': 86_400_000, '1w': 7 * 86_400_000, '1M': 30 * 86_400_000,
   };
@@ -274,6 +335,8 @@ const MS_PER_CANDLE: Record<string, number> = {
  * ainda não gravadas — quem chama deve deixar a busca ao vivo corrigir isso depois.
  */
 export async function fetchCandlesCacheOnly(symbol: string, timeframe: string, maxCandles: number): Promise<CandleData[]> {
+  // Minutagem personalizada não tem cache de ohlcv_data (é agregada na hora) -- sem 1ª pintura rápida.
+  if (isCustomTimeframe(timeframe)) return [];
   try {
     const mapping = symbolMappingService.findMapping(symbol);
     const assetType = mapping?.type || detectAssetType(symbol);
