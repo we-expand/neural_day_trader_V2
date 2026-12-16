@@ -221,7 +221,11 @@ async function liveReconcileTick(): Promise<void> {
 
       const realIds = new Set(real.map((p) => p.id));
       const missingOnBroker = expectedLive.filter((p) => !realIds.has(p.broker_position_id));
-      const unexpectedOnBroker = real.filter((p) => !expectedLive.some((e) => e.broker_position_id === p.id));
+      // 2026-12-16: posicoes que o dono administra por fora (MT5_IGNORE_EXTERNAL_BROKER_IDS) nunca são adotadas pelo motor.
+      const ignoredExternalIds = new Set((process.env.MT5_IGNORE_EXTERNAL_BROKER_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+      const unexpectedOnBroker = real.filter(
+        (p) => !expectedLive.some((e) => e.broker_position_id === p.id) && !ignoredExternalIds.has(String(p.id)),
+      );
 
       for (const trade of missingOnBroker) {
         // Ultimo preco real conhecido (cache de tick, ver mt5Broker.ts) --

@@ -384,7 +384,7 @@ function legFractionFor(targetPoints: string | null | undefined): number {
   return config.mt5TargetLegFractionMedio;
 }
 
-function dayAndTargetReadings(p: Pick<DeskProposal, "side" | "entryPrice" | "takeProfitPct">, data: MarketData) {
+function dayAndTargetReadings(p: DeskProposal, data: MarketData) {
   const d = data.daily;
   const dayRange = d ? readDayRange(p.entryPrice, d.dailyHigh, d.dailyLow, p.side, config.mt5DayExtremeVetoRangeFrac) : null;
   const barreiras: TargetBarrier[] = [];
@@ -716,49 +716,6 @@ function persist(p: DeskProposal, result: DeskResult, mode: string): void {
  * de mercado) => REJEITA (fail-safe: nunca abre as cegas). A linha gravada em
  * desk_decisions pelo runTradingDesk segue sendo o log paralelo da mesa.
  */
-/** Entradas que a calculadora de alvo precisa (sem a mesa). */
-export type TargetPlanInput = Pick<DeskProposal, "symbol" | "side" | "entryPrice" | "stopPct" | "takeProfitPct" | "amountUsd" | "balance" | "targetPoints">;
-
-/**
- * Plano do agente de alvo calculado SÓ por código (zero chamada de modelo). 2026-12-15 (pedido do Cleber): o alvo
- * dinâmico só era calculado dentro da deliberação da mesa; com MT5_DESK_MODE=off a mesa não roda e o plano nunca
- * existia, então o alvo ficava fixo. Mesma conta da mesa (targetCalculator + dayProfile + níveis + Fibonacci diário),
- * sem o custo de ~36 chamadas de modelo por entrada. Nunca lança: sem plano, devolve undefined e o alvo segue como está.
- */
-export async function computeDeskTargetPlan(p: TargetPlanInput): Promise<NonNullable<DeskProposal["targetPlan"]> | undefined> {
-  try {
-    const data = await gatherMarketData(p.symbol);
-    const dayProfile = await safe(getDayProfile(p.symbol, p.entryPrice));
-    const { barreiras: levelBarriers } = dayAndTargetReadings(p, data);
-    const barreiras = dayProfile ? [...levelBarriers, ...fibDailyBarriers(dayProfile, p.side)] : levelBarriers;
-    const costUsd = estimateCommissionUsd(p.symbol, p.amountUsd, p.entryPrice);
-    const minNet = Math.max(config.mt5MinExpectedNetRewardUsd, config.mt5MinNetRewardPerReferenceUsd * (p.balance / config.mt5ReferenceCapitalUsd));
-    const plan = computeTargetPlan({
-      side: p.side,
-      stopPct: p.stopPct,
-      proposedTargetPct: p.takeProfitPct,
-      amountUsd: p.amountUsd,
-      roundTripCostUsd: costUsd,
-      minNetRewardUsd: minNet,
-      barriers: barreiras,
-      caps: dayProfile ? profileTargetCaps(dayProfile, p.side, legFractionFor(p.targetPoints), p.targetPoints === "POUCOS") : undefined,
-    });
-    return {
-      avgRange15mPct: dayProfile?.avgRange15mPct ?? null,
-      limitedBy: plan.limitedBy,
-      profileText: dayProfile?.texto ?? null,
-      maxFitTargetPct: plan.maxFitTargetPct,
-      floorTargetPct: plan.floorTargetPct,
-      verdict: plan.verdict,
-      nearest: plan.limitedBy,
-      summary: plan.summary,
-    };
-  } catch (err) {
-    console.warn(`[ALVO] calculadora de alvo (sem mesa) falhou, ignorado: ${err instanceof Error ? err.message : String(err)}`);
-    return undefined;
-  }
-}
-
 async function deliberateCodeOnly(p: DeskProposal): Promise<{ decision: "APPROVE" | "REJECT"; sizeFactor: 1; conviction: null; reason: string; error?: string }> {
   try {
     const data = await gatherMarketData(p.symbol);
