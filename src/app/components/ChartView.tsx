@@ -1417,7 +1417,7 @@ const applyNewDataKeepingDrawings = (chart: any, drawingIds: string[], newCandle
 const CHART_BUILD_TAG = '21/10-arraste-v3';
 console.log('[ChartView] build', CHART_BUILD_TAG);
 
-type Timeframe = '1m' | '5m' | '15m' | '30m' | '1H' | '2H' | '4H' | '1D' | '1W' | '1M';
+export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1H' | '2H' | '4H' | '1D' | '1W' | '1M';
 
 type DrawingTool = 
   | 'crosshair'
@@ -1703,7 +1703,18 @@ export function ChartView({
   onInitialActionConsumed,
   onOpenMenu,
   onNavigate,
+  paneMode = false,
+  paneInitialSymbol,
+  paneInitialTimeframe,
+  onPaneChange,
 }: {
+  /** 2026-12-16: pane do Multi-Gráfico. Mesmo gráfico completo (toolbar, menu do botão direito, desenhos), mas com
+   *  ativo/tempo próprios, sem gravar estado de sessão/favorito (isso é do gráfico principal) e sem o atalho de
+   *  teclado disparar em todos os panes (só o pane sob o mouse responde). */
+  paneMode?: boolean;
+  paneInitialSymbol?: string;
+  paneInitialTimeframe?: Timeframe;
+  onPaneChange?: (state: { symbol: string; timeframe: Timeframe }) => void;
   /** Navegação do layout de celular (o cabeçalho do app some no gráfico). */
   onOpenMenu?: () => void;
   onNavigate?: (view: 'dashboard' | 'performance' | 'settings') => void;
@@ -1724,9 +1735,9 @@ export function ChartView({
     // depois do mount. Estado de sessão (sobrevive a trocar de seção do app,
     // ver useChartSessionState.ts) tem prioridade sobre o setup favorito --
     // é o que o usuário estava vendo há segundos, mais recente que o favorito.
-    const sessionCached = readCachedChartSessionState(user?.id);
-    const favoriteCached = readCachedFavoriteChartSetup(user?.id);
-    const tf = (sessionCached?.timeframe ?? favoriteCached?.timeframe) as Timeframe | undefined;
+    const sessionCached = paneMode ? null : readCachedChartSessionState(user?.id);
+    const favoriteCached = paneMode ? null : readCachedFavoriteChartSetup(user?.id);
+    const tf = (paneMode ? paneInitialTimeframe : (sessionCached?.timeframe ?? favoriteCached?.timeframe)) as Timeframe | undefined;
     return tf && VALID_TIMEFRAMES.includes(tf) ? tf : '1H';
   });
   const [currentPrice, setCurrentPrice] = useState<number | null>(null); // 🔥 Null até carregar dados reais
@@ -1828,7 +1839,7 @@ export function ChartView({
   const [candleCountdown, setCandleCountdown] = useState(0);
   const [showAssetList, setShowAssetList] = useState(false);
   const [assetSearch, setAssetSearch] = useState('');
-  const [selectedSymbol, setSelectedSymbol] = useState(selectedAsset || 'BTCUSD'); // 🔥 Inicializar com ativo global
+  const [selectedSymbol, setSelectedSymbol] = useState(paneMode ? (paneInitialSymbol || 'BTCUSD') : (selectedAsset || 'BTCUSD')); // 🔥 Inicializar com ativo global (pane: o próprio)
   const [assetCategoryFilter, setAssetCategoryFilter] = useState<string>('Todos'); // 🆕 Filtro de categoria
   const [activeTool, setActiveTool] = useState<DrawingTool>('crosshair');
   const [orderBlockZones, setOrderBlockZones] = useState<SmcZone[]>([]);
@@ -1979,7 +1990,10 @@ export function ChartView({
   // 🆕 Setup favorito do gráfico (indicadores + parâmetros, grade, S/R) — salvo
   // via "Salvar configuração atual como favorita" no menu de botão direito,
   // aplicado automaticamente na 1ª carga do gráfico (ver useEffect de init mais abaixo).
-  const { favoriteSetup, saveFavoriteSetup, remoteLoaded: favoriteRemoteLoaded } = useFavoriteChartSetup();
+  const { favoriteSetup, saveFavoriteSetup: saveFavoriteSetupRaw, remoteLoaded: favoriteRemoteLoaded } = useFavoriteChartSetup();
+  // Pane do multigráfico lê o favorito (indicadores iguais ao principal), mas NÃO grava: escrever ali sobrescreveria o do gráfico principal.
+  const saveFavoriteSetup: typeof saveFavoriteSetupRaw = paneMode ? ((async () => undefined) as unknown as typeof saveFavoriteSetupRaw) : saveFavoriteSetupRaw;
+  const paneHoverRef = useRef(false); // pane sob o mouse: só ele responde aos atalhos de teclado
   const favoriteSetupRef = useRef(favoriteSetup);
   favoriteSetupRef.current = favoriteSetup;
   // Ativos cujos desenhos salvos no servidor já foram recriados nesta montagem (não recria a cada refresh de 30s).
@@ -1988,7 +2002,10 @@ export function ChartView({
   // 🆕 Estado "ao vivo" do gráfico (sessionStorage) — ver useChartSessionState.ts.
   // `sessionStateAppliedRef` segue o mesmo padrão do favorito: aplica só na 1ª
   // carga da montagem, nunca de novo a cada refresh de 30s.
-  const { readSessionState, saveSessionState } = useChartSessionState();
+  const { readSessionState: readSessionStateRaw, saveSessionState: saveSessionStateRaw } = useChartSessionState();
+  // Pane do multigráfico não lê nem grava a sessão do gráfico principal (senão os 4 panes se sobrescrevem).
+  const readSessionState: typeof readSessionStateRaw = paneMode ? () => null : readSessionStateRaw;
+  const saveSessionState: typeof saveSessionStateRaw = paneMode ? () => {} : saveSessionStateRaw;
   const sessionStateAppliedRef = useRef(false);
   const initialRestoreDoneRef = useRef(false);
   // 🆕 Templates nomeados (CRUD completo — salvar/carregar/remover, menu "Templates"
@@ -3095,9 +3112,15 @@ export function ChartView({
     return matchesSearch && matchesCategory;
   });
 
+  // Pane do multigráfico: avisa o pai do ativo/tempo escolhidos, pra sobreviver a trocar de layout (1/2/4).
+  useEffect(() => {
+    if (paneMode) onPaneChange?.({ symbol: selectedSymbol, timeframe });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paneMode, selectedSymbol, timeframe]);
+
   // 🔥 NOVO: Sincronizar selectedSymbol com o contexto global
   useEffect(() => {
-    if (selectedAsset && selectedAsset !== selectedSymbol) {
+    if (!paneMode && selectedAsset && selectedAsset !== selectedSymbol) {
       console.log('[ChartView] 🔄 Sincronizando ativo global:', selectedAsset);
       setSelectedSymbol(selectedAsset);
     }
@@ -8241,6 +8264,7 @@ export function ChartView({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (paneMode && !paneHoverRef.current) return;
       // Detecta Command (Mac) ou Ctrl (Windows/Linux)
       if (e.metaKey || e.ctrlKey) {
         setIsCommandPressed(true);
@@ -8269,6 +8293,7 @@ export function ChartView({
   // 🎹 USEEFFECT: Atalhos de teclado para modos da Cruz
   useEffect(() => {
     const handleKeyboardShortcuts = (e: KeyboardEvent) => {
+      if (paneMode && !paneHoverRef.current) return;
       // Ignorar se o usuário está digitando em um input/textarea
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
@@ -8544,6 +8569,8 @@ export function ChartView({
       `}</style>
       <div
         ref={chartRootRef}
+        onMouseEnter={() => { paneHoverRef.current = true; }}
+        onMouseLeave={() => { paneHoverRef.current = false; }}
         className={`bg-black flex relative ${isMaximized ? 'fixed inset-0 z-[200] h-screen w-screen' : 'h-full w-full'}`}
       >
       {/* Asset List Modal - Flutuante Centralizado */}
@@ -8614,7 +8641,7 @@ export function ChartView({
                     data-symbol={asset.symbol}
                     onClick={() => {
                       setSelectedSymbol(asset.symbol);
-                      setSelectedAsset(asset.symbol); // 🔥 NOVO: Atualizar contexto global
+                      if (!paneMode) setSelectedAsset(asset.symbol); // 🔥 NOVO: Atualizar contexto global (pane não mexe no ativo do gráfico principal)
                       setCurrentPrice(asset.bid);
                       setOpenPrice(asset.bid - asset.change);
                       setShowAssetList(false);
@@ -8877,7 +8904,7 @@ export function ChartView({
           </button>
 
           {/* 2026-12-02: Multi-Gráfico — até 4 gráficos, cada um com ativo e tempo gráfico próprios */}
-          <button
+          {!paneMode && <button
             onClick={() => setShowMultiChart(v => !v)}
             className={`flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
               showMultiChart
@@ -8888,7 +8915,7 @@ export function ChartView({
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span>Multi-Gráfico</span>
-          </button>
+          </button>}
 
           {/* Renko ao lado do Multi-Gráfico: liga/desliga o tipo Renko (mesmo estado do painel de tipo de gráfico). */}
           <button
@@ -8981,7 +9008,7 @@ export function ChartView({
             >
               {indicatorLegendCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
             </button>
-            {showMultiChart && (
+            {showMultiChart && !paneMode && (
               <MultiChartGrid initialSymbol={selectedSymbol} onClose={() => setShowMultiChart(false)} />
             )}
             {/* Lupa para acertar o ponto de desenho (Fibonacci, tendência...): aparece com ferramenta de desenho ativa */}
