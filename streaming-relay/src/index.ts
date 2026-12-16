@@ -164,6 +164,53 @@ function scheduleLiveStateFlush(kind: 'position' | 'account') {
 
 let lastMetaApiTickAt = Date.now();
 
+// ⏱️ Telemetria de latência (log a cada 60s, sem gravar nada no banco): idade do tick no momento em que chega
+// ao relay. MetaAPI→relay = agora − `price.time` (hora do tick na corretora); Binance→relay = agora − hora do trade.
+// Serve pra medir de verdade cada ajuste de latência em vez de presumir.
+const latencySamples: { metaapi: number[]; binance: number[] } = { metaapi: [], binance: [] };
+function recordLatency(source: 'metaapi' | 'binance', ms: number) {
+  if (!Number.isFinite(ms)) return;
+  const bucket = latencySamples[source];
+  bucket.push(ms);
+  if (bucket.length > 20_000) bucket.splice(0, bucket.length - 20_000);
+}
+function percentileOf(sorted: number[], p: number): number {
+  return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+}
+function describeLatency(samples: number[]): string {
+  if (samples.length === 0) return 'sem ticks';
+  const sorted = [...samples].sort((a, b) => a - b);
+  return `n=${sorted.length} p50=${percentileOf(sorted, 0.5).toFixed(0)}ms p90=${percentileOf(sorted, 0.9).toFixed(0)}ms p99=${percentileOf(sorted, 0.99).toFixed(0)}ms max=${sorted[sorted.length - 1].toFixed(0)}ms`;
+}
+setInterval(() => {
+  console.log(`[streaming-relay] ⏱️ latência (últimos 60s) — MetaAPI→relay: ${describeLatency(latencySamples.metaapi)} | Binance→relay: ${describeLatency(latencySamples.binance)}`);
+  latencySamples.metaapi = [];
+  latencySamples.binance = [];
+}, 60_000);
+
+// 🔴 2026-12-16 (medição: MetaAPI→relay p50 ≈ 540 ms, p90 ≈ 1,9 s). O SDK assina quotes com intervalo PADRÃO de
+// 2,5 s (`quoteStreamingIntervalInSeconds` da conta, ver metaapi.cloud-sdk/changelog): o terminal manda só a última
+// cotação a cada 2,5 s. `intervalInMilliseconds: 0` pede CADA tick. Se o terminal recusar (conta G1 não aceita < 2,5 s),
+// o relay cai pro intervalo padrão sem perder a cesta. Rollback sem deploy: RELAY_QUOTE_INTERVAL_MS=-1 (desliga e volta ao padrão).
+type QuoteSubscriber = { subscribeToMarketData(symbol: string, subscriptions: any[]): Promise<any> };
+const QUOTE_INTERVAL_MS = Number(process.env.RELAY_QUOTE_INTERVAL_MS ?? 0);
+let quoteIntervalRefused = false;
+
+async function subscribeQuotes(connection: QuoteSubscriber, symbol: string): Promise<void> {
+  if (QUOTE_INTERVAL_MS < 0 || quoteIntervalRefused) {
+    await connection.subscribeToMarketData(symbol, [{ type: 'quotes' }]);
+    return;
+  }
+  try {
+    await connection.subscribeToMarketData(symbol, [{ type: 'quotes', intervalInMilliseconds: QUOTE_INTERVAL_MS }]);
+  } catch (error) {
+    // Só cai pro padrão se a assinatura SEM intervalo funcionar: erro de símbolo inexistente continua sendo erro de símbolo.
+    await connection.subscribeToMarketData(symbol, [{ type: 'quotes' }]);
+    quoteIntervalRefused = true;
+    console.warn(`[streaming-relay] ⚠️ Terminal recusou intervalInMilliseconds=${QUOTE_INTERVAL_MS} (${error instanceof Error ? error.message : error}); assinando no intervalo padrão da conta.`);
+  }
+}
+
 class RelaySynchronizationListener extends SynchronizationListener {
   // Mudanças de posição (abrir/fechar/alterar stop-alvo/volume) -- direto do terminal MT5.
   async onPositionsReplaced() { scheduleLiveStateFlush('position'); }
@@ -177,6 +224,7 @@ class RelaySynchronizationListener extends SynchronizationListener {
     const unified = brokerSymbolByUnified.get(price.symbol);
     if (!unified) return; // símbolo fora do catálogo real, ignora
     lastMetaApiTickAt = Date.now();
+    if (price.time instanceof Date) recordLatency('metaapi', Date.now() - price.time.getTime());
 
     const prevClose = previousCloseBySymbol.get(price.symbol);
     const change = typeof prevClose === 'number' ? price.bid - prevClose : 0;
@@ -261,7 +309,7 @@ async function main() {
     const chunk = symbols.slice(i, i + CHUNK_SIZE);
     await Promise.allSettled(chunk.map(async (symbol) => {
       try {
-        await connection.subscribeToMarketData(symbol, [{ type: 'quotes' }]);
+        await subscribeQuotes(connection, symbol);
       } catch (error) {
         console.error(`[streaming-relay] ⚠️ Falha ao assinar ${symbol} (${brokerSymbolByUnified.get(symbol)}), ignorando:`, error instanceof Error ? error.message : error);
       }
@@ -279,7 +327,7 @@ async function main() {
     resubscribing = true;
     try {
       for (let i = 0; i < symbols.length; i += CHUNK_SIZE) {
-        await Promise.allSettled(symbols.slice(i, i + CHUNK_SIZE).map((sym) => connection.subscribeToMarketData(sym, [{ type: 'quotes' }])));
+        await Promise.allSettled(symbols.slice(i, i + CHUNK_SIZE).map((sym) => subscribeQuotes(connection, sym)));
       }
       console.log(`[streaming-relay] 🔁 Reassinatura de ${symbols.length} símbolos (${motivo}).`);
     } finally { resubscribing = false; }
@@ -335,7 +383,56 @@ const BINANCE_WS_RECONNECT_MAX_MS = 30_000;
 let binanceWsReconnectAttempts = 0;
 
 function connectBinanceBtcTicker() {
-  const ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@ticker');
+  // 🔴 2026-12-16: antes só o @ticker (1 msg/s) → BTCUSD ficava até ~1 s atrás da Binance. Agora 3 streams no mesmo socket:
+  // @trade = preço (cada negócio; é o MESMO "último preço" do ticker, então o valor continua Binance-exato),
+  // @bookTicker = bid/ask (a cada mudança do topo do livro), @ticker = variação 24h (~1/s, só estatística).
+  const ws = new WebSocket('wss://stream.binance.com:9443/stream?streams=btcusdt@trade/btcusdt@bookTicker/btcusdt@ticker');
+
+  let lastTicker = { change: 0, changePercent: 0, volume: 0 };
+  let lastBook = { bid: 0, ask: 0 };
+  // Teto de ~25 msg/s no canal: BTC num pico pode dar dezenas de negócios por segundo. Quando passa do teto,
+  // o relay segura só o ÚLTIMO preço e manda ao fim da janela (no máximo 40 ms de atraso adicional).
+  const BTC_MIN_PUBLISH_GAP_MS = 40;
+  let lastBtcPublishAt = 0;
+  let pendingBtc: { price: number; tradeTimeMs: number } | null = null;
+  let btcFlushTimer: ReturnType<typeof setTimeout> | undefined;
+  const publishBtc = (price: number, tradeTimeMs: number) => {
+    lastBtcPublishAt = Date.now();
+    recordLatency('binance', Date.now() - tradeTimeMs);
+    relayChannel.send({
+      type: 'broadcast',
+      event: 'price-update',
+      payload: {
+        asset_symbol: 'BTCUSD',
+        price,
+        bid: lastBook.bid > 0 ? lastBook.bid : price,
+        ask: lastBook.ask > 0 ? lastBook.ask : price,
+        change_24h: lastTicker.change,
+        change_percent_24h: lastTicker.changePercent,
+        volume: lastTicker.volume,
+        timestamp: new Date().toISOString(),
+        tick_time: new Date(tradeTimeMs).toISOString(),
+      },
+    });
+  };
+  const emitBtc = (price: number, tradeTimeMs: number) => {
+    const elapsed = Date.now() - lastBtcPublishAt;
+    if (elapsed >= BTC_MIN_PUBLISH_GAP_MS && !btcFlushTimer) {
+      publishBtc(price, tradeTimeMs);
+      return;
+    }
+    pendingBtc = { price, tradeTimeMs };
+    if (!btcFlushTimer) {
+      btcFlushTimer = setTimeout(() => {
+        btcFlushTimer = undefined;
+        if (pendingBtc) {
+          const next = pendingBtc;
+          pendingBtc = null;
+          publishBtc(next.price, next.tradeTimeMs);
+        }
+      }, Math.max(0, BTC_MIN_PUBLISH_GAP_MS - elapsed));
+    }
+  };
 
   // 2026-12-01: socket meio-aberto (rede/IP do Mac mudou, sleep) nunca dispara 'close' — BTCUSD ficava mudo
   // pra sempre. O ticker da Binance manda ~1 msg/s; sem mensagem por 15s, derruba (terminate) e o close reconecta.
@@ -356,26 +453,25 @@ function connectBinanceBtcTicker() {
   ws.on('message', (raw) => {
     lastBinanceMsgAt = Date.now();
     try {
-      const ticker = JSON.parse(raw.toString());
-      const price = parseFloat(ticker.c);
-      const bid = parseFloat(ticker.b);
-      const ask = parseFloat(ticker.a);
-      if (!(price > 0)) return;
-
-      relayChannel.send({
-        type: 'broadcast',
-        event: 'price-update',
-        payload: {
-          asset_symbol: 'BTCUSD',
-          price,
-          bid: bid > 0 ? bid : price,
-          ask: ask > 0 ? ask : price,
-          change_24h: parseFloat(ticker.p) || 0,
-          change_percent_24h: parseFloat(ticker.P) || 0,
-          volume: parseFloat(ticker.v) || 0,
-          timestamp: new Date().toISOString(),
-        },
-      });
+      // Stream combinado: { stream: 'btcusdt@trade', data: {...} }
+      const envelope = JSON.parse(raw.toString());
+      const stream: string = envelope.stream ?? '';
+      const data = envelope.data ?? envelope;
+      if (stream.endsWith('@trade')) {
+        const price = parseFloat(data.p);
+        if (!(price > 0)) return;
+        emitBtc(price, Number(data.T) || Date.now());
+      } else if (stream.endsWith('@bookTicker')) {
+        const bid = parseFloat(data.b);
+        const ask = parseFloat(data.a);
+        lastBook = { bid: bid > 0 ? bid : 0, ask: ask > 0 ? ask : 0 };
+      } else if (stream.endsWith('@ticker')) {
+        lastTicker = {
+          change: parseFloat(data.p) || 0,
+          changePercent: parseFloat(data.P) || 0,
+          volume: parseFloat(data.v) || 0,
+        };
+      }
     } catch (error) {
       console.error('[streaming-relay] ⚠️ Falha ao processar ticker BTCUSDT da Binance:', error instanceof Error ? error.message : error);
     }
