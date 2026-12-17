@@ -12,10 +12,10 @@ import { appendLedger } from "./ledger.js";
 import { account, getBalanceEth } from "./wallet.js";
 import { getBalanceUsd } from "./economy.js";
 import { enforceMt5StopsAndTargets, logBrainActivity, type UserTradingConfig } from "./neuralBridge.js";
-import { getQuote as getMt5Quote } from "./mt5Broker.js";
+import { getQuote as getMt5Quote, primeQuotes, hasFreshQuote } from "./mt5Broker.js";
 import { getTradeMemoryBlock } from "./tradeMemory.js";
 import { getMarketNewsBriefing, formatNewsBlock } from "./news.js";
-import { getMarketBriefing, formatMarketBriefing } from "./marketBriefing.js";
+import { getMarketBriefing, formatMarketBriefing, cachedMarketBriefing, kickMarketBriefing } from "./marketBriefing.js";
 import { MT5_ASSET_BASKET, isSymbolTradable } from "./assetBasket.js";
 import { getUsEconomicCalendar, getPmiStatus, getVixContext } from "./atr.js";
 import { withSpan } from "./otelHelpers.js";
@@ -1281,7 +1281,12 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
     // Abertura de posição exige este briefing lido nos últimos minutos (ver tools.ts).
     let briefingBlock = "";
     try {
-      const briefing = await getMarketBriefing(mt5Session?.userConfig?.activeAssets ?? MT5_ASSET_BASKET);
+      // Não bloqueia o ciclo: usa o último briefing pronto e atualiza em segundo plano.
+      // Só a primeira leitura do processo espera (senão o primeiro ciclo ficaria sem contexto).
+      const basketForBriefing = mt5Session?.userConfig?.activeAssets ?? MT5_ASSET_BASKET;
+      if (!cachedMarketBriefing()) await getMarketBriefing(basketForBriefing);
+      else kickMarketBriefing(basketForBriefing);
+      const briefing = cachedMarketBriefing();
       if (briefing) briefingBlock = "\n\n" + formatMarketBriefing(briefing);
     } catch (err) {
       console.error("[agent] falha ao montar briefing de mercado (nao bloqueia o ciclo):", err instanceof Error ? err.message : err);
@@ -1382,7 +1387,9 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
     // Espaca as chamadas dentro do ciclo pra nao estourar de cara o TPM
     // baixo do free tier do Groq (o historico + as tools crescem a cada
     // iteracao e cada request sozinha ja custa uma fatia relevante do limite).
-    if (iteration > 1) await sleep(3000);
+    // Pausa fixa entre iteracoes so existia pelo TPM do free tier do Groq. Com Ollama local
+    // (default 0, ver LLM_ITERATION_SLEEP_MS em config.ts) ela era espera ociosa pura.
+    if (iteration > 1 && config.llmIterationSleepMs > 0) await sleep(config.llmIterationSleepMs);
     // Ciclo GERAL cede o slot do LLM quando o vigia acha gatilho pendente
     // (senao um ciclo de ~16min seguraria a fila). Nada se perde: o ciclo
     // geral recomeca logo depois e as posicoes seguem protegidas pelo watchdog.
@@ -1521,6 +1528,30 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         });
       }
       break;
+    }
+
+    // 🟢 2026-12-17 (lentidão do ciclo): cada get_mt5_quote caía num REST individual
+    // e sequencial (~8s de mediana por cotação, medido no ledger), porque o cache de
+    // 12s já vence antes da próxima iteração (o modelo leva dezenas de segundos).
+    // Quando o modelo pede 2+ cotações no mesmo lote, busca todas num único pedido
+    // antes de executar as ferramentas. Só preenche o cache: cada getQuote segue igual
+    // (retry, trava de stale, alvo). Se o lote falhar, cai no caminho antigo.
+    const quoteSymbolsInBatch = [
+      ...new Set(
+        toolCalls.flatMap((c): string[] => {
+          if (c.type !== "function" || c.function.name !== "get_mt5_quote") return [];
+          try {
+            const s = String(JSON.parse(c.function.arguments || "{}").symbol ?? "").toUpperCase();
+            return s ? [s] : [];
+          } catch {
+            return [];
+          }
+        })
+      ),
+    ].filter((s) => !hasFreshQuote(s));
+    if (quoteSymbolsInBatch.length >= 2) {
+      console.log(`  -> cotacoes em lote (1 pedido): ${quoteSymbolsInBatch.join(", ")}`);
+      await primeQuotes(quoteSymbolsInBatch);
     }
 
     for (const call of toolCalls) {

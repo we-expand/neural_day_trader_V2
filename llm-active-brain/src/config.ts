@@ -155,6 +155,8 @@ export const config = {
   llmEnableThinking: process.env.LLM_ENABLE_THINKING === "true",
   // 2026-10-12: teto de tokens de resposta por chamada. Com raciocinio ligado, 4096 estourava (finish_reason=length, nenhuma ferramenta chamada em 3 de 9 ciclos no teste de 27/09).
   llmMaxTokens: Number(process.env.LLM_MAX_TOKENS ?? 4096),
+  // 2026-12-17 (lentidão): pausa fixa entre iterações do ciclo. Default 0 com Ollama local (sem TPM); 3000 pros demais provedores (mantém o comportamento antigo).
+  llmIterationSleepMs: Number(process.env.LLM_ITERATION_SLEEP_MS ?? (llmProvider === "ollama" ? 0 : 3000)),
   agentPrivateKey: requireEnv("AGENT_PRIVATE_KEY") as `0x${string}`,
   rpcUrl: process.env.BASE_SEPOLIA_RPC_URL || undefined,
   // 🔴 2026-08-29 (pedido do Cleber): cesta de hoje tem 8 ativos (5 deles

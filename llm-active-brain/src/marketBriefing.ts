@@ -156,6 +156,29 @@ async function buildAssetMove(symbol: string): Promise<AssetMove> {
   return { symbol, macro: computeMacroDay(c1h), ch1hPct, ch4hPct, chDayPct, lastBar15mPct, sudden };
 }
 
+let briefingBuilding = false;
+
+/** Último briefing pronto (sem esperar rede). Null se ainda não houve leitura. */
+export function cachedMarketBriefing(): MarketBriefing | null {
+  return briefingCache?.briefing ?? null;
+}
+
+/**
+ * Dispara a montagem do briefing em segundo plano, sem bloquear o ciclo da IA. Se o cache ainda estiver
+ * fresco ou já houver uma montagem em curso, não faz nada. A abertura continua travada pela leitura recente
+ * (marketBriefingReadOk), então um briefing atrasado nunca libera entrada sozinho.
+ */
+export function kickMarketBriefing(userBasket: string[]): void {
+  const fresh = briefingCache && Date.now() - briefingCache.builtAt < BRIEFING_CACHE_MS;
+  if (fresh || briefingBuilding) return;
+  briefingBuilding = true;
+  getMarketBriefing(userBasket)
+    .catch(() => null)
+    .finally(() => {
+      briefingBuilding = false;
+    });
+}
+
 /** Monta (ou reaproveita, por 5 min) o briefing de mercado. Null só se nada pôde ser lido. */
 export async function getMarketBriefing(userBasket: string[]): Promise<MarketBriefing | null> {
   if (briefingCache && Date.now() - briefingCache.builtAt < BRIEFING_CACHE_MS) return briefingCache.briefing;

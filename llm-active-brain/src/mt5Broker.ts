@@ -275,6 +275,11 @@ function getFreshCachedQuote(symbol: string, maxAgeMs: number = QUOTE_CACHE_TTL_
   return entry.quote;
 }
 
+/** Há cotação ainda dentro do TTL do cache local (não faz rede). */
+export function hasFreshQuote(symbol: string): boolean {
+  return getFreshCachedQuote(symbol) !== null;
+}
+
 /** Busca a cesta inteira numa única requisição e popula o cache -- chamar 1x por ciclo, antes do agente decidir. Nunca lança: falha silenciosa aqui só significa que getQuote cai pro fetch individual de sempre. */
 export async function primeQuotes(symbols: string[]): Promise<void> {
   if (symbols.length === 0) return;
