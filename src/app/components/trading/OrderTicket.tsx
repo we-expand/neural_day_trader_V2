@@ -918,7 +918,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             className="flex flex-col items-center justify-center gap-0.5 px-4 py-2.5 bg-red-600/90 hover:bg-red-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed border-r border-black/30"
           >
             <span className="text-[9px] font-bold text-red-100 tracking-widest">SELL</span>
-            {submitting === 'SELL' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-lg font-black font-mono text-white leading-none">{sidePrice('SELL')}</span>}
+            {submitting === 'SELL' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className={dock ? "text-sm font-medium font-mono text-white leading-none" : "text-lg font-black font-mono text-white leading-none"}>{sidePrice('SELL')}</span>}
           </button>
           <button
             type="button"
@@ -927,7 +927,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             className="flex flex-col items-center justify-center gap-0.5 px-4 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <span className="text-[9px] font-bold text-emerald-100 tracking-widest">BUY</span>
-            {submitting === 'BUY' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-lg font-black font-mono text-white leading-none">{sidePrice('BUY')}</span>}
+            {submitting === 'BUY' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className={dock ? "text-sm font-medium font-mono text-white leading-none" : "text-lg font-black font-mono text-white leading-none"}>{sidePrice('BUY')}</span>}
           </button>
         </div>
 
@@ -1008,7 +1008,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
       </div>
 
       {/* Ficha */}
-      <div className={`p-4 relative ${dock ? 'w-full pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'w-[300px]'}`}>
+      <div className={`${dock ? 'p-2.5' : 'p-4'} relative ${dock ? 'w-full pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'w-[300px]'}`}>
         <div className="flex items-center justify-between mb-3 relative z-10">
           <div>
             <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">{ORDER_TYPE_TABS.find(t => t.type === orderType)?.label}</p>
