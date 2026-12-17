@@ -705,6 +705,8 @@ export interface Mt5OpenPosition {
   // verdade (ver liveExecution.ts). close_position usa isso pra saber qual
   // posição REAL fechar na corretora.
   broker_position_id: string | null;
+  // 2026-12-17: origem da posição (ex.: "Ordem aberta fora da plataforma" = aberta direto no MetaTrader).
+  ai_reasoning?: string | null;
   // 🔴 2026-09-10 (pedido do Cleber -- medir se a IA "está entrando pro
   // lado certo", nao so o resultado final): maior lucro flutuante (em USD)
   // ja atingido por este trade, atualizado a cada 3s pelo stop-watchdog
@@ -792,13 +794,23 @@ export async function listMt5OpenPositions(sessionId: string): Promise<Mt5OpenPo
   const { data, error } = await sb
     .from("ai_trades")
     .select(
-      "id, symbol, side, entry_price, quantity, entry_time, stop_loss, take_profit, pyramid_adds_count, partial_tp_taken, original_stop_distance, session_id, broker_position_id, mfe_usd"
+      "id, symbol, side, entry_price, quantity, entry_time, stop_loss, take_profit, pyramid_adds_count, partial_tp_taken, original_stop_distance, session_id, broker_position_id, mfe_usd, ai_reasoning"
     )
     .eq("session_id", sessionId)
     .eq("status", "OPEN")
     .order("entry_time", { ascending: true });
   if (error) throw error;
   return (data ?? []) as Mt5OpenPosition[];
+}
+
+/**
+ * 2026-12-17 (pedido do Cleber: "ela não deve se importar com as posições em aberto, tem que fazer o papel dela só"):
+ * posição aberta direto no MetaTrader (fora da IA, adotada pela reconciliação) NÃO conta nos tetos de abertura
+ * (máx. de posições, ativos simultâneos, exposição do grupo correlacionado). A trava de lado oposto no mesmo
+ * ativo continua valendo, usando todas as posições.
+ */
+export function isExternalManualPosition(p: Mt5OpenPosition): boolean {
+  return (p.ai_reasoning ?? "").startsWith("Ordem aberta fora da plataforma");
 }
 
 /**

@@ -20,6 +20,7 @@ import { planExpansion } from "./expansionPlan.js";
 import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 import { playPositionOpenSound } from "./positionSound.js";
 import { newsReadOk } from "./news.js";
+import { isExternalManualPosition } from "./neuralBridge.js";
 
 // 2026-12-17 (Cleber): toda vez que a IA liga, ela tem que ler notícia antes de abrir qualquer posição.
 // Leitura válida nos últimos 15 min (o agente busca a cada ciclo; sem leitura = sem entrada).
@@ -1695,6 +1696,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // pernas sem chance nenhuma de lucro liquido em qualquer direcao. O
       // teto por simbolo (abaixo) nao pegava isso porque MAX_POSITIONS_PER_SYMBOL
       // media o total independente do lado.
+      // 2026-12-17: tetos de abertura ignoram posições abertas direto no MetaTrader (fora da IA).
+      const countedPositions = openPositions.filter((p) => !isExternalManualPosition(p));
       const oppositeOpen = openPositions.find((p) => p.symbol === symbol && p.side !== side);
       if (oppositeOpen) {
         // 🔴 2026-08-30 (pedido do Cleber, "não podemos ter teses fracas"):
@@ -1710,7 +1713,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
             `direcao. Feche a posicao ${oppositeOpen.side} existente (close_position) antes de abrir ${side}.`,
         };
       }
-      const openInSymbol = openPositions.filter((p) => p.symbol === symbol).length;
+      const openInSymbol = countedPositions.filter((p) => p.symbol === symbol).length;
       if (openInSymbol >= MAX_POSITIONS_PER_SYMBOL) {
         return {
           error: `Ja existe ${openInSymbol} posicao aberta em ${symbol} (teto: ${MAX_POSITIONS_PER_SYMBOL}). Feche com close_position antes de abrir outra neste simbolo.`,
@@ -1727,14 +1730,14 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // simbolos DISTINTOS) -- ex: 2 posicoes em BTCUSD conta 2 aqui, mas 1
       // symbolo la.
       const maxOpenPositionsTotal = session.userConfig?.maxOpenPositionsTotal;
-      if (maxOpenPositionsTotal != null && openPositions.length >= maxOpenPositionsTotal) {
+      if (maxOpenPositionsTotal != null && countedPositions.length >= maxOpenPositionsTotal) {
         { const __blocked = gateResult("TETO_POSICOES_ABERTAS", {
           error: `Teto de posicoes abertas do usuario (${maxOpenPositionsTotal}) atingido -- ja ha ${openPositions.length} posicao(oes) aberta(s) no total. Feche alguma posicao antes de abrir em ${symbol}.`,
         }); if (__blocked) return __blocked; }
       }
       const maxSimultaneousAssets = session.userConfig?.maxSimultaneousAssets;
       if (maxSimultaneousAssets != null && openInSymbol === 0) {
-        const distinctSymbolsOpen = new Set(openPositions.map((p) => p.symbol)).size;
+        const distinctSymbolsOpen = new Set(countedPositions.map((p) => p.symbol)).size;
         if (distinctSymbolsOpen >= maxSimultaneousAssets) {
           { const __blocked = gateResult("TETO_ATIVOS_SIMULTANEOS", {
             error: `Teto de ativos simultaneos do usuario (${maxSimultaneousAssets}) atingido -- ja ha posicao aberta em ${distinctSymbolsOpen} simbolo(s) diferente(s). Feche alguma posicao antes de abrir em ${symbol}.`,
@@ -1750,7 +1753,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // independentes.
       const correlatedGroup = getCorrelatedGroup(symbol);
       if (correlatedGroup.length > 1) {
-        const sameSideGroupExposure = openPositions
+        const sameSideGroupExposure = countedPositions
           .filter((p) => correlatedGroup.includes(p.symbol) && p.side === side)
           .reduce((sum, p) => sum + Number(p.quantity), 0);
         if (sameSideGroupExposure >= (config.mt5MaxCorrelatedNotionalUsd * config.mt5LotMultiplier)) {
@@ -3198,7 +3201,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // a checagem antecipada (que ainda evita gastar a chamada de cotacao
       // quando o grupo ja esta no teto de partida).
       if (correlatedGroup.length > 1) {
-        const sameSideGroupExposure = openPositions
+        const sameSideGroupExposure = countedPositions
           .filter((p) => correlatedGroup.includes(p.symbol) && p.side === side)
           .reduce((sum, p) => sum + Number(p.quantity), 0);
         const projectedExposure = sameSideGroupExposure + amountUsd;
