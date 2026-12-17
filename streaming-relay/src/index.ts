@@ -25,11 +25,21 @@ const METAAPI_ACCOUNT_ID = requireEnv('METAAPI_ACCOUNT_ID');
 const SUPABASE_URL = requireEnv('SUPABASE_URL');
 const SUPABASE_SERVICE_ROLE_KEY = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
 
+// 🔴 2026-12-17: `process.exit()` travou em produção. O Node espera o threadpool do libuv
+// (uv_thread_join) terminar antes de sair, e uma thread presa (rede/DNS na troca de conexão) fez o
+// processo ficar vivo e mudo por ~7 h: o launchd só religa processo que morreu, então o feed ficou parado.
+// SIGKILL não passa por esse cleanup e faz o launchd (KeepAlive) religar. Os logs são síncronos em arquivo,
+// então a mensagem anterior ao kill chega ao relay.log.
+function hardExit(_code: number): never {
+  process.kill(process.pid, 'SIGKILL'); // SIGKILL não pode ser ignorado: o processo termina aqui
+  throw new Error('unreachable');
+}
+
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
     console.error(`[streaming-relay] ❌ Env var obrigatória ausente: ${name}`);
-    process.exit(1);
+    hardExit(1);
   }
   return value;
 }
@@ -71,12 +81,16 @@ function requireEnv(name: string): string {
 // pendente), só reduz a carga de resync enquanto isso não é decidido. Não
 // tira nenhum ativo do ar: fora da cesta, o app cai pro polling HTTP normal
 // via `/mt5-prices` (era assim antes deste relay existir).
+// 2026-12-17 (Cleber: "os mesmos dados que estão no MetaTrader têm que aparecer no nosso"): por padrão o BTCUSD
+// vem da Binance (ver BINANCE_DIRECT_SYMBOL_MAP no servidor). Com RELAY_BTC_SOURCE=broker, o relay publica o
+// BTCUSD do próprio broker (MetaAPI), o mesmo tick que o MetaTrader usa para executar stop/alvo e calcular P&L.
+const BTC_SOURCE: 'binance' | 'broker' = process.env.RELAY_BTC_SOURCE === 'broker' ? 'broker' : 'binance';
 const assetBySymbol = new Map(ALL_ASSETS.map((asset) => [asset.symbol, asset]));
 const brokerSymbolByUnified = new Map<string, string>();
 for (const unifiedSymbol of DEFAULT_ANALYSIS_BASKET) {
   const asset = assetBySymbol.get(unifiedSymbol);
   if (!asset) continue;
-  if (asset.symbol === 'BTCUSD') continue;
+  if (asset.symbol === 'BTCUSD' && BTC_SOURCE !== 'broker') continue;
   if (asset.category === 'CRYPTO' && !isCryptoCfdAvailable(asset.symbol, 'infinox')) continue;
   if (isAvailableOnBroker(asset.symbol, 'infinox')) {
     brokerSymbolByUnified.set(getBrokerSymbol(asset.symbol, 'infinox'), asset.symbol);
@@ -299,7 +313,11 @@ async function main() {
   await relayChannel.subscribe();
   console.log('[streaming-relay] ✅ Conectado ao canal Supabase Realtime (turbo-main-channel).');
 
-  connectBinanceBtcTicker();
+  if (BTC_SOURCE === 'binance') {
+    connectBinanceBtcTicker();
+  } else {
+    console.log('[streaming-relay] 🟢 BTCUSD via broker (RELAY_BTC_SOURCE=broker): WebSocket Binance desligado.');
+  }
 
   const api = new MetaApi(METAAPI_TOKEN);
   const account = await api.metatraderAccountApi.getAccount(METAAPI_ACCOUNT_ID);
@@ -362,7 +380,7 @@ async function main() {
     const quietMs = Date.now() - lastMetaApiTickAt;
     if (quietMs > 10 * 60_000) {
       console.error('[streaming-relay] ❌ 10 min sem nenhum tick da MetaAPI — saindo pro launchd religar.');
-      process.exit(1);
+      hardExit(1);
     }
     if (quietMs > 90_000) void resubscribeAll('sem tick há 90s');
   }, 30_000);
@@ -522,7 +540,7 @@ function scheduleRestart() {
   consecutiveFailures += 1;
   const backoffMs = Math.min(BACKOFF_BASE_MS * 2 ** (consecutiveFailures - 1), BACKOFF_MAX_MS);
   console.error(`[streaming-relay] ⏳ Falha #${consecutiveFailures} — aguardando ${Math.round(backoffMs / 1000)}s antes de sair (Fly.io reinicia depois disso). Nunca reduzir este piso sem entender o incidente de 2026-07-23.`);
-  setTimeout(() => process.exit(1), backoffMs);
+  setTimeout(() => hardExit(1), backoffMs);
 }
 
 main()
