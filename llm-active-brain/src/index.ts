@@ -196,7 +196,7 @@ async function liveReconcileTick(): Promise<void> {
     for (const session of liveReconcileSessions) {
       let expected: Mt5OpenPosition[];
       try {
-        expected = await listMt5OpenPositions(session.sessionId);
+        expected = await listMt5OpenPositions(session.sessionId, { includeManual: true });
       } catch (err) {
         console.error(`[live-reconcile] Falha ao listar posicoes esperadas (sessao ${session.sessionId}):`, err instanceof Error ? err.message : err);
         continue;

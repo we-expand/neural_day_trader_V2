@@ -788,7 +788,10 @@ export async function increaseMt5Position(params: {
  * 2026-08-28. Agora propaga o erro -- cada chamador decide como falhar
  * fechado (bloquear a ação) em vez de assumir "sem posição".
  */
-export async function listMt5OpenPositions(sessionId: string): Promise<Mt5OpenPosition[]> {
+export async function listMt5OpenPositions(
+  sessionId: string,
+  opts?: { includeManual?: boolean },
+): Promise<Mt5OpenPosition[]> {
   if (!config.neuralBridgeEnabled) return [];
   const sb = getClient();
   const { data, error } = await sb
@@ -800,7 +803,11 @@ export async function listMt5OpenPositions(sessionId: string): Promise<Mt5OpenPo
     .eq("status", "OPEN")
     .order("entry_time", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as Mt5OpenPosition[];
+  // 2026-12-17 (decisão do Cleber: a IA não interfere nem absorve posição aberta por ele no MT5).
+  // Posição manual (adotada pela reconciliação) fica FORA da gestão da IA: stop, alvo, fechamento e
+  // lista do LLM. Só a reconciliação (includeManual) a enxerga, para registrar quando ela sumir da corretora.
+  const rows = (data ?? []) as Mt5OpenPosition[];
+  return opts?.includeManual ? rows : rows.filter((p) => !isExternalManualPosition(p));
 }
 
 /**
