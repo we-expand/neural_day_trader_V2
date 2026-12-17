@@ -41,7 +41,7 @@ import { DecisionBrainShadowPanel } from '@/app/components/system/DecisionBrainS
 import { useAuth } from '@/app/contexts/AuthContext';
 import { getAccountMode, setAccountMode, type AccountMode } from '@/app/lib/accountMode';
 import { isShiftStraightenEnabled, setShiftStraightenEnabled } from '@/app/lib/drawingPrefs';
-import { isPositionOpenSoundEnabled, setPositionOpenSoundEnabled, playPositionOpenSound } from '@/app/lib/positionOpenSound';
+import { isPositionOpenSoundEnabled, setPositionOpenSoundEnabled, playPositionOpenSound, requestPositionOpenNotificationPermission } from '@/app/lib/positionOpenSound';
 import { PushPositionAlerts } from '@/app/components/settings/PushPositionAlerts';
 
 export function Settings() {
@@ -437,7 +437,11 @@ export function Settings() {
                           const next = e.target.checked;
                           setPositionOpenSoundState(next);
                           setPositionOpenSoundEnabled(next);
-                          if (next) playPositionOpenSound();
+                          if (next) {
+                            // Pede permissão de aviso do sistema (com clique do usuário), pra o som sair mesmo com a janela em segundo plano.
+                            void requestPositionOpenNotificationPermission();
+                            playPositionOpenSound();
+                          }
                         }}
                         className="sr-only peer"
                       />

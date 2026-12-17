@@ -1906,13 +1906,13 @@ export function useApexLogic(
     // devolve `{ error: "..." }`, sucesso nunca tem essa chave). Preferencia
     // do usuario (liga/desliga) fica em Configuracoes > Geral, persistida
     // via localStorage -- ver src/app/lib/positionOpenSound.ts.
-    const maybePlayPositionOpenSound = (row: { type: string; detail?: unknown }) => {
+    const maybePlayPositionOpenSound = (row: { type: string; symbol?: string | null; message?: string; detail?: unknown }) => {
       if (row.type !== 'decision') return;
       const detail = row.detail as { name?: string; result?: unknown } | undefined;
       if (detail?.name !== 'open_position') return;
       const result = detail.result as { error?: unknown } | undefined;
       if (result && typeof result === 'object' && 'error' in result) return;
-      playPositionOpenSound();
+      playPositionOpenSound({ symbol: row.symbol, message: row.message });
     };
 
     // 🔴 2026-09-07 (achado do Cleber: "os logs não dizem o que está
