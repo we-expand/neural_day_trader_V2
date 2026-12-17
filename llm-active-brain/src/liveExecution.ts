@@ -104,9 +104,36 @@ export async function isUserBrokerConnected(userId: string): Promise<boolean> {
   }
 }
 
-/** Execução real está ligada de fato PRA ESTE USUARIO: kill-switch mestre + breaker + broker conectado no banco. */
+/**
+ * 🔴 2026-12-17 (decisão do Cleber, opção 1): a sessão da IA em uso
+ * (ai_sessions.execution_mode, a mesma que o painel grava em "Operar com
+ * dinheiro real") precisa estar LIVE. Sem isso, o kill-switch do .env sozinho
+ * podia mandar ordem real a partir de uma sessão DEMO. Fail-closed: erro de
+ * leitura ou sessão sem LIVE = não opera real.
+ */
+async function isRunningSessionInLiveMode(userId: string): Promise<boolean> {
+  try {
+    const sb = getServiceClient();
+    const { data, error } = await sb
+      .from("ai_sessions")
+      .select("execution_mode")
+      .eq("user_id", userId)
+      .eq("strategy_name", "LLM_ACTIVE_BRAIN_MT5")
+      .eq("status", "RUNNING")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) return false;
+    return data?.execution_mode === "LIVE";
+  } catch {
+    return false;
+  }
+}
+
+/** Execução real está ligada de fato PRA ESTE USUARIO: kill-switch mestre + breaker + sessão em LIVE + broker conectado no banco. */
 export async function isLiveExecutionActive(userId: string): Promise<boolean> {
   if (!config.mt5LiveExecutionEnabled || circuitBreakerTripped) return false;
+  if (!(await isRunningSessionInLiveMode(userId))) return false;
   return isUserBrokerConnected(userId);
 }
 

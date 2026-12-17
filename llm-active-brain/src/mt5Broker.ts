@@ -134,7 +134,10 @@ async function fetchTicksRest(symbols: string[]): Promise<Map<string, Mt5PriceTi
         Authorization: `Bearer ${config.neuralSupabaseAnonKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ symbols }),
+      // 🔴 2026-12-17: preferBroker faz o servidor pegar o BTCUSD do proprio broker
+      // (mesmo tick do MetaTrader). Sem isso o motor decide com Binance e executa
+      // na Infinox -- preco diferente de ~US$ 27. Os outros simbolos nao mudam.
+      body: JSON.stringify({ symbols, preferBroker: symbols.includes("BTCUSD") }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
