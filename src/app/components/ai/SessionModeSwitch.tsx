@@ -81,13 +81,6 @@ export function SessionModeSwitch() {
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-3">
         <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Modo da sessão</span>
-        <span
-          className={`px-2.5 py-1 rounded-md text-xs font-black tracking-wider border ${
-            isLive ? 'bg-red-600/20 border-red-500 text-red-300' : 'bg-emerald-600/15 border-emerald-500/40 text-emerald-300'
-          }`}
-        >
-          {isLive ? 'REAL (dinheiro de verdade)' : 'DEMO'}
-        </span>
         {!session ? (
           <span className="text-xs text-slate-500">sem sessão ativa</span>
         ) : isLive ? (
