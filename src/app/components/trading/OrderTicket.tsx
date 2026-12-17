@@ -32,8 +32,7 @@ interface OrderTicketProps {
   symbol: string;
   currentPrice: number | null;
   /** 'dock' = faixa de celular abaixo do gráfico; a ficha completa abre como painel. */
-  /** 'side' = coluna fixa à direita do gráfico (recolhida ocupa a largura da coluna; a ficha completa abre como painel à esquerda). */
-  variant?: 'floating' | 'dock' | 'side';
+  variant?: 'floating' | 'dock';
   onCollapse?: () => void;
 }
 
@@ -80,7 +79,6 @@ const ORDER_TYPE_TABS: { type: OrderType; label: string; icon: typeof Zap }[] = 
  */
 export function OrderTicket({ symbol, currentPrice, variant = 'floating', onCollapse }: OrderTicketProps) {
   const dock = variant === 'dock';
-  const side = variant === 'side';
   const { isLiveConnected, isLiveStatusKnown, portfolio, activeOrders, orderHistory, aiConfig, openManualPosition, recordLiveManualPosition, openManualPendingOrder, closeManualPosition, setOpenPositionStop, setOpenPositionTarget, closeLiveManualPosition, setSelectedAsset, pendingOrders, cancelManualPendingOrder, updateManualPendingOrder } = useTradingContext();
   const [closingTradeId, setClosingTradeId] = useState<string | null>(null);
 
@@ -865,9 +863,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
   if (!expanded) {
     return (
       <div
-        className={side
-          ? 'flex w-full flex-col bg-[#0b0e13] border-b border-white/5 select-none'
-          : 'inline-flex flex-col bg-black/90 backdrop-blur-sm border border-white/10 rounded-lg overflow-hidden shadow-2xl select-none'}
+        className="inline-flex flex-col bg-black/90 backdrop-blur-sm border border-white/10 rounded-lg overflow-hidden shadow-2xl select-none"
         data-testid="order-ticket-compact"
       >
         {openSummary}
@@ -922,7 +918,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             className="flex flex-col items-center justify-center gap-0.5 px-4 py-2.5 bg-red-600/90 hover:bg-red-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed border-r border-black/30"
           >
             <span className="text-[9px] font-bold text-red-100 tracking-widest">SELL</span>
-            {submitting === 'SELL' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-sm font-medium font-mono text-white leading-none">{sidePrice('SELL')}</span>}
+            {submitting === 'SELL' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-lg font-black font-mono text-white leading-none">{sidePrice('SELL')}</span>}
           </button>
           <button
             type="button"
@@ -931,7 +927,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             className="flex flex-col items-center justify-center gap-0.5 px-4 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <span className="text-[9px] font-bold text-emerald-100 tracking-widest">BUY</span>
-            {submitting === 'BUY' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-sm font-medium font-mono text-white leading-none">{sidePrice('BUY')}</span>}
+            {submitting === 'BUY' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className="text-lg font-black font-mono text-white leading-none">{sidePrice('BUY')}</span>}
           </button>
         </div>
 
@@ -990,7 +986,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
   };
 
   return (
-    <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : side ? 'absolute right-full top-0 mr-2 z-[220] rounded-xl overflow-hidden shadow-2xl border-2 border-white/10' : 'rounded-xl overflow-hidden shadow-2xl border-2 border-white/10'} data-testid="order-ticket-expanded">
+    <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : 'rounded-xl overflow-hidden shadow-2xl border-2 border-white/10'} data-testid="order-ticket-expanded">
       {openSummary}
       {executionMode === 'LIVE' && <BrokerLinkBadge />}
       <div className={`flex bg-gradient-to-br from-neutral-950 to-black ${dock ? 'flex-col' : ''}`}>
@@ -1012,7 +1008,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
       </div>
 
       {/* Ficha */}
-      <div className={`p-2.5 relative ${dock ? 'w-full pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'w-[232px]'}`}>
+      <div className={`p-4 relative ${dock ? 'w-full pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'w-[300px]'}`}>
         <div className="flex items-center justify-between mb-3 relative z-10">
           <div>
             <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">{ORDER_TYPE_TABS.find(t => t.type === orderType)?.label}</p>

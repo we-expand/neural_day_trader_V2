@@ -8744,157 +8744,209 @@ export function ChartView({
         )}
         {!isPhone && (
           <>
-        {/* Topo: ativo, preço e status — 34px (layout compacto, protótipo grafico-compacto.html) */}
-        <div className="h-[34px] border-b border-white/5 px-3 flex items-center gap-3 bg-black shrink-0 z-30 text-xs">
-          <button
-            onClick={() => setShowAssetList(!showAssetList)}
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-white/5 transition-colors"
-            title="Trocar ativo"
-          >
-            <span className="text-sm font-semibold tracking-wide text-white">{selectedSymbol}</span>
-            <ChevronDown className="w-3 h-3 text-gray-500" />
-          </button>
-
-          <div className="flex items-center gap-2">
-            {displayedPrice !== null ? (
-              <span className="font-mono text-[13px] font-medium tabular-nums text-white">
-                {formatBrazilianPrice(displayedPrice, getPrecisionForSymbol(selectedSymbol, displayedPrice))}
-              </span>
-            ) : (
-              <span className="h-3.5 w-20 rounded bg-gray-800/60 animate-pulse" />
-            )}
-            {/* Variação do dia: valor e % (dado real do próprio gráfico). Não usar formatBrazilianPrice aqui — ver comentário antigo sobre "-0000.00246". */}
-            <span className={`font-mono text-[11px] tabular-nums ${isPositive ? 'text-emerald-400' : 'text-red-400'}`}>
-              {isPositive ? '+' : '-'}{Math.abs(dailyChange).toFixed(getPrecisionForSymbol(selectedSymbol, displayedPrice ?? Math.abs(dailyChange)))}
-              {' · '}
-              {isPositive ? '+' : '-'}{Math.abs(dailyChangePercent || 0).toFixed(2)}%
-            </span>
-            {isPriceStale && (
-              <span
-                className="text-[10px] text-amber-400"
-                title="Sem atualização de preço nos últimos segundos — pode estar desatualizado (falha temporária na fonte de dados)"
+        {/* Header with Price - ALWAYS VISIBLE */}
+        <div className="h-20 border-b border-gray-800 px-6 flex items-center justify-between bg-black shrink-0 z-30">
+          <div className="flex items-center gap-6">
+            {/* Asset Info */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowAssetList(!showAssetList)}
+                className="hover:bg-gray-900 px-3 py-2 rounded transition-colors"
               >
-                desatualizado
-              </span>
-            )}
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xl font-bold text-white">{selectedSymbol}</h2>
+                  <ChevronDown className="w-4 h-4 text-gray-400" />
+                </div>
+                <div className="text-xs text-gray-500 text-left">
+                  {liveAssets.find(a => a.symbol === selectedSymbol)?.name || selectedSymbol}
+                </div>
+              </button>
+            </div>
+
+            {/* Price Info - DIGITAL DISPLAY */}
+            <div className="flex items-center gap-6 pl-6 border-l border-gray-800">
+              {/* Current Price - ESTILO BINANCE */}
+              <div>
+                <div className="text-xs text-gray-500 mb-1 font-medium uppercase tracking-wide flex items-center gap-1.5">
+                  Preço Atual
+                  {/* 🆕 Sinal visual de dado travado -- ver watchdog no useEffect logo
+                      acima da animação suave. Sem isso o usuário só descobria comparando
+                      com outra fonte (foi exatamente o que aconteceu: preço/% congelados
+                      sem nenhum aviso na tela). */}
+                  {isPriceStale && (
+                    <span
+                      className="flex items-center gap-1 text-amber-400 normal-case tracking-normal"
+                      title="Sem atualização de preço nos últimos segundos — pode estar desatualizado (falha temporária na fonte de dados)"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                      desatualizado
+                    </span>
+                  )}
+                </div>
+                <div className="text-4xl font-bold text-white tracking-tight tabular-nums" style={{fontFamily: 'ui-monospace, monospace'}}>
+                  {displayedPrice !== null ? (
+                    formatBrazilianPrice(displayedPrice, getPrecisionForSymbol(selectedSymbol, displayedPrice))
+                  ) : (
+                    <div className="h-12 w-32 bg-gray-800/50 animate-pulse rounded"></div>
+                  )}
+                </div>
+              </div>
+              
+              {/* Change Display - Red Box with Icon */}
+              <div className={`flex items-center gap-3 px-5 py-3 rounded-xl border-2 ${
+                isPositive 
+                  ? 'bg-green-500/10 border-green-500/30' 
+                  : 'bg-red-500/15 border-red-500/40'
+              }`}>
+                {isPositive ? (
+                  <TrendingUp className="w-6 h-6 text-green-400" />
+                ) : (
+                  <TrendingDown className="w-6 h-6 text-red-400" />
+                )}
+                <div>
+                  <div className={`text-2xl font-bold tracking-tight tabular-nums ${
+                    isPositive ? 'text-green-400' : 'text-red-400'
+                  }`} style={{fontFamily: 'ui-monospace, monospace'}}>
+                    {/* ✅ 2026-07-20: NÃO usar formatBrazilianPrice/padIntegerPart aqui —
+                        essa regra de "4 dígitos antes do ponto" foi pensada só pro preço
+                        PRINCIPAL (fazer o número "parecer vivo"), aplicada por engano
+                        também no valor de VARIAÇÃO (delta), que é naturalmente pequeno
+                        (ex: 0.00246) — resultava em "-0000.00246", ilegível. */}
+                    {isPositive ? '+' : '-'}{Math.abs(dailyChange).toFixed(getPrecisionForSymbol(selectedSymbol, displayedPrice ?? Math.abs(dailyChange)))}
+                  </div>
+                  <div className={`text-sm font-medium ${
+                    isPositive ? 'text-green-400' : 'text-red-400'
+                  }`}>
+                    {isPositive ? '+' : '-'}{Math.abs(dailyChangePercent || 0).toFixed(2)}% hoje
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
-            {isLiveStatusKnown && (
-              <span
-                className={`rounded border px-1.5 py-px font-mono text-[10px] font-semibold tracking-widest ${
-                  isLiveConnected ? 'border-red-500/30 text-red-300' : 'border-blue-500/30 text-blue-300'
-                }`}
-              >
-                {isLiveConnected ? 'LIVE' : 'DEMO'}
-              </span>
-            )}
+          {/* Actions */}
+          <div className="flex items-center gap-2">
+            {/* Removed Settings and Indicators - moved to timeframe bar */}
           </div>
         </div>
 
-        {/* Barra de tempos gráficos e ferramentas — 30px */}
-        <div className="h-[30px] border-b border-white/5 px-2 flex items-center gap-1 bg-black shrink-0 overflow-x-auto overflow-y-hidden text-[11px]">
-          <div
-            className="flex h-full items-center gap-0.5 font-mono"
+        {/* Timeframes Bar */}
+        <div
+          className="h-12 border-b border-gray-800 px-3 md:px-6 flex items-center gap-4 bg-[#0a0a0a] overflow-x-auto overflow-y-hidden"
+        >
+          <div 
+            className="flex items-center gap-2"
             onMouseEnter={() => setTimeframeExpanded(true)}
             onMouseLeave={() => setTimeframeExpanded(false)}
           >
-            {(timeframeExpanded ? timeframes : visibleTimeframes).map(tf => (
-              <button
-                key={tf}
-                onClick={() => selectTimeframe(tf)}
-                className={`h-full px-2 transition-colors ${
-                  timeframe === tf
-                    ? 'text-white shadow-[inset_0_-1px_0_#8fa6c7]'
-                    : 'text-gray-500 hover:text-gray-200'
-                }`}
-              >
-                {tf}
-              </button>
-            ))}
-            {/* Minutagem personalizada editável (ex: 15s, 10s, 7m) */}
-            <CustomTimeframeInput activeTimeframe={timeframe} onApply={(tf) => selectTimeframe(tf as Timeframe)} />
+            <span className="text-xs text-gray-500 font-medium">Timeframe:</span>
+            <div className="flex gap-1">
+              {(timeframeExpanded ? timeframes : visibleTimeframes).map(tf => (
+                <button
+                  key={tf}
+                  onClick={() => selectTimeframe(tf)}
+                  className={`px-3 py-1.5 text-xs font-bold rounded transition-all ${
+                    timeframe === tf 
+                      ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30' 
+                      : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                  }`}
+                >
+                  {tf}
+                </button>
+              ))}
+              {/* Minutagem personalizada editável (ex: 15s, 10s, 7m) */}
+              <CustomTimeframeInput activeTimeframe={timeframe} onApply={(tf) => selectTimeframe(tf as Timeframe)} />
+            </div>
           </div>
-
-          <span className="mx-1.5 h-3.5 w-px bg-white/10" />
-
+          
+          {/* Separator */}
+          <div className="h-6 w-[1px] bg-gray-800 mx-2"></div>
+          
           <ChartTypeButton type={chartTypePrefs.type} onClick={() => setShowChartType(true)} />
 
-          <button
+          {/* Indicators Button - Black/Gray Style */}
+          <button 
             onClick={() => setShowIndicators(!showIndicators)}
-            className={`flex h-[22px] items-center gap-1.5 rounded px-2 transition-colors ${
-              showIndicators ? 'bg-white/10 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-white'
+            className={`flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+              showIndicators
+                ? 'bg-gray-700 text-white border border-gray-600'
+                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
             }`}
             title="Indicadores Técnicos"
           >
-            <Activity className="w-3 h-3" />
+            <Activity className="w-3.5 h-3.5" />
             <span>Indicadores</span>
           </button>
 
-          {!paneMode && (
-            <button
-              onClick={() => setShowBacktestReplay(!showBacktestReplay)}
-              className={`flex h-[22px] items-center gap-1.5 rounded px-2 transition-colors ${
-                showBacktestReplay ? 'bg-orange-600/80 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-white'
-              }`}
-              title="Backtest / Replay de Mercado"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Replay</span>
-            </button>
-          )}
+          {/* 🆕 Backtest/Replay Button - Orange Style */}
+          <button 
+            onClick={() => setShowBacktestReplay(!showBacktestReplay)}
+            className={`flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+              showBacktestReplay
+                ? 'bg-orange-600 text-white border border-orange-500 shadow-lg shadow-orange-500/20'
+                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
+            }`}
+            title="Backtest / Replay de Mercado"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Replay</span>
+          </button>
 
-          {!paneMode && (
-            <button
-              onClick={() => setShowBacktestConfig(true)}
-              className={`flex h-[22px] items-center gap-1.5 rounded px-2 transition-colors ${
-                showBacktestConfig ? 'bg-blue-600/80 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-white'
-              }`}
-              title="Backtest de Estratégias"
-            >
-              <Zap className="w-3 h-3" />
-              <span>Backtest</span>
-            </button>
-          )}
+          {/* 🆕 Backtest Button - Blue Style */}
+          <button 
+            onClick={() => setShowBacktestConfig(true)}
+            className={`flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+              showBacktestConfig
+                ? 'bg-blue-600 text-white border border-blue-500 shadow-lg shadow-blue-500/20'
+                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
+            }`}
+            title="Backtest de Estratégias"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Backtest</span>
+          </button>
 
-          {/* Multi-Gráfico — até 4 gráficos, cada um com ativo e tempo gráfico próprios */}
-          {!paneMode && (
-            <button
-              onClick={() => setShowMultiChart(v => !v)}
-              className={`flex h-[22px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 transition-colors ${
-                showMultiChart ? 'bg-purple-600/80 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-white'
-              }`}
-              title="Até 4 gráficos, cada um com ativo e tempo gráfico próprios"
-            >
-              <LayoutGrid className="w-3 h-3" />
-              <span>Multi-Gráfico</span>
-            </button>
-          )}
+          {/* 2026-12-02: Multi-Gráfico — até 4 gráficos, cada um com ativo e tempo gráfico próprios */}
+          {!paneMode && <button
+            onClick={() => setShowMultiChart(v => !v)}
+            className={`flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+              showMultiChart
+                ? 'bg-purple-600 text-white border border-purple-500 shadow-lg shadow-purple-500/20'
+                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
+            }`}
+            title="Até 4 gráficos, cada um com ativo e tempo gráfico próprios"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Multi-Gráfico</span>
+          </button>}
 
-          {/* Renko: liga/desliga o tipo Renko (mesmo estado do painel de tipo de gráfico). */}
-          {!paneMode && (
-            <button
-              type="button"
-              onClick={() => setChartTypePrefs((p) => ({ ...p, type: p.type === 'renko' ? 'candles' : 'renko' }))}
-              className={`flex h-[22px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 transition-colors ${
-                chartTypePrefs.type === 'renko' ? 'bg-purple-600/80 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-white'
-              }`}
-              title="Renko (blocos por movimento de preço). Clique para ligar/desligar"
-              aria-pressed={chartTypePrefs.type === 'renko'}
-            >
-              <Blocks className="w-3 h-3" />
-              <span>Renko</span>
-            </button>
-          )}
+          {/* Renko ao lado do Multi-Gráfico: liga/desliga o tipo Renko (mesmo estado do painel de tipo de gráfico). */}
+          <button
+            type="button"
+            onClick={() => setChartTypePrefs((p) => ({ ...p, type: p.type === 'renko' ? 'candles' : 'renko' }))}
+            className={`flex shrink-0 whitespace-nowrap items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all ${
+              chartTypePrefs.type === 'renko'
+                ? 'bg-purple-600 text-white border border-purple-500 shadow-lg shadow-purple-500/20'
+                : 'bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700'
+            }`}
+            title="Renko (blocos por movimento de preço). Clique para ligar/desligar"
+            aria-pressed={chartTypePrefs.type === 'renko'}
+          >
+            <Blocks className="w-3.5 h-3.5" />
+            <span>Renko</span>
+          </button>
 
-          {/* Maximizar/Restaurar — canto direito da barra */}
+          {/* 🆕 Maximizar/Restaurar — canto direito do topo do gráfico (era um botão
+              flutuante na borda da janela; movido pra dentro da barra de timeframes
+              a pedido do Cleber, pra ficar sempre visível junto dos outros controles). */}
           <button
             onClick={toggleMaximize}
-            className="ml-auto flex h-[22px] items-center rounded px-2 text-gray-400 transition-colors hover:bg-white/5 hover:text-white"
+            className="ml-auto flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded transition-all bg-black text-gray-400 hover:text-white hover:bg-gray-800 border border-gray-700"
             title={isMaximized ? 'Sair da tela cheia (Esc)' : 'Maximizar em tela cheia'}
           >
-            {isMaximized ? <Minimize className="w-3 h-3" /> : <Maximize className="w-3 h-3" />}
+            {isMaximized ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
           </button>
+
         </div>
           </>
         )}
@@ -9517,10 +9569,8 @@ export function ChartView({
                 suspeita forte de alguma camada do gráfico (canvas de crosshair/
                 desenho, gerenciada fora do React pela klinecharts) capturando o
                 clique por cima. Isto elimina essa hipótese de vez. */}
-          </div>
-
-            {paneMode && !showStrategyBuilder && (
-            <div className="absolute top-[17px] right-[99px] z-[220] flex flex-col items-end gap-2">
+            {!isPhone && !showStrategyBuilder && (
+            <div className={`absolute top-[17px] right-[99px] z-[220] flex flex-col items-end gap-2 ${showIndicators || showAssetList ? 'invisible' : ''}`}>
               <div className="pointer-events-auto">
                 <OrderTicket symbol={selectedSymbol} currentPrice={currentPrice} />
               </div>
@@ -9554,28 +9604,9 @@ export function ChartView({
               </div>
             </div>
             )}
-          {/* Coluna lateral (layout compacto, protótipo grafico-compacto.html): boleta e posições.
-              Vale também nas panes do multigráfico (a boleta flutuante foi removida). */}
-          {!isPhone && !paneMode && (
-            <aside className={`relative w-[204px] shrink-0 border-l border-white/5 bg-[#0b0e13] flex flex-col min-h-0 overflow-y-auto ${showIndicators || showAssetList ? 'invisible' : ''}`}>
-              {!showStrategyBuilder && (
-                <OrderTicket variant="side" symbol={selectedSymbol} currentPrice={currentPrice} />
-              )}
-            </aside>
-          )}
-        </div>
-
-        {/* Rodapé de status, uma linha (só dados reais do próprio gráfico). */}
-        {!isPhone && !paneMode && (
-          <div className="h-[22px] shrink-0 border-t border-white/5 bg-black flex items-center gap-4 px-3 text-[10px] font-mono text-gray-500">
-            <span className="text-gray-300">{selectedSymbol}</span>
-            <span>{timeframe}</span>
-            <span className="tabular-nums">{formatCountdown(candleCountdown)}</span>
-            <span className="flex-1" />
-            {isPriceStale && <span className="text-amber-400">preço atrasado</span>}
-            <span>{isLiveStatusKnown ? (isLiveConnected ? 'LIVE' : 'DEMO') : '—'}</span>
           </div>
-        )}
+
+        </div>
 
         {isPhone && mobileMenuOpen && (
           <MobileChartMenu

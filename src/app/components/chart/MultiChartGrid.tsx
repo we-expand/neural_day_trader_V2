@@ -49,7 +49,7 @@ export function MultiChartGrid({ initialSymbol, onClose }: { initialSymbol: stri
 
   return (
     <div className="absolute inset-0 z-[230] flex flex-col bg-black">
-      <div className="flex items-center gap-2 h-[30px] px-3 border-b border-white/5 bg-black text-[11px]">
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-800 bg-gray-950 text-xs">
         <span className="font-bold text-white">Multi-Gráfico</span>
         {([1, 2, 4] as Layout[]).map(n => (
           <button
