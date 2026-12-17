@@ -18,6 +18,7 @@ import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
 import { planExpansion } from "./expansionPlan.js";
 import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { playPositionOpenSound } from "./positionSound.js";
 
 
 /**
@@ -3563,6 +3564,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       if (!tradeId) return { error: "Falha ao gravar a posicao (ver log do processo)." };
       // Aprendizado continuo: liga a decisao da mesa ao trade que ela abriu (sem esperar o banco).
       if (deskDecisionId) void linkDeskDecisionToTrade(deskDecisionId, tradeId);
+      // Som no Mac: so aqui, depois que a abertura foi gravada de verdade.
+      playPositionOpenSound();
       return {
         trade_id: tradeId,
         symbol,
