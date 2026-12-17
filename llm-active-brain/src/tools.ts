@@ -3483,17 +3483,10 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           tripLiveCircuitBreaker(`Saldo real da conta <= 0 ($${liveAccount.balance}) -- nao ha capital pra operar.`);
           return { error: "Saldo real da conta <= 0 -- circuit breaker acionado, posicao NAO aberta." };
         }
-        // 🔴 2026-09-11: teto de perda absoluto agora e % do saldo REAL desta
-        // conta (mt5LiveAbsoluteLossLimitPct, config.ts) -- cada usuario
-        // deposita um valor diferente, um numero fixo em dolar nao escala.
-        const initialLiveBalance = liveAccount.balance; // aproximacao: saldo atual como piso de referencia deste ciclo.
-        const absoluteLossLimitUsd = initialLiveBalance * (config.mt5LiveAbsoluteLossLimitPct / 100);
-        if (initialLiveBalance - liveAccount.equity > absoluteLossLimitUsd) {
-          tripLiveCircuitBreaker(
-            `Drawdown flutuante ($${(initialLiveBalance - liveAccount.equity).toFixed(2)}) excede o teto de ${config.mt5LiveAbsoluteLossLimitPct}% do saldo ($${absoluteLossLimitUsd.toFixed(2)}) -- posicao NOVA bloqueada.`
-          );
-          return { error: "Teto de perda absoluta (% do saldo) excedido -- circuit breaker acionado, posicao NAO aberta." };
-        }
+        // 🔴 2026-12-17 (decisão do Cleber: real igual ao demo): teto de drawdown
+        // flutuante de 10% (mt5LiveAbsoluteLossLimitPct) REMOVIDO do caminho de
+        // abertura. Antes, quando passava do teto, disparava o circuit breaker
+        // e travava TODAS as entradas reais até reiniciar o motor.
         const liveResult = await executeLiveMarketOrder(session.userId, {
           side: side as "LONG" | "SHORT",
           symbol,

@@ -219,12 +219,14 @@ class AITradingPersistenceService {
     try {
       console.log(`${this.LOG_PREFIX} 🚀 Criando sessão...`);
 
+      const executionMode = await this.resolveExecutionMode(data.user_id);
       const { data: session, error } = await supabase
         .from('ai_sessions')
         .insert([{
           user_id: data.user_id,
           strategy_name: data.strategy_name || 'Default Strategy',
           mode: data.mode || 'DEMO',
+          execution_mode: executionMode,
           symbols: data.symbols || [],
           timeframe: data.timeframe || '1h',
           initial_balance: data.initial_balance || 10000,
@@ -328,7 +330,30 @@ class AITradingPersistenceService {
    * contínuos), em vez de criar uma nova do zero.
    */
   async resumeSession(sessionId: string): Promise<boolean> {
-    return this.updateSession(sessionId, { status: 'RUNNING' } as Partial<AISession>);
+    // 🔴 2026-12-17 (decisão do Cleber): Iniciar com conta real conectada = sessão em LIVE, sem passo extra.
+    const { data: row } = await supabase.from('ai_sessions').select('user_id').eq('id', sessionId).maybeSingle();
+    const executionMode = await this.resolveExecutionMode(row?.user_id);
+    return this.updateSession(sessionId, { status: 'RUNNING', execution_mode: executionMode } as any);
+  }
+
+  /**
+   * 🔴 2026-12-17: modo de execução da sessão = LIVE quando o usuário tem conta
+   * real conectada (linha em broker_credentials), senão DEMO. Erro de leitura
+   * vira DEMO no rótulo; a ordem real é decidida pela conexão no motor.
+   */
+  private async resolveExecutionMode(userId: string | null | undefined): Promise<'LIVE' | 'DEMO'> {
+    if (!userId) return 'DEMO';
+    try {
+      const { data, error } = await supabase
+        .from('broker_credentials')
+        .select('user_id')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (error) return 'DEMO';
+      return data ? 'LIVE' : 'DEMO';
+    } catch {
+      return 'DEMO';
+    }
   }
 
   /**
