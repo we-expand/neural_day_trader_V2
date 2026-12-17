@@ -1881,6 +1881,9 @@ export function ChartView({
   const fetchChartDataRef = useRef<(() => void) | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [showIndicators, setShowIndicators] = useState(false);
+  // Boleta flutuante recolhida por completo (só a aba "▸ Boleta" fica visível). Por instância:
+  // cada pane do multigráfico tem a sua. Não persiste entre recargas de propósito.
+  const [floatingTicketHidden, setFloatingTicketHidden] = useState(false);
   // 🆕 Maximizar a tela do Gráfico — usa a Fullscreen API real do navegador (o gráfico
   // cobre o monitor inteiro, por cima do próprio browser, igual TradingView/YouTube),
   // com fallback pro modo "cobre só o app" (fixed inset-0) se o navegador negar/não
@@ -9569,8 +9572,26 @@ export function ChartView({
                 suspeita forte de alguma camada do gráfico (canvas de crosshair/
                 desenho, gerenciada fora do React pela klinecharts) capturando o
                 clique por cima. Isto elimina essa hipótese de vez. */}
-            {!isPhone && !showStrategyBuilder && (
+            {!isPhone && !showStrategyBuilder && floatingTicketHidden && (
+              <button
+                type="button"
+                onClick={() => setFloatingTicketHidden(false)}
+                title="Mostrar boleta"
+                className={`absolute top-[17px] right-[99px] z-[220] pointer-events-auto px-2 py-1 rounded-md border border-white/10 bg-black/90 text-[10px] font-mono font-bold uppercase tracking-widest text-gray-300 hover:text-white ${showIndicators || showAssetList ? 'invisible' : ''}`}
+              >
+                ▸ Boleta
+              </button>
+            )}
+            {!isPhone && !showStrategyBuilder && !floatingTicketHidden && (
             <div className={`absolute top-[17px] right-[99px] z-[220] flex flex-col items-end gap-2 ${showIndicators || showAssetList ? 'invisible' : ''}`}>
+              <button
+                type="button"
+                onClick={() => setFloatingTicketHidden(true)}
+                title="Ocultar boleta"
+                className="pointer-events-auto text-[9px] font-mono uppercase tracking-widest text-gray-500 hover:text-white px-1"
+              >
+                ocultar ✕
+              </button>
               <div className="pointer-events-auto">
                 <OrderTicket symbol={selectedSymbol} currentPrice={currentPrice} />
               </div>
