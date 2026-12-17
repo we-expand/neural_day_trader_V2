@@ -172,6 +172,10 @@ const LIVE_RECONCILE_INTERVAL_MS = 15_000;
 let liveReconcileBusy = false;
 let liveReconcileTimer: ReturnType<typeof setInterval> | undefined;
 let liveReconcileSessions: Mt5Session[] = [];
+// Checagem de adoção de posição manual (sem linha no banco) -- intervalo pra não sobrecarregar a MetaAPI compartilhada.
+const IDLE_ADOPTION_CHECK_MS = 60_000;
+let lastIdleAdoptionCheckAt = 0;
+const adoptedBrokerIds = new Set<string>();
 
 // 🔴 2026-09-09 (achado ao vivo, grave: Stop Out real da corretora --
 // margem esgotada -- fechou as 4 posicoes reais, mas o banco continuou
@@ -202,12 +206,26 @@ async function liveReconcileTick(): Promise<void> {
         continue;
       }
       const expectedLive = expected.filter((p): p is Mt5OpenPosition & { broker_position_id: string } => Boolean(p.broker_position_id));
-      if (expectedLive.length === 0) continue; // nada real aberto pra este usuario -- nada pra reconciliar.
+      // 2026-12-17 (Cleber: posição aberta direto no MT5 precisa ser adotada e poder ter stop/alvo/saída pelo motor):
+      // antes, sem nenhuma posição real esperada no banco, a reconciliação pulava o usuário e nunca adotava a
+      // posição nova. Agora, com o kill-switch ligado, ainda confere a corretora -- em intervalo de 60s, pra não
+      // martelar a conta MetaAPI compartilhada.
+      if (expectedLive.length === 0) {
+        if (!config.mt5LiveExecutionEnabled) continue;
+        const nowMs = Date.now();
+        if (nowMs - lastIdleAdoptionCheckAt < IDLE_ADOPTION_CHECK_MS) continue;
+        lastIdleAdoptionCheckAt = nowMs;
+      }
 
       let real: Awaited<ReturnType<typeof getLivePositions>>;
       try {
         real = await getLivePositions(session.userId);
       } catch (err) {
+        // Sem posição esperada no banco: falha de leitura só adia a adoção, não trava ordem nova.
+        if (expectedLive.length === 0) {
+          console.warn(`[live-reconcile] Leitura da corretora falhou na checagem de adocao (sessao ${session.sessionId}): ${err instanceof Error ? err.message : err}`);
+          continue;
+        }
         // Falha de LEITURA (ex: 504 transitorio) -- nao sabemos o estado real,
         // entao NAO fechamos nada por seguranca (fail-closed pra fechamento
         // tambem: melhor continuar achando que esta aberto do que fechar
@@ -275,6 +293,8 @@ async function liveReconcileTick(): Promise<void> {
         // corretora devolveu. So dispara o circuit breaker se a adocao em si
         // falhar (nesse caso o estado real segue desconhecido pra nos).
         for (const position of unexpectedOnBroker) {
+          // Guarda contra adoção duplicada (ex.: 2 sessões elegíveis do mesmo usuário, ou a checagem ociosa repetida).
+          if (adoptedBrokerIds.has(String(position.id))) continue;
           const side: "LONG" | "SHORT" = position.type.toUpperCase().includes("SELL") ? "SHORT" : "LONG";
           // `quantity` na tabela é convenção de exposição em USD (ver
           // comentário em increaseMt5Position acima), não lotes crus --
@@ -298,6 +318,7 @@ async function liveReconcileTick(): Promise<void> {
             brokerPositionId: position.id,
           });
           if (adoptedId) {
+            adoptedBrokerIds.add(String(position.id));
             console.warn(`[live-reconcile] 🟢 Posicao real ${position.id} (${position.symbol}) nao reconhecida -- adotada automaticamente como ${adoptedId}.`);
           } else {
             console.error(`[live-reconcile] Falha ao adotar posicao real ${position.id} (${position.symbol}) -- estado real permanece desconhecido.`);
