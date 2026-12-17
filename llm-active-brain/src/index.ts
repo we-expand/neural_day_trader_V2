@@ -172,10 +172,6 @@ const LIVE_RECONCILE_INTERVAL_MS = 15_000;
 let liveReconcileBusy = false;
 let liveReconcileTimer: ReturnType<typeof setInterval> | undefined;
 let liveReconcileSessions: Mt5Session[] = [];
-// Checagem de adoção de posição manual (sem linha no banco) -- intervalo pra não sobrecarregar a MetaAPI compartilhada.
-const IDLE_ADOPTION_CHECK_MS = 60_000;
-let lastIdleAdoptionCheckAt = 0;
-const adoptedBrokerIds = new Set<string>();
 
 // 🔴 2026-09-09 (achado ao vivo, grave: Stop Out real da corretora --
 // margem esgotada -- fechou as 4 posicoes reais, mas o banco continuou
@@ -210,12 +206,9 @@ async function liveReconcileTick(): Promise<void> {
       // antes, sem nenhuma posição real esperada no banco, a reconciliação pulava o usuário e nunca adotava a
       // posição nova. Agora, com o kill-switch ligado, ainda confere a corretora -- em intervalo de 60s, pra não
       // martelar a conta MetaAPI compartilhada.
-      if (expectedLive.length === 0) {
-        if (!config.mt5LiveExecutionEnabled) continue;
-        const nowMs = Date.now();
-        if (nowMs - lastIdleAdoptionCheckAt < IDLE_ADOPTION_CHECK_MS) continue;
-        lastIdleAdoptionCheckAt = nowMs;
-      }
+      // 2026-12-17 (decisão do Cleber): posição aberta direto no MT5 NÃO é adotada nem gerenciada pela IA.
+      // Sem posição da IA no banco, não há o que reconciliar -- nenhuma leitura da corretora nesse caso.
+      if (expectedLive.length === 0) continue;
 
       let real: Awaited<ReturnType<typeof getLivePositions>>;
       try {
@@ -239,11 +232,6 @@ async function liveReconcileTick(): Promise<void> {
 
       const realIds = new Set(real.map((p) => p.id));
       const missingOnBroker = expectedLive.filter((p) => !realIds.has(p.broker_position_id));
-      // 2026-12-16: posicoes que o dono administra por fora (MT5_IGNORE_EXTERNAL_BROKER_IDS) nunca são adotadas pelo motor.
-      const ignoredExternalIds = new Set((process.env.MT5_IGNORE_EXTERNAL_BROKER_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
-      const unexpectedOnBroker = real.filter(
-        (p) => !expectedLive.some((e) => e.broker_position_id === p.id) && !ignoredExternalIds.has(String(p.id)),
-      );
 
       for (const trade of missingOnBroker) {
         // Ultimo preco real conhecido (cache de tick, ver mt5Broker.ts) --
@@ -275,59 +263,8 @@ async function liveReconcileTick(): Promise<void> {
         }
       }
 
-      // Adotar posicao desconhecida so com o kill-switch ligado (comportamento original). Desligado, a reconciliacao so
-      // fecha o que sumiu da corretora; a posicao aberta direto no MT5 continua aparecendo pela importacao do front.
-      if (config.mt5LiveExecutionEnabled && unexpectedOnBroker.length > 0) {
-        // 🔴 2026-09-11 (pedido do Cleber, ao vivo: "isso tem que ser
-        // instantaneo" -- antes disto, uma ordem aberta manualmente por ele
-        // DIRETO no terminal MT5 so entrava no Dashboard/ai_trades depois de
-        // alguem (Claude, via SQL) reconhecer na mao o broker_position_id,
-        // minutos ou horas depois, com o circuit breaker travando TODA
-        // execucao real ate la (achado ao vivo: ticket 1214146969 aberto no
-        // MT5 ficou invisivel no Dashboard e derrubou a execucao ate esta
-        // sessao ser investigada). Agora a propria reconciliacao ADOTA a
-        // posicao real na hora (mesmo formato ja usado nos reconhecimentos
-        // manuais anteriores: is_live_execution=true, sem SL/TP proprios --
-        // o dono decidiu abrir sem protecao mecanica da plataforma, decisao
-        // dele) -- nunca fabrica preco/side, usa exatamente o que a
-        // corretora devolveu. So dispara o circuit breaker se a adocao em si
-        // falhar (nesse caso o estado real segue desconhecido pra nos).
-        for (const position of unexpectedOnBroker) {
-          // Guarda contra adoção duplicada (ex.: 2 sessões elegíveis do mesmo usuário, ou a checagem ociosa repetida).
-          if (adoptedBrokerIds.has(String(position.id))) continue;
-          const side: "LONG" | "SHORT" = position.type.toUpperCase().includes("SELL") ? "SHORT" : "LONG";
-          // `quantity` na tabela é convenção de exposição em USD (ver
-          // comentário em increaseMt5Position acima), não lotes crus --
-          // mesma fórmula usada em open_position (tools.ts): lots ×
-          // LOT_SIZE × preço. LOT_SIZE default 1 pra símbolo fora do mapa
-          // (mesma convenção do resto do motor).
-          const amountUsd = position.volume * (LOT_SIZE[position.symbol] ?? 1) * position.openPrice;
-          const adoptedId = await openMt5Position({
-            sessionId: session.sessionId,
-            userId: session.userId,
-            symbol: position.symbol,
-            side,
-            entryPrice: position.openPrice,
-            amountUsd,
-            stopLoss: null,
-            takeProfit: null,
-            reasoning:
-              `Ordem aberta fora da plataforma (direto no terminal MetaTrader) -- sincronizada automaticamente pela ` +
-              `reconciliacao ao vivo (broker_position_id=${position.id}), sem SL/TP mecanico da plataforma pois nao foi ` +
-              `a plataforma quem abriu. Nunca bloqueia nem fecha essa posicao, so passa a monitora-la.`,
-            brokerPositionId: position.id,
-          });
-          if (adoptedId) {
-            adoptedBrokerIds.add(String(position.id));
-            console.warn(`[live-reconcile] 🟢 Posicao real ${position.id} (${position.symbol}) nao reconhecida -- adotada automaticamente como ${adoptedId}.`);
-          } else {
-            console.error(`[live-reconcile] Falha ao adotar posicao real ${position.id} (${position.symbol}) -- estado real permanece desconhecido.`);
-            tripLiveCircuitBreaker(
-              `Corretora tem posicao real [${position.id}] que o motor nao conseguiu adotar automaticamente (sessao ${session.sessionId}).`
-            );
-          }
-        }
-      }
+      // Posição real sem linha da IA no banco (aberta manualmente no MT5, ou por outra fonte): IGNORADA.
+      // Nunca adotada, nunca bloqueada, nunca fechada pela IA. Só a IA gerencia o que ela mesma abriu.
     }
   } finally {
     liveReconcileBusy = false;
