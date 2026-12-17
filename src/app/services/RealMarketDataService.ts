@@ -294,6 +294,13 @@ function getFallbackOrLastKnown(symbol: string): RealMarketData {
  * Pra troca instantânea de ativo: último preço real conhecido desse símbolo
  * nesta sessão, se houver (usado pra popular a tela sem esperar o fetch).
  */
+// 2026-12-17: conta real conectada → pede o BTCUSD do broker (mesmo tick do MetaTrader) em /mt5-prices.
+// Ligado pelo TradingContext a partir de isLiveConnected. Sem isso, o servidor segue usando a Binance.
+let preferBrokerPrices = false;
+export function setPreferBrokerPrices(value: boolean): void {
+  preferBrokerPrices = value;
+}
+
 export function getLastKnownRealPrice(symbol: string): RealMarketData | undefined {
   return lastRealPriceCache.get(symbol.toUpperCase().replace('/', '').replace(' ', ''));
 }
@@ -715,7 +722,7 @@ async function fetchMT5Data(symbol: string): Promise<RealMarketData> {
         'Authorization': `Bearer ${publicAnonKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ symbols: [brokerSymbol] }),
+      body: JSON.stringify({ symbols: [brokerSymbol], preferBroker: preferBrokerPrices }),
       signal: AbortSignal.timeout(20000), // 2026-10-14: 8s -> 20s (MetaAPI levando 4-14s; estourar zerava preço/variação)
     });
 
@@ -1080,7 +1087,7 @@ export async function getBatchedMT5Data(symbols: string[]): Promise<Record<strin
               'Authorization': `Bearer ${publicAnonKey}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ symbols: chunk }),
+            body: JSON.stringify({ symbols: chunk, preferBroker: preferBrokerPrices }),
             signal: AbortSignal.timeout(20000),
           });
 
@@ -1129,7 +1136,7 @@ export async function getBatchedMT5Data(symbols: string[]): Promise<Record<strin
               'Authorization': `Bearer ${publicAnonKey}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ symbols: stillMissing }),
+            body: JSON.stringify({ symbols: stillMissing, preferBroker: preferBrokerPrices }),
             signal: AbortSignal.timeout(20000),
           });
           const retryBody = retryRes.ok ? await retryRes.json() : null;

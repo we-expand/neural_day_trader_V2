@@ -14,6 +14,7 @@ import {
 import { useAutoExecutionStage, AutoExecutedTrade } from '../modules/autoExecutionStage/useAutoExecutionStage';
 import { useFullSizeExecutionStage, FullSizeExecutedTrade } from '../modules/fullSizeExecutionStage/useFullSizeExecutionStage';
 import { getBrokerCredentialsStatus, deleteBrokerCredentials } from '../services/BrokerClient';
+import { setPreferBrokerPrices } from '../services/RealMarketDataService';
 
 interface TradingContextType {
   // State from useApexLogic
@@ -414,6 +415,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
   // (agora centralizado aqui pra não duplicar polling/lógica divergente).
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [isLiveStatusKnown, setIsLiveStatusKnown] = useState(false);
+  // 2026-12-17: com a conta real conectada, o BTCUSD vem do broker (mesmo preço do MetaTrader).
+  useEffect(() => { setPreferBrokerPrices(isLiveConnected); }, [isLiveConnected]);
   const [liveAccountEquity, setLiveAccountEquity] = useState<number | null>(null);
   const [isDisconnectingLive, setIsDisconnectingLive] = useState(false);
 

@@ -4628,6 +4628,51 @@ async function fetchBinanceDirectPrice(symbol: string): Promise<{
     }
 }
 
+// 2026-12-17: preço do BTCUSD direto do broker (MetaAPI, mesmo endpoint de cotação atual que o relay e o motor usam).
+// Não é cacheado aqui (a rota só usa cache para Binance); o failover de região já é tratado em metaApiFetchWithFailover.
+// `change`/`changePercent` ficam zerados: a variação do dia do broker ainda não é calculada aqui (pendência declarada).
+async function fetchBrokerBtcPrice(token: string, accountId: string): Promise<{
+    symbol: string;
+    price: number;
+    change: number;
+    changePercent: number;
+    bid: number;
+    ask: number;
+    timestamp: string;
+    source: string;
+} | null> {
+    try {
+        const res = await metaApiFetchWithFailover(
+            token,
+            accountId,
+            'client',
+            (base) => `${base}/users/current/accounts/${accountId}/symbols/BTCUSD/current-price`,
+            { headers: { 'auth-token': token, 'Accept': 'application/json' }, signal: AbortSignal.timeout(8000) },
+        );
+        if (!res.ok) {
+            console.warn(`[MT5 PRICES] ⚠️ BTCUSD (broker): HTTP ${res.status}, sem preço do broker nesta rodada.`);
+            return null;
+        }
+        const q = await res.json();
+        const bid = Number(q.bid);
+        const ask = Number(q.ask);
+        if (!(bid > 0)) return null;
+        return {
+            symbol: 'BTCUSD',
+            price: bid,
+            change: 0,
+            changePercent: 0,
+            bid,
+            ask: ask > 0 ? ask : bid,
+            timestamp: q.time ? new Date(q.time).toISOString() : new Date().toISOString(),
+            source: 'broker',
+        };
+    } catch (err) {
+        console.warn('[MT5 PRICES] ⚠️ BTCUSD (broker): erro ao buscar cotação do broker:', err);
+        return null;
+    }
+}
+
 // 🔍 2026-07-15: AUDJPY reportado com % levemente errada (-0.05% no app vs
 // -0.08% no MT5 real, preço batendo) — mesma família de sintoma do SOL/ADA,
 // mas em forex tradicional (não 24/7), então a hipótese de mercado sem pausa
@@ -4794,7 +4839,9 @@ async function releaseHistoricalDataSlot(slotId: string): Promise<void> {
 
 app.post('/mt5-prices', async (c) => {
     try {
-        const { symbols, token, accountId } = await c.req.json();
+        // preferBroker (2026-12-17): conta real conectada pede o BTCUSD do próprio broker (mesmo tick do MetaTrader),
+        // em vez do atalho Binance. Sem o campo, o comportamento é o de sempre (Binance).
+        const { symbols, token, accountId, preferBroker } = await c.req.json();
         
         if (!symbols || !Array.isArray(symbols)) {
             return c.json({ error: 'Símbolos não fornecidos ou inválidos' }, 400);
@@ -4907,6 +4954,11 @@ app.post('/mt5-prices', async (c) => {
         // falhasse ficava sem preço até o próximo ciclo de polling do cliente
         // tentar de novo, minutos depois, e às vezes falhava de novo).
         const fetchOnePrice = async (symbol: string) => {
+                // Modo broker (conta real): BTCUSD sai da corretora, sem cache compartilhado com o modo Binance.
+                if (preferBroker && symbol === 'BTCUSD' && metaapiToken && accountId) {
+                    const brokerBtc = await fetchBrokerBtcPrice(metaapiToken, accountId);
+                    if (brokerBtc) return brokerBtc;
+                }
                 // Cache compartilhado entre TODOS os usuários (ver comentário acima da
                 // rota) — se outro usuário já buscou esse símbolo há pouco, reaproveita
                 // sem bater na corretora de novo.
