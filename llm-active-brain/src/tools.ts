@@ -17,7 +17,7 @@ import { estimateCommissionUsd } from "./commissionModel.js";
 import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
 import { planExpansion } from "./expansionPlan.js";
-import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { isLiveExecutionActive, isUserBrokerConnected, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 import { playPositionOpenSound } from "./positionSound.js";
 import { newsReadOk } from "./news.js";
 import { isExternalManualPosition } from "./neuralBridge.js";
@@ -3505,7 +3505,15 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // ligada, envia a ordem de verdade na Infinox ANTES de gravar o trade
       // -- fail-closed: qualquer falha aborta a abertura, nunca grava um
       // trade "OPEN" que nao existe de verdade na corretora.
-      if (await isLiveExecutionActive(session.userId)) {
+      // 🔴 2026-12-17 (achado ao vivo: breaker disparado por 1 timeout deixava
+      // a entrada cair aqui sem ordem na corretora e gravava trade OPEN fantasma,
+      // broker_position_id NULL). Conta real conectada + execucao real inativa
+      // (breaker/kill-switch) = RECUSA. Sem conexao = DEMO, segue simulado.
+      const liveActive = await isLiveExecutionActive(session.userId);
+      if (!liveActive && (await isUserBrokerConnected(session.userId))) {
+        return { error: "Execucao real indisponivel (circuit breaker ou kill-switch) com conta real conectada -- posicao NAO aberta, nenhum trade gravado." };
+      }
+      if (liveActive) {
         const liveAccount = await getLiveAccountInfo(session.userId);
         if (!liveAccount) {
           return { error: "Execucao real ligada mas nao foi possivel confirmar saldo real da conta (MetaAPI) -- posicao NAO aberta." };
