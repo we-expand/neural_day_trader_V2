@@ -627,7 +627,32 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             toast.error('Ordem recusada', { description: result.error });
           }
         } else {
-          const params = { symbol, volume, stopLoss: slSet ? slNum : undefined, takeProfit: tpSet ? tpNum : undefined, comment: comment || 'Ordem manual (boleta)' };
+          // 2026-12-17 (pedido do Cleber: "sempre igualzinho à Binance"): para CRIPTO, o gráfico, os
+          // sinais e o stop/alvo marcados ficam na base da Binance (currentPrice). A corretora fila no
+          // preço do MetaTrader, que tem um deslocamento (basis) em relação à Binance. Aqui o stop/alvo
+          // são levados para a base do MetaTrader pelo mesmo deslocamento, usando bid/ask reais no envio.
+          // Não cripto: sem conversão, stop/alvo seguem os valores digitados.
+          const isCryptoAsset = getAssetBySymbol(symbol)?.category === 'CRYPTO';
+          const liveQuote = quote?.symbol === symbol ? quote : null;
+          if (isCryptoAsset && (!liveQuote || currentPrice == null)) {
+            toast.error('Sem cotação real da corretora', { description: `${symbol}: ordem NÃO enviada (sem bid/ask do MetaTrader no momento).` });
+            return;
+          }
+          const basis = isCryptoAsset && liveQuote && currentPrice != null ? (liveQuote.bid + liveQuote.ask) / 2 - currentPrice : 0;
+          const toBroker = (p: number) => p + basis;
+          const refFill = liveQuote ? (side === 'BUY' ? liveQuote.ask : liveQuote.bid) : null;
+          const slBroker = slSet ? (isCryptoAsset ? toBroker(slNum) : slNum) : undefined;
+          const tpBroker = tpSet ? (isCryptoAsset ? toBroker(tpNum) : tpNum) : undefined;
+          if (isCryptoAsset && refFill != null) {
+            const okSide = side === 'BUY'
+              ? (slBroker == null || slBroker < refFill) && (tpBroker == null || tpBroker > refFill)
+              : (slBroker == null || slBroker > refFill) && (tpBroker == null || tpBroker < refFill);
+            if (!okSide) {
+              toast.error('Stop/alvo do lado errado', { description: `Na corretora, ${side === 'BUY' ? 'compra' : 'venda'} com preço ${refFill}: stop e alvo precisam estar nos lados corretos. Ordem NÃO enviada.` });
+              return;
+            }
+          }
+          const params = { symbol, volume, stopLoss: slBroker, takeProfit: tpBroker, comment: comment || 'Ordem manual (boleta)' };
           const result = side === 'BUY' ? await createMarketBuyOrder(params) : await createMarketSellOrder(params);
           if (result.success) {
             toast.success(`${side === 'BUY' ? 'Compra' : 'Venda'} executada`, { description: `${symbol} · ${volume} lote(s) na corretora` });
@@ -644,7 +669,9 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
                 symbol,
                 side: side === 'BUY' ? 'LONG' : 'SHORT',
                 volume,
-                entryPrice: result.price ?? currentPrice,
+                // Base do gráfico (Binance): preço de preenchimento da corretora menos o deslocamento.
+                // Sem preço de preenchimento devolvido pelo servidor, usa o bid/ask enviado (aproximação).
+                entryPrice: isCryptoAsset && refFill != null ? refFill - basis : (result.price ?? currentPrice ?? refFill ?? 0),
                 brokerPositionId: result.positionId,
                 stopLoss: slSet ? slNum : undefined,
                 takeProfit: tpSet ? tpNum : undefined,
