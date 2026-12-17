@@ -78,6 +78,10 @@ export async function recordPlatformCommission(
   }
 ): Promise<void> {
   try {
+    // PAUSA (2026-12-17, decisão do Cleber): a comissão própria fica desligada
+    // até o lançamento público. Sem a flag PLATFORM_COMMISSION_ACCRUAL_ENABLED=true
+    // nenhum lançamento novo é gravado. Lançamentos já existentes não são tocados.
+    if (process.env.PLATFORM_COMMISSION_ACCRUAL_ENABLED !== "true") return;
     if (!Number.isFinite(params.notionalUsd) || params.notionalUsd <= 0) return;
     const assetClass = resolveAssetClass(params.symbol);
     const ratePercent = PLATFORM_COMMISSION_PERCENT_ROUND_TRIP[assetClass];
