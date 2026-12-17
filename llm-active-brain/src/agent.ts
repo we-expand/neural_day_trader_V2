@@ -15,6 +15,7 @@ import { enforceMt5StopsAndTargets, logBrainActivity, type UserTradingConfig } f
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
 import { getTradeMemoryBlock } from "./tradeMemory.js";
 import { getMarketNewsBriefing, formatNewsBlock } from "./news.js";
+import { getMarketBriefing, formatMarketBriefing } from "./marketBriefing.js";
 import { MT5_ASSET_BASKET, isSymbolTradable } from "./assetBasket.js";
 import { getUsEconomicCalendar, getPmiStatus, getVixContext } from "./atr.js";
 import { withSpan } from "./otelHelpers.js";
@@ -1275,6 +1276,16 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
     } catch (err) {
       console.error("[agent] falha ao buscar noticias (nao bloqueia o ciclo):", err instanceof Error ? err.message : err);
     }
+    // 2026-12-17 (pedido do Cleber: saber o que acontece no mercado, para onde vai, o que aconteceu de supetão e o
+    // que não aconteceu): briefing de mercado com dado real (movimento 1h/4h/dia, súbito, agenda, notícias).
+    // Abertura de posição exige este briefing lido nos últimos minutos (ver tools.ts).
+    let briefingBlock = "";
+    try {
+      const briefing = await getMarketBriefing(mt5Session?.userConfig?.activeAssets ?? MT5_ASSET_BASKET);
+      if (briefing) briefingBlock = "\n\n" + formatMarketBriefing(briefing);
+    } catch (err) {
+      console.error("[agent] falha ao montar briefing de mercado (nao bloqueia o ciclo):", err instanceof Error ? err.message : err);
+    }
     // 🔴 2026-09-06: "/no_think" TESTADO ao vivo e REVERTIDO -- nao eliminou
     // o estouro de teto (o ciclo seguinte ainda travou), e coincidiu com
     // comportamento pior: 15+ iteracoes chamando simbolos inventados/invalidos
@@ -1316,7 +1327,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         `ANALISE RAPIDA DE GATILHO #${cycle}. O vigia mecanico detectou em ${focus.symbol}: ${focus.trigger} ` +
         `(preco ${focus.price}). Sua cesta neste ciclo e SO ${focus.symbol}. Faca: list_open_positions, ` +
         `get_mt5_quote de ${focus.symbol}, e decida rapido -- open_position se houver confluencia real (respeitando todas as regras), ` +
-        `senao stop com o motivo em 1 frase. Seja breve: sem resumos longos.${stopSummary}${strategyDirective}`;
+        `senao stop com o motivo em 1 frase. Seja breve: sem resumos longos.${stopSummary}${strategyDirective}${briefingBlock}`;
     } else
     userMessage =
       `Ciclo #${cycle}. Comece checando suas posicoes abertas.${stopSummary}` +
@@ -1325,7 +1336,8 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
       economicCalendarBlock +
       pmiBlock +
       vixBlock +
-      newsBlock;
+      newsBlock +
+      briefingBlock;
   } else {
     const ethBalance = await getBalanceEth();
     const usdBalance = getBalanceUsd();

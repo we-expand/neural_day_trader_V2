@@ -36,6 +36,7 @@ import {
 import { isLiveExecutionActive, executeLiveMarketOrder } from "./liveExecution.js";
 import type { Mt5Session } from "./agent.js";
 import { newsReadOk } from "./news.js";
+import { marketBriefingReadOk } from "./marketBriefing.js";
 
 export const NY_OPEN_SETUP = "ABERTURA_NY";
 
@@ -165,7 +166,7 @@ export async function nyOpenTick(sessions: Mt5Session[]): Promise<void> {
         const quote = await getMt5Quote(symbol);
         if (!quote || quote.stale || !(quote.bid > 0) || !(quote.ask > 0)) continue;
         // 2026-12-17: mesma trava de notícia do open_position -- sem leitura de manchete recente, não entra.
-        if (!newsReadOk(15 * 60_000)) continue;
+        if (!newsReadOk(15 * 60_000) || !marketBriefingReadOk(15 * 60_000)) continue;
         const spreadPct = (quote.ask - quote.bid) / quote.bid;
         const buf = config.mt5NyOpenBreakBufferPct;
         const { high, low } = st.range;

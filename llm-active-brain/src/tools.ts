@@ -21,6 +21,7 @@ import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiv
 import { playPositionOpenSound } from "./positionSound.js";
 import { newsReadOk } from "./news.js";
 import { isExternalManualPosition } from "./neuralBridge.js";
+import { marketBriefingReadOk, marketBreadth } from "./marketBriefing.js";
 
 // 2026-12-17 (Cleber): toda vez que a IA liga, ela tem que ler notícia antes de abrir qualquer posição.
 // Leitura válida nos últimos 15 min (o agente busca a cada ciclo; sem leitura = sem entrada).
@@ -1169,9 +1170,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
     }
 
     case "open_position": {
-      if (!newsReadOk(NEWS_REQUIRED_MAX_AGE_MS)) {
+      if (!newsReadOk(NEWS_REQUIRED_MAX_AGE_MS) || !marketBriefingReadOk(NEWS_REQUIRED_MAX_AGE_MS)) {
         return {
-          error: "NOTICIAS NAO LIDAS: a IA so abre posicao com leitura de noticias real e recente (ultimos 15 min). " +
+          error: "NOTICIAS/BRIEFING NAO LIDOS: a IA so abre posicao com leitura de noticias e briefing de mercado reais e recentes (ultimos 15 min). " +
             "Nenhuma manchete valida foi lida neste momento (motor recem-ligado, fonte fora ou falha de rede). " +
             "Posicao NAO aberta. Reavalie no proximo ciclo, quando a leitura de noticias tiver dado certo.",
         };
@@ -1698,6 +1699,21 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // media o total independente do lado.
       // 2026-12-17: tetos de abertura ignoram posições abertas direto no MetaTrader (fora da IA).
       const countedPositions = openPositions.filter((p) => !isExternalManualPosition(p));
+      // 2026-12-17 (Cleber: "mercado comprador, não vale fazer tantas compras assim"): num mercado de maioria clara,
+      // não empilha mais de 2 posições na mesma direção da maioria. Venda contra a maioria é cortada pela trava de
+      // contra-tendência (2 fatores reais) e pela postura do briefing.
+      {
+        const breadth = marketBreadth();
+        const sameSideOpen = countedPositions.filter((p) => p.side === side).length;
+        if ((breadth === "COMPRADOR" && side === "LONG") || (breadth === "VENDEDOR" && side === "SHORT")) {
+          if (sameSideOpen >= 2) {
+            return {
+              error: `Mercado ${breadth === "COMPRADOR" ? "COMPRADOR" : "VENDEDOR"} e ja ha ${sameSideOpen} posicoes ${side} abertas -- ` +
+                `nao empilho mais no mesmo movimento. Posicao NAO aberta. Espere o movimento respirar ou opere outro lado com confluencia forte.`,
+            };
+          }
+        }
+      }
       const oppositeOpen = openPositions.find((p) => p.symbol === symbol && p.side !== side);
       if (oppositeOpen) {
         // 🔴 2026-08-30 (pedido do Cleber, "não podemos ter teses fracas"):
