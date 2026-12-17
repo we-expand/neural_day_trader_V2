@@ -42,6 +42,16 @@ const NEWS_CACHE_TTL_MS = Math.max(30, Number(process.env.MT5_NEWS_CACHE_SECONDS
 let newsCache: { fetchedAt: number; briefing: MarketNewsBriefing | null } | null = null;
 
 /**
+ * 2026-12-17 (pedido do Cleber: "toda vez que ligar a IA tem que checar notícia, senão ela vai operar um
+ * treco que ela não sabe"). TRAVA de abertura: true só se houve leitura REAL de manchetes que deu certo
+ * dentro de `maxAgeMs`. Sem leitura (motor recém-ligado, fonte fora, falha de rede) devolve false e a
+ * abertura de posição é recusada. Nunca fabrica manchete.
+ */
+export function newsReadOk(maxAgeMs: number): boolean {
+  return Boolean(newsCache?.briefing) && Date.now() - (newsCache?.fetchedAt ?? 0) < maxAgeMs;
+}
+
+/**
  * Busca manchetes reais (dedupadas, balanceadas entre crypto/macro/forex).
  * `null` quando a fonte real não respondeu -- nunca fabrica manchete, mesma
  * disciplina do resto do projeto.

@@ -19,6 +19,11 @@ import { getRiskScale } from "./riskScaler.js";
 import { planExpansion } from "./expansionPlan.js";
 import { isLiveExecutionActive, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 import { playPositionOpenSound } from "./positionSound.js";
+import { newsReadOk } from "./news.js";
+
+// 2026-12-17 (Cleber): toda vez que a IA liga, ela tem que ler notícia antes de abrir qualquer posição.
+// Leitura válida nos últimos 15 min (o agente busca a cada ciclo; sem leitura = sem entrada).
+const NEWS_REQUIRED_MAX_AGE_MS = 15 * 60_000;
 
 
 /**
@@ -1163,6 +1168,13 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
     }
 
     case "open_position": {
+      if (!newsReadOk(NEWS_REQUIRED_MAX_AGE_MS)) {
+        return {
+          error: "NOTICIAS NAO LIDAS: a IA so abre posicao com leitura de noticias real e recente (ultimos 15 min). " +
+            "Nenhuma manchete valida foi lida neste momento (motor recem-ligado, fonte fora ou falha de rede). " +
+            "Posicao NAO aberta. Reavalie no proximo ciclo, quando a leitura de noticias tiver dado certo.",
+        };
+      }
       // 🔴 2026-10-13 (pedido do Cleber -- "retire todas as nossas travas e
       // vamos testar somente com o Agente Master... se falhar, a gente
       // acrescenta as travas novamente"): TESTE SO-LLM. Com
