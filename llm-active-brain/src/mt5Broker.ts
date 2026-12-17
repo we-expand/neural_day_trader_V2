@@ -35,6 +35,10 @@ export interface Mt5Quote {
   tickAgeSeconds: number | null;
   /** true quando o tick e mais velho que STALE_TICK_MS -- preco REAL, porem morto (mercado fechado / feed parado). */
   stale: boolean;
+  /** true quando bid/ask/preco ficam IGUAIS por FROZEN_FEED_MS ou mais, mesmo com horario de tick "fresco" (feed travado). */
+  frozen?: boolean;
+  /** Ha quantos segundos o preco esta parado (null quando nao se aplica). */
+  frozenForSeconds?: number | null;
 }
 
 // 🔴 2026-08-30 (investigacao de feed travado / spread anormal): a resposta de
@@ -52,6 +56,19 @@ export interface Mt5Quote {
 // (fim de semana, conta MetaAPI compartilhada) foi ~25s; 120s da folga larga
 // sem deixar passar mercado fechado (horas/dias).
 const STALE_TICK_MS = 120_000;
+
+// 🔴 2026-12-17 (pedido do Cleber: "antes de entrar num ativo, ver se o feed
+// esta estavel ou travado"): o teste de idade acima NAO pega feed travado com
+// horario de tick "fresco" -- NAS100/GER40/SOLUSD foram vistos devolvendo o
+// MESMO preco por dezenas de minutos, com o tick sempre datado de agora.
+// Regra: preco+bid+ask identicos por FROZEN_FEED_MS (90s) de observacao
+// continua. Se o motor passou mais de FROZEN_CALL_GAP_MS sem consultar o
+// simbolo, a contagem recomeca (nao sabemos o que aconteceu nesse intervalo).
+// Mercado parado de verdade em instrumento liquido quase nunca fica 90s
+// identico em bid e ask; quando acontecer, a entrada so espera, nunca forca.
+const FROZEN_FEED_MS = 90_000;
+const FROZEN_CALL_GAP_MS = 30_000;
+const frozenStateBySymbol: Record<string, { key: string; since: number; lastCall: number; logged: boolean }> = {};
 
 /** Ultimo horario de tick JA gravado no historico, por simbolo (dedupe -- ver recordTick abaixo). */
 const lastRecordedTickTimeBySymbol: Record<string, number> = {};
@@ -154,6 +171,24 @@ function processTick(symbol: string, tick: Mt5PriceTick | null | undefined): Mt5
     const hasRealSpread = Number.isFinite(tick.bid) && Number.isFinite(tick.ask) && bid > 0;
     const spreadPct = hasRealSpread ? ((ask - bid) / bid) * 100 : NaN;
 
+    // 🔴 2026-12-17: detecta feed travado (preco+bid+ask parados por FROZEN_FEED_MS).
+    const frozenKey = `${tick.price}|${bid}|${ask}`;
+    const nowForFrozenMs = Date.now();
+    const prevFrozen = frozenStateBySymbol[symbol];
+    const sameAsBefore = !!prevFrozen && prevFrozen.key === frozenKey && nowForFrozenMs - prevFrozen.lastCall <= FROZEN_CALL_GAP_MS;
+    const frozenSince = sameAsBefore ? prevFrozen!.since : nowForFrozenMs;
+    const frozenForMs = nowForFrozenMs - frozenSince;
+    const frozen = frozenForMs >= FROZEN_FEED_MS;
+    let frozenLogged = sameAsBefore ? prevFrozen!.logged : false;
+    if (frozen && !frozenLogged) {
+      frozenLogged = true;
+      console.warn(
+        `[mt5Broker] ⚠️ ${symbol}: FEED TRAVADO -- preco ${tick.price} (bid ${bid} / ask ${ask}) parado ha ` +
+          `${(frozenForMs / 1000).toFixed(0)}s, mesmo com horario de tick recente. Entrada NOVA bloqueada neste ativo ate o preco mexer.`
+      );
+    }
+    frozenStateBySymbol[symbol] = { key: frozenKey, since: frozenSince, lastCall: nowForFrozenMs, logged: frozenLogged };
+
     // Idade REAL do tick na corretora. Clamp em 0: a MetaAPI as vezes devolve
     // timestamp alguns segundos a FRENTE do relogio local (skew medido: ate
     // ~3s) -- idade negativa nao existe, mas nao e sinal de problema nenhum.
@@ -198,6 +233,8 @@ function processTick(symbol: string, tick: Mt5PriceTick | null | undefined): Mt5
       spreadPct,
       tickAgeSeconds: tickAgeMs === null ? null : Number((tickAgeMs / 1000).toFixed(1)),
       stale,
+      frozen,
+      frozenForSeconds: frozen ? Number((frozenForMs / 1000).toFixed(0)) : null,
     };
 }
 

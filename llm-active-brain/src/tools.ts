@@ -1806,6 +1806,15 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
             `sem saber onde o mercado realmente esta. Posicao NAO aberta. Opere um ativo com tick vivo.`,
         };
       }
+      // 🔴 2026-12-17 (pedido do Cleber): feed travado = preco parado ha 90s+
+      // mesmo com horario de tick recente. Nao entra; close/stop continuam.
+      if (quote.frozen) {
+        { const __blocked = gateResult("FEED_TRAVADO", {
+          error:
+            `Feed de ${symbol} TRAVADO: o preco ${quote.price} (bid ${quote.bid} / ask ${quote.ask}) nao muda ha ${quote.frozenForSeconds}s, ` +
+            `mesmo com horario de tick recente. Nao da pra saber onde o mercado esta. Posicao NAO aberta. Opere um ativo com feed vivo.`,
+        }); if (__blocked) return __blocked; }
+      }
       // 🔴 2026-08-30: teto de spread -- ver SPREAD_BLOCK_PCT acima pra
       // medicao real da cesta que sustenta o numero.
       if (Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
