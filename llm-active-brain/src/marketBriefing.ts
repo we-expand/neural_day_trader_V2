@@ -157,6 +157,8 @@ async function buildAssetMove(symbol: string): Promise<AssetMove> {
 }
 
 let briefingBuilding = false;
+// Última cesta pedida pelo ciclo, pra o timer de fundo montar o briefing com os ativos certos.
+let lastBriefingBasket: string[] = [];
 
 /** Último briefing pronto (sem esperar rede). Null se ainda não houve leitura. */
 export function cachedMarketBriefing(): MarketBriefing | null {
@@ -169,6 +171,7 @@ export function cachedMarketBriefing(): MarketBriefing | null {
  * (marketBriefingReadOk), então um briefing atrasado nunca libera entrada sozinho.
  */
 export function kickMarketBriefing(userBasket: string[]): void {
+  if (userBasket.length) lastBriefingBasket = userBasket;
   const fresh = briefingCache && Date.now() - briefingCache.builtAt < BRIEFING_CACHE_MS;
   if (fresh || briefingBuilding) return;
   briefingBuilding = true;
@@ -179,8 +182,30 @@ export function kickMarketBriefing(userBasket: string[]): void {
     });
 }
 
+/**
+ * 2026-12-17 (noite): o briefing só era renovado no início do ciclo, e o ciclo leva 15-24 min com o modelo
+ * local -- a abertura, no fim do ciclo, achava o briefing velho (> 15 min) e era recusada. Na hora de abrir
+ * posição, se o briefing passou de `maxAgeMs`, monta agora (dado real; se nada responder, continua recusando).
+ */
+export async function ensureFreshMarketBriefing(maxAgeMs: number, userBasket?: string[]): Promise<boolean> {
+  if (marketBriefingReadOk(maxAgeMs)) return true;
+  briefingCache = null; // força montar de novo, mesmo dentro dos 5 min de cache
+  await getMarketBriefing(userBasket?.length ? userBasket : lastBriefingBasket).catch(() => null);
+  return marketBriefingReadOk(maxAgeMs);
+}
+
+let briefingRefresherTimer: ReturnType<typeof setInterval> | undefined;
+
+/** Renova o briefing em segundo plano a cada `intervalMs`, sem depender do ritmo do ciclo da IA. */
+export function startMarketBriefingRefresher(intervalMs = 3 * 60_000): void {
+  if (briefingRefresherTimer) return;
+  briefingRefresherTimer = setInterval(() => kickMarketBriefing(lastBriefingBasket), intervalMs);
+  briefingRefresherTimer.unref?.();
+}
+
 /** Monta (ou reaproveita, por 5 min) o briefing de mercado. Null só se nada pôde ser lido. */
 export async function getMarketBriefing(userBasket: string[]): Promise<MarketBriefing | null> {
+  if (userBasket.length) lastBriefingBasket = userBasket;
   if (briefingCache && Date.now() - briefingCache.builtAt < BRIEFING_CACHE_MS) return briefingCache.briefing;
 
   const symbols = [...new Set([...BRIEFING_REFERENCE_SYMBOLS, ...userBasket])].slice(0, BRIEFING_MAX_SYMBOLS);

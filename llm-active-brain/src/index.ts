@@ -15,6 +15,8 @@ import { MT5_ASSET_BASKET, LOT_SIZE } from "./assetBasket.js";
 import { primeQuotes, getQuote as getMt5Quote, getQuoteSingleAttempt } from "./mt5Broker.js";
 import { startStreamingTicks } from "./streamingTicks.js";
 import { startSpreadCollector } from "./spreadCollector.js";
+import { startNewsRefresher } from "./news.js";
+import { startMarketBriefingRefresher } from "./marketBriefing.js";
 import { startMarketWatcher } from "./watcher.js";
 import { startDeskOutcomeJob } from "./deskStore.js";
 import { hasPendingTrigger, runExclusive, takeTrigger } from "./llmQueue.js";
@@ -573,6 +575,8 @@ async function main() {
   if (config.mt5TradingEnabled && config.mt5NyOpenTradeEnabled) startNyOpenWatch(); // operacao da abertura de NY (nyOpenTrade.ts)
   if (process.env.WATCHER_ENABLED !== "false") startMarketWatcher(drainTriggers); // vigia mecanico, so observador (watcher.ts)
   startDeskOutcomeJob(); // mede o desfecho (alvo ou stop primeiro) das decisoes da mesa -> aprendizado continuo (deskStore.ts)
+  startNewsRefresher(); // manchetes renovadas a cada 1 min, fora do ritmo do ciclo (news.ts, 17/12)
+  startMarketBriefingRefresher(); // briefing renovado a cada 3 min, fora do ritmo do ciclo (marketBriefing.ts, 17/12)
   startSpreadCollector(); // spread real medido -> custo (research/COST_SOURCE_OF_TRUTH.md)
   // 🔴 2026-11-03 (Cleber, operando LIVE: "fechei no MetaTrader e nao fechou na plataforma"): a reconciliacao so
   // era ligada junto com o kill-switch MT5_LIVE_EXECUTION_ENABLED -- que continua false de proposito (ele libera

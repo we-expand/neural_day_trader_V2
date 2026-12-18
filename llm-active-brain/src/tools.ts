@@ -18,10 +18,11 @@ import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
 import { planExpansion } from "./expansionPlan.js";
 import { isLiveExecutionActive, isUserBrokerConnected, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { isTradeDisabledError, markSymbolTradeDisabled, symbolTradeDisabledRemainingMs } from "./symbolTradeCooldown.js";
 import { playPositionOpenSound } from "./positionSound.js";
-import { newsReadOk } from "./news.js";
+import { ensureFreshNews, lastNewsReadAgeMs } from "./news.js";
 import { isExternalManualPosition } from "./neuralBridge.js";
-import { marketBriefingReadOk, marketBreadth } from "./marketBriefing.js";
+import { ensureFreshMarketBriefing, marketBreadth } from "./marketBriefing.js";
 
 // 2026-12-17 (Cleber): toda vez que a IA liga, ela tem que ler notícia antes de abrir qualquer posição.
 // Leitura válida nos últimos 15 min (o agente busca a cada ciclo; sem leitura = sem entrada).
@@ -1170,11 +1171,17 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
     }
 
     case "open_position": {
-      if (!newsReadOk(NEWS_REQUIRED_MAX_AGE_MS) || !marketBriefingReadOk(NEWS_REQUIRED_MAX_AGE_MS)) {
+      // 2026-12-17 (noite): se a leitura passou de 15 min (ciclo longo), busca AGORA antes de recusar.
+      // Continua recusando só se nenhuma fonte real responder (nunca fabrica manchete nem briefing).
+      const newsOk = await ensureFreshNews(NEWS_REQUIRED_MAX_AGE_MS);
+      const briefingOk = await ensureFreshMarketBriefing(NEWS_REQUIRED_MAX_AGE_MS, session.userConfig?.activeAssets ?? undefined);
+      if (!newsOk || !briefingOk) {
+        const age = lastNewsReadAgeMs();
         return {
           error: "NOTICIAS/BRIEFING NAO LIDOS: a IA so abre posicao com leitura de noticias e briefing de mercado reais e recentes (ultimos 15 min). " +
-            "Nenhuma manchete valida foi lida neste momento (motor recem-ligado, fonte fora ou falha de rede). " +
-            "Posicao NAO aberta. Reavalie no proximo ciclo, quando a leitura de noticias tiver dado certo.",
+            `Tentei ler agora e ${!newsOk ? "nenhuma fonte de noticias respondeu (agregador e RSS direto)" : "o briefing de mercado nao teve dado real"}` +
+            `${age != null ? `; ultima leitura de noticias boa ha ${Math.round(age / 60_000)} min` : ""}. ` +
+            "Posicao NAO aberta. Reavalie no proximo ciclo.",
         };
       }
       // 🔴 2026-10-13 (pedido do Cleber -- "retire todas as nossas travas e
@@ -3526,6 +3533,14 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         // flutuante de 10% (mt5LiveAbsoluteLossLimitPct) REMOVIDO do caminho de
         // abertura. Antes, quando passava do teto, disparava o circuit breaker
         // e travava TODAS as entradas reais até reiniciar o motor.
+        // 2026-12-17: simbolo recusado pela corretora com TRADE_DISABLED fica em pausa
+        // curta (symbolTradeCooldown.ts) em vez de ser tentado de novo a cada ciclo.
+        const disabledLeftMs = symbolTradeDisabledRemainingMs(symbol);
+        if (disabledLeftMs > 0) {
+          return {
+            error: `Corretora recusou ${symbol} com TRADE_DISABLED ha pouco -- pausado mais ${Math.ceil(disabledLeftMs / 60000)} min. Posicao NAO aberta. Escolha outro ativo da cesta.`,
+          };
+        }
         const liveResult = await executeLiveMarketOrder(session.userId, {
           side: side as "LONG" | "SHORT",
           symbol,
@@ -3535,6 +3550,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           comment: `NDT LLM Brain ${side}`,
         });
         if (!liveResult.success || !liveResult.fillPrice || !liveResult.brokerPositionId) {
+          if (isTradeDisabledError(liveResult.error)) {
+            markSymbolTradeDisabled(symbol);
+          }
           return { error: `Execucao real falhou: ${liveResult.error ?? "erro desconhecido"}. Posicao NAO aberta.` };
         }
         // Preco de preenchimento REAL pode diferir levemente do cotado (slippage
