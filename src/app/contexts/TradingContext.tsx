@@ -114,6 +114,9 @@ interface TradingContextType {
   // 2026-12-02: patrimônio REAL da corretora (live_account_state/MT5), separado de
   // portfolio.equity (que a sessão demo também sobrescreve). null = sem leitura real ainda.
   liveAccountEquity: number | null;
+  // 2026-12-18: saldo REAL da corretora, separado de portfolio.balance (a sessão do motor também o sobrescreve com o saldo
+  // contábil dela; o termômetro de risco alternava entre os dois valores). null = sem leitura real ainda.
+  liveAccountBalance: number | null;
   isDisconnectingLive: boolean;
   disconnectLive: () => Promise<void>;
 
@@ -418,6 +421,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
   // 2026-12-17: com a conta real conectada, o BTCUSD vem do broker (mesmo preço do MetaTrader).
   useEffect(() => { setPreferBrokerPrices(isLiveConnected); }, [isLiveConnected]);
   const [liveAccountEquity, setLiveAccountEquity] = useState<number | null>(null);
+  const [liveAccountBalance, setLiveAccountBalance] = useState<number | null>(null);
   const [isDisconnectingLive, setIsDisconnectingLive] = useState(false);
 
   useEffect(() => {
@@ -473,6 +477,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
       if (accountInfo && Number.isFinite(Number(accountInfo.balance))) {
         const eq = Number(accountInfo.equity ?? accountInfo.balance);
         if (Number.isFinite(eq)) setLiveAccountEquity(eq);
+        setLiveAccountBalance(Number(accountInfo.balance));
         logic.updatePortfolioFromMT5({
           balance: Number(accountInfo.balance),
           equity: Number(accountInfo.equity ?? accountInfo.balance),
@@ -669,6 +674,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     isLiveConnected,
     isLiveStatusKnown,
     liveAccountEquity,
+    liveAccountBalance,
     isDisconnectingLive,
     disconnectLive,
 
@@ -762,6 +768,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     isLiveConnected,
     isLiveStatusKnown,
     liveAccountEquity,
+    liveAccountBalance,
     isDisconnectingLive,
     disconnectLive,
     toggleAI,

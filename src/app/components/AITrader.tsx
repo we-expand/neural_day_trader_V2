@@ -92,7 +92,7 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   }, [marketData.isConnected]);
 
   // Use the Global Context for Logic
-  const { status, toggleAI, activeOrders, portfolio, recentLogs, config, setConfig, closeHedgedPositions, resetPortfolio, updateBalance, updatePortfolioFromMT5, syncPositionsFromMT5, isLiveConnected, liveAccountEquity, isDisconnectingLive, disconnectLive, liveAlertStageEnabled, setLiveAlertStageEnabled, liveAlerts, tradeConfirmationStageEnabled, setTradeConfirmationStageEnabled, pendingTradeConfirmations, tradeConfirmationHistory, approveTradeConfirmation, rejectTradeConfirmation, autoExecutionStageEnabled, setAutoExecutionStageEnabled, autoExecutionHistory, fullSizeExecutionStageEnabled, setFullSizeExecutionStageEnabled, fullSizeExecutionHistory, setSelectedAsset } = useTradingContext();
+  const { status, toggleAI, activeOrders, portfolio, recentLogs, config, setConfig, closeHedgedPositions, resetPortfolio, updateBalance, updatePortfolioFromMT5, syncPositionsFromMT5, isLiveConnected, liveAccountEquity, liveAccountBalance, isDisconnectingLive, disconnectLive, liveAlertStageEnabled, setLiveAlertStageEnabled, liveAlerts, tradeConfirmationStageEnabled, setTradeConfirmationStageEnabled, pendingTradeConfirmations, tradeConfirmationHistory, approveTradeConfirmation, rejectTradeConfirmation, autoExecutionStageEnabled, setAutoExecutionStageEnabled, autoExecutionHistory, fullSizeExecutionStageEnabled, setFullSizeExecutionStageEnabled, fullSizeExecutionHistory, setSelectedAsset } = useTradingContext();
   const { strategies } = useStrategies();
 
   // Auto-rolagem do painel "Logs do Sistema" -- ver comentário no useRef
@@ -437,8 +437,10 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   // 2026-12-02: com conta real conectada, o termômetro lê a corretora (live_account_state), não a
   // sessão demo -- marcava 61,92% e "negociação bloqueada" numa conta real com perda aberta de ~US$8.
   // Real: perda aberta = (saldo − patrimônio) / saldo.
-  const drawdownPct = isLiveConnected && liveAccountEquity != null && (portfolio?.balance || 0) > 0
-    ? Math.max(0, ((portfolio!.balance - liveAccountEquity) / portfolio!.balance) * 100)
+  // 2026-12-18: oscilava porque portfolio.balance alternava entre o saldo real (~US$60) e o saldo contábil da sessão do
+  // motor (~US$159). Agora saldo e patrimônio vêm os dois da mesma leitura da corretora.
+  const drawdownPct = isLiveConnected && liveAccountEquity != null && liveAccountBalance != null && liveAccountBalance > 0
+    ? Math.max(0, ((liveAccountBalance - liveAccountEquity) / liveAccountBalance) * 100)
     : (portfolio ? portfolio.currentDrawdown : 0);
 
   // Visual Risk Effect
