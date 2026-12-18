@@ -1009,6 +1009,133 @@ const LEDGER_TYPE_BY_TOOL: Record<string, string> = {
 // derruba o ciclo: segue sem o bloco e avisa no log.
 const OPERATING_METHOD_FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "METODO_OPERACIONAL.md");
 let operatingMethodCache: { mtimeMs: number; text: string } | null = null;
+// 2026-12-17 (noite, "opção 1" aprovada pelo Cleber): o ciclo estourava a janela do modelo local
+// (prompt_tokens=49075 de 49152, resposta cortada com 77 tokens, "Nenhuma ferramenta chamada"). Medido com o
+// tokenizador do llama-server: prompt fixo 20.891 + método 7.283 + ferramentas 2.782 tokens; cada cotação
+// get_mt5_quote completa ~1.621 tokens, e a IA recota o mesmo ativo várias vezes no ciclo. Aqui só muda o que
+// VAI PARA O MODELO (console/ledger/painel seguem com o resultado completo); o método e o prompt não mudam.
+//  1) cotação compactada: números com 6 algarismos significativos, sem campos nulos/vazios (textos e booleanos ficam);
+//  2) cotação antiga do MESMO ativo vira um aviso curto (a mais nova fica inteira logo abaixo);
+//  3) se ainda passar do orçamento da janela, as cotações mais antigas de outros ativos viram um resumo de 1 linha.
+const LLM_CONTEXT_TOKENS = Number(process.env.MT5_LLM_CONTEXT_TOKENS ?? 49152);
+const LLM_CONTEXT_SAFETY_TOKENS = 1500;
+// Calibrado com o tokenizador do modelo: texto do prompt ~3,5 caracteres/token; JSON de cotação ~2,4.
+const CHARS_PER_TOKEN_TEXT = 3.3;
+const CHARS_PER_TOKEN_JSON = 2.3;
+
+interface QuoteMessageMeta {
+  symbol: string;
+  summary: string;
+  state: "full" | "summary" | "stub";
+}
+const quoteMessageMeta = new WeakMap<object, QuoteMessageMeta>();
+
+function compactValue(value: unknown): unknown {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value === "number") return Number.isFinite(value) ? Number(value.toPrecision(6)) : value;
+  if (Array.isArray(value)) {
+    const arr = value.map(compactValue).filter((v) => v !== undefined);
+    return arr.length ? arr : undefined;
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const c = compactValue(v);
+      if (c !== undefined) out[k] = c;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
+  return value;
+}
+
+/** Cotação compactada para o modelo: só números arredondados e campos vazios fora; nenhum texto é cortado. */
+export function compactQuoteForModel(result: unknown): string {
+  return JSON.stringify(compactValue(result) ?? {});
+}
+
+function n6(v: unknown): string {
+  return typeof v === "number" && Number.isFinite(v) ? String(Number(v.toPrecision(6))) : "?";
+}
+
+/** Resumo de 1 linha de uma cotação, usado só quando o histórico do ciclo não cabe na janela do modelo. */
+export function summarizeQuoteForModel(result: unknown): string {
+  const q = (result ?? {}) as Record<string, any>;
+  const parts: string[] = [`${q.symbol} preço ${n6(q.price)} (bid ${n6(q.bid)} / ask ${n6(q.ask)}, dia ${n6(q.changePercent)}%)`];
+  if (q.stale || q.frozen) parts.push(`FEED ${q.frozen ? "TRAVADO" : "VELHO"}`);
+  if (q.marketDirection?.consensus) parts.push(`consenso ${q.marketDirection.consensus}`);
+  if (q.trend?.label) parts.push(`tendência ${q.trend.lookbackMinutes ?? "?"}min ${q.trend.label} ${n6(q.trend.changePct)}%`);
+  if (q.trendLongTerm?.label) parts.push(`dia ${q.trendLongTerm.label} ${n6(q.trendLongTerm.changePct)}%`);
+  if (q.macd?.label) parts.push(`MACD ${q.macd.label}${q.macd.turning ? " " + q.macd.turning : ""}${q.macd.crossing ? " cruz " + q.macd.crossing : ""}`);
+  if (q.stochastic?.label) parts.push(`estoc 5m ${q.stochastic.label} k${n6(q.stochastic.k)}${q.stochastic.crossing ? " cruz " + q.stochastic.crossing : ""}`);
+  if (q.stochasticLongTerm?.label) parts.push(`estoc 1H ${q.stochasticLongTerm.label} k${n6(q.stochasticLongTerm.k)}${q.stochasticLongTerm.crossing ? " cruz " + q.stochasticLongTerm.crossing : ""}`);
+  const sr = q.supportResistance;
+  if (sr) {
+    const broke = [sr.brokeAboveResistance && "rompeu resistência", sr.brokeBelowSupport && "rompeu suporte", sr.closedAboveResistance && "fechou acima da resistência", sr.closedBelowSupport && "fechou abaixo do suporte"].filter(Boolean).join(", ");
+    parts.push(`resist ${n6(sr.resistance)} (${n6(sr.distanceToResistancePct)}%) / suporte ${n6(sr.support)} (${n6(sr.distanceToSupportPct)}%)${broke ? " " + broke : ""}`);
+  }
+  if (q.volume) parts.push(`volume ${n6(q.volume.ratio)}x${q.volume.elevated ? " elevado" : ""}`);
+  if (q.candlePatterns?.detected?.length) parts.push(`candles ${q.candlePatterns.detected.join("/")}`);
+  if (q.fibonacci?.estado) parts.push(`fib ${q.fibonacci.tf ?? ""} ${q.fibonacci.estado}${q.fibonacci.ladoAFavor ? " a favor " + q.fibonacci.ladoAFavor : ""}${q.fibonacci.proximoDegrau ? " próx degrau " + n6(q.fibonacci.proximoDegrau.price ?? q.fibonacci.proximoDegrau) : ""}`);
+  if (q.aviso) parts.push(`aviso: ${q.aviso}`);
+  if (q.error) parts.push(`erro: ${q.error}`);
+  return `[resumo de cotação mais antiga deste ciclo; recote o ativo se precisar do detalhe] ${parts.join("; ")}`;
+}
+
+function messageChars(m: ChatCompletionMessageParam): { text: number; json: number } {
+  const raw = m as { content?: unknown; tool_calls?: unknown };
+  const content = typeof raw.content === "string" ? raw.content : raw.content ? JSON.stringify(raw.content) : "";
+  const calls = raw.tool_calls ? JSON.stringify(raw.tool_calls) : "";
+  return m.role === "tool" ? { text: 0, json: content.length + calls.length } : { text: content.length, json: calls.length };
+}
+
+function estimateTokens(messages: ChatCompletionMessageParam[], toolsChars: number): number {
+  let text = 0;
+  let json = toolsChars;
+  for (const m of messages) {
+    const c = messageChars(m);
+    text += c.text;
+    json += c.json;
+  }
+  return Math.ceil(text / CHARS_PER_TOKEN_TEXT + json / CHARS_PER_TOKEN_JSON) + messages.length * 4;
+}
+
+/** Ao chegar cotação nova de um ativo, a antiga do mesmo ativo vira aviso curto (par tool_call_id mantido). */
+function supersedeOlderQuotes(messages: ChatCompletionMessageParam[], symbol: string, keep: object): void {
+  for (const m of messages) {
+    if (m === keep) continue;
+    const meta = quoteMessageMeta.get(m);
+    if (!meta || meta.symbol !== symbol || meta.state === "stub") continue;
+    (m as { content: string }).content = JSON.stringify({ symbol, substituido: "cotação mais nova deste ativo mais abaixo" });
+    meta.state = "stub";
+  }
+}
+
+/**
+ * Antes de cada chamada ao modelo: se o histórico estimado passar do orçamento da janela, troca as cotações
+ * inteiras mais antigas por resumo de 1 linha (a mais recente fica inteira) até caber.
+ */
+function fitMessagesToContextBudget(messages: ChatCompletionMessageParam[], toolsChars: number, maxOutputTokens: number, cycle: number, iteration: number): void {
+  const budget = LLM_CONTEXT_TOKENS - maxOutputTokens - LLM_CONTEXT_SAFETY_TOKENS;
+  const before = estimateTokens(messages, toolsChars);
+  if (before <= budget) return;
+  const fullQuotes = messages.filter((m) => quoteMessageMeta.get(m)?.state === "full");
+  let summarized = 0;
+  let estimate = before;
+  for (const m of fullQuotes.slice(0, -1)) {
+    if (estimate <= budget) break;
+    const meta = quoteMessageMeta.get(m)!;
+    (m as { content: string }).content = meta.summary;
+    meta.state = "summary";
+    summarized++;
+    estimate = estimateTokens(messages, toolsChars);
+  }
+  console.warn(
+    `[agent] ciclo ${cycle}/iter ${iteration}: histórico estimado em ~${before} tokens, orçamento ${budget} ` +
+      `(janela ${LLM_CONTEXT_TOKENS} - saída ${maxOutputTokens} - folga ${LLM_CONTEXT_SAFETY_TOKENS}); ` +
+      `${summarized} cotação(ões) antiga(s) resumida(s) -> ~${estimate} tokens${estimate > budget ? " (AINDA ACIMA: parte fixa do prompt grande demais)" : ""}.`
+  );
+}
+
 function getOperatingMethodBlock(): string {
   try {
     const mtimeMs = statSync(OPERATING_METHOD_FILE).mtimeMs;
@@ -1384,6 +1511,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
   ];
 
   let calledStop = false;
+  const toolsCharsForCycle = JSON.stringify(scopedToolDefinitions(effectiveBasket)).length;
 
   for (let iteration = 1; iteration <= config.maxIterations; iteration++) {
     // Espaca as chamadas dentro do ciclo pra nao estourar de cara o TPM
@@ -1399,6 +1527,8 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
       console.log("[agent] gatilho do vigia pendente -- ciclo geral cede o slot do LLM.");
       break;
     }
+
+    fitMessagesToContextBudget(messages, toolsCharsForCycle, config.llmMaxTokens, cycle, iteration);
 
     const response = await withSpan(
       "llm.decision",
@@ -1603,11 +1733,20 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         txHash: (result as { tx_hash?: string }).tx_hash,
       });
 
-      messages.push({
+      const quoteSymbol =
+        name === "get_mt5_quote" && result && typeof result === "object" && typeof (result as { symbol?: unknown }).symbol === "string"
+          ? (result as { symbol: string }).symbol
+          : null;
+      const toolMessage: ChatCompletionMessageParam = {
         role: "tool",
         tool_call_id: call.id,
-        content: JSON.stringify(result),
-      });
+        content: quoteSymbol ? compactQuoteForModel(result) : JSON.stringify(result),
+      };
+      messages.push(toolMessage);
+      if (quoteSymbol) {
+        quoteMessageMeta.set(toolMessage, { symbol: quoteSymbol, summary: summarizeQuoteForModel(result), state: "full" });
+        supersedeOlderQuotes(messages, quoteSymbol, toolMessage);
+      }
 
       // 🔴 2026-09-06: mesmo evento que ja ia pro ledger local e pro console
       // (linhas acima), agora tambem pro Supabase -- e o que alimenta o
