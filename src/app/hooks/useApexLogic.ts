@@ -2414,7 +2414,25 @@ export function useApexLogic(
           }
         }
 
-        if (activeOrdersRef.current.length === 0) return;
+        if (activeOrdersRef.current.length === 0) {
+          // 2026-12-18 (Cleber: termômetro em "100,38% / NEGOCIAÇÃO BLOQUEADA" no DEMO com US$141,60 e nenhuma
+          // posição): sem posição aberta o loop saía aqui e o drawdown ficava congelado no último valor -- inclusive
+          // um valor calculado na troca real→demo (saldo da conta real contra a âncora do demo). Sem posição,
+          // equity = saldo: recalcula o drawdown contra a mesma âncora do loop normal. Com corretora conectada
+          // quem manda é o reconcile(), não mexe.
+          if (!brokerConnectedCacheRef.current.connected) {
+            setPortfolio(prev => {
+              const equity = prev.equity;
+              if (!Number.isFinite(equity)) return prev;
+              const anchor = configRef.current.drawdownAnchor === 'INTRADAY_PEAK'
+                ? Math.max(prev.peakEquity ?? equity, equity)
+                : (prev.dayAnchorEquity ?? equity);
+              const drawdown = anchor > 0 && equity < anchor ? ((anchor - equity) / anchor) * 100 : 0;
+              return prev.currentDrawdown === drawdown ? prev : { ...prev, currentDrawdown: drawdown };
+            });
+          }
+          return;
+        }
 
         (async () => {
         // 🆕 FASE 2 (parte 2): buscar preço REAL de mercado em vez de random walk.

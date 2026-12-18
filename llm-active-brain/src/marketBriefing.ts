@@ -310,6 +310,30 @@ export function formatMarketBriefing(b: MarketBriefing): string {
   } else {
     lines.push("- Agenda econômica: fonte indisponível agora (não sei o que saiu nem o que está por vir).");
   }
-  if (b.newsBlock) lines.push(b.newsBlock.trim());
+  const opex = optionsExpiryNotice(new Date());
+  if (opex) lines.push(opex);
+  if (b.newsBlock) {
+    lines.push(b.newsBlock.trim());
+    lines.push("- NOTÍCIAS: antes de decidir, diga no log_thought quais manchetes acima mexem com cada ativo da cesta e em que direção (ou que nenhuma mexe). Use isso junto com o gráfico na entrada; notícia sozinha não é gatilho.");
+  }
   return lines.join("\n");
+}
+
+/**
+ * Vencimento de opções nos EUA (2026-12-18, Cleber: "está tendo bruxaria nos EUA hoje"). É data de calendário fixa,
+ * quase nunca vira manchete nem entra na agenda econômica -- por isso o motor não sabia. Terceira sexta do mês
+ * (hora de Nova York); em março/junho/setembro/dezembro vencem juntos futuros e opções de índice e de ações
+ * ("quadruple witching") e o S&P rebalanceia no fechamento. Feriado na sexta muda a data e não é tratado aqui.
+ */
+export function optionsExpiryNotice(now: Date): string | null {
+  const ny = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const day = ny.getDate();
+  if (ny.getDay() !== 5 || day < 15 || day > 21) return null;
+  const quarterly = [2, 5, 8, 11].includes(ny.getMonth());
+  if (quarterly) {
+    return "- HOJE É VENCIMENTO TRIMESTRAL NOS EUA (\"quadruple witching\": futuros e opções de índice e de ações vencem juntos; rebalanceamento do S&P no fechamento). " +
+      "Espere movimento sem direção e pavios na abertura (11:30 Brasília) e volume enorme no fim do pregão (17:00-18:00 Brasília) em SPX500, NAS100, US30 e US2000. " +
+      "Nesses índices: menos convicção em rompimento, stop não colado em nível óbvio, evite entrar nos 30 min da abertura e na última hora.";
+  }
+  return "- Hoje é vencimento mensal de opções nos EUA (terceira sexta): índices americanos podem ficar presos perto de níveis redondos e dar pavios na abertura e no fechamento. Cautela extra em rompimento.";
 }
