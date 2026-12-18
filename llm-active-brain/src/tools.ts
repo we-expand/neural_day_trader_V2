@@ -3097,6 +3097,13 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         if (!(liveBase > 0)) {
           return { error: "Execucao real ativa mas o saldo real da corretora nao foi lido -- tamanho da posicao nao calculado, posicao NAO aberta." };
         }
+        if (liveAcc?.tradeAllowed === false) {
+          console.warn(`[REAL-SEM-PERMISSAO] ${symbol} ${side}: a corretora informa tradeAllowed=false nesta conta -- ordem nao enviada.`);
+          return {
+            error: "A conta real conectada esta SEM PERMISSAO DE NEGOCIAR na corretora (tradeAllowed=false; costuma ser conexao feita com a senha de investidor). " +
+              "Nenhuma ordem foi enviada. Isso nao se resolve no proximo ciclo: o dono da conta precisa reconectar com a senha principal (master) ou liberar a negociacao com a corretora.",
+          };
+        }
         accountBalance = liveBase;
       }
       // 🔴 2026-08-31 (Setup do AI Trader reconectado -- "Capital para IA"):

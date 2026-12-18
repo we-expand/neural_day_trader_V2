@@ -343,16 +343,53 @@ export async function executeLiveClose(userId: string, brokerPositionId: string)
 export interface LiveAccountInfo {
   balance: number;
   equity: number;
+  /** false = a corretora NAO aceita ordens nesta conta (ex.: conectada com senha de investidor). null = nao informado. */
+  tradeAllowed?: boolean | null;
+}
+
+/**
+ * 2026-12-18: reserva da leitura de saldo. A REST da MetaAPI (account-information) devolve 502 de forma intermitente e
+ * a entrada real era recusada por "saldo nao lido". O streaming-relay grava o account_info real em live_account_state a
+ * cada mudanca; vale se a linha for desta conta e tiver no maximo 90 s. Nunca fabrica saldo.
+ */
+async function getRelayAccountInfo(userId: string): Promise<LiveAccountInfo | null> {
+  try {
+    const sb = getServiceClient();
+    const { data: cred } = await sb.from("broker_credentials").select("account_id").eq("user_id", userId).maybeSingle();
+    if (!cred?.account_id) return null;
+    const { data: row } = await sb
+      .from("live_account_state")
+      .select("account_info, updated_at")
+      .eq("account_id", cred.account_id)
+      .maybeSingle();
+    const info = row?.account_info as { balance?: number; equity?: number; tradeAllowed?: boolean } | undefined;
+    if (!row || !info || !Number.isFinite(Number(info.balance))) return null;
+    if (Date.now() - new Date(row.updated_at as string).getTime() > 90_000) return null;
+    return {
+      balance: Number(info.balance),
+      equity: Number(info.equity ?? info.balance),
+      tradeAllowed: typeof info.tradeAllowed === "boolean" ? info.tradeAllowed : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** Saldo/equity REAIS da conta MetaAPI do usuario -- nunca simulado. null se a chamada falhar (fail-closed pro chamador decidir) ou se ele nao tiver broker conectado. */
 export async function getLiveAccountInfo(userId: string): Promise<LiveAccountInfo | null> {
   if (!(await isUserBrokerConnected(userId))) return null;
   const result = await callBrokerExecute(userId, { action: "getAccountInfo" });
-  if (!result.success) return null;
-  const info = result.accountInfo as { balance?: number; equity?: number } | undefined;
-  if (!info || !Number.isFinite(info.balance)) return null;
-  return { balance: Number(info.balance), equity: Number(info.equity ?? info.balance) };
+  const info = result.success ? (result.accountInfo as { balance?: number; equity?: number; tradeAllowed?: boolean } | undefined) : undefined;
+  if (!info || !Number.isFinite(info.balance)) {
+    const relay = await getRelayAccountInfo(userId);
+    if (relay) console.warn(`[liveExecution] saldo real pela REST falhou (${result.error ?? "sem dado"}); usando a leitura do relay: US$ ${relay.balance}.`);
+    return relay;
+  }
+  return {
+    balance: Number(info.balance),
+    equity: Number(info.equity ?? info.balance),
+    tradeAllowed: typeof info.tradeAllowed === "boolean" ? info.tradeAllowed : null,
+  };
 }
 
 export interface LivePosition {
