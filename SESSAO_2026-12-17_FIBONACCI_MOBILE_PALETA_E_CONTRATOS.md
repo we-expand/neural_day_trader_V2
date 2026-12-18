@@ -62,3 +62,8 @@ Ressalvas:
 
 - Para ativos cotados em moeda estrangeira (JPN225, AUS200, HKG33, CHINA50), o `amount` foi convertido para USD com câmbio fixo, então o número de contratos pode diferir do lote real da corretora. Confirmar com uma posição real.
 - Não há contagem própria do lote vindo do MT5. Se o Cleber quiser o lote exato da corretora, é preciso gravar o `volume` no banco.
+
+## 6. Pendências em aberto (Fibonacci e clique)
+
+- **Toque direto nas guias (escolhido pelo Cleber):** tocar numa guia do Fibonacci deve selecionar o desenho na hora e mostrar uma barra flutuante com "Apagar" e "Fechar", sem abrir o menu de contexto. Ainda não implementado. Os pontos de ancoragem continuam sendo arrastáveis pela própria klinecharts.
+- **Fecha o objeto ao clicar de novo (relato do Cleber, desktop e celular):** depois de terminar o objeto, o botão direito ou um novo toque o fecha. Causa ainda não identificada. Candidatos a verificar: (a) a ferramenta de desenho continua ativa e o próximo clique inicia outro ponto, ou o objeto é concluído pelo clique seguinte; (b) o `progressInstance` da klinecharts continua apontando para o desenho concluído; (c) o clique direito cai no handler de cancelamento de ordem pendente (`onRightClick`, ChartView ~6155), que só vale para ordens pendentes. Pergunta enviada ao Cleber: o objeto some, só perde a seleção, ou a ferramenta continua ativa e o toque seguinte começa outro desenho?
