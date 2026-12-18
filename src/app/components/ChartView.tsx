@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback, lazy, Suspense } from 'react';
 import { calculateRoundTripCost } from '@/app/services/risk/ExecutionCost.ts';
+import { getAssetBySymbol } from '@/app/config/assetDatabase.ts';
 import { isShiftStraightenEnabled } from '@/app/lib/drawingPrefs';
 import { init, dispose, getSupportedOverlays, registerOverlay, registerYAxis, registerXAxis, registerIndicator, getSupportedIndicators, OverlayMode } from 'klinecharts';
 import { applyChartType, loadChartTypePrefs, saveChartTypePrefs } from './chart/heikinAshi';
@@ -604,10 +605,25 @@ export function peekPositionLabels() {
   if (peekTimer) clearTimeout(peekTimer);
   peekTimer = setTimeout(() => positionLabelMode.onPeek?.(), 5050);
 }
+// 📱 Número de contratos da posição (pedido do Cleber, 2026-12-17: "tem que indicar o número de contratos
+// que a pessoa está posicionando"). `order.amount` é a EXPOSIÇÃO em USD (neuralBridge.ts), não o lote:
+// contratos = exposição / (preço × lotSize) — mesma convenção inversa de openManualPosition (useApexLogic.ts).
+// Par com base USD (USDJPY, USDCNH...) não multiplica pelo preço. Ativo desconhecido -> null (nunca inventar).
+export function formatPositionContracts(symbol: string, amountUsd: number, price: number): string | null {
+  const asset = getAssetBySymbol(symbol);
+  if (!asset?.lotSize || !(amountUsd > 0) || !(price > 0)) return null;
+  const isUsdBasePair = /^USD[A-Z]{3}$/.test(symbol.toUpperCase());
+  const contracts = isUsdBasePair ? amountUsd / asset.lotSize : amountUsd / (price * asset.lotSize);
+  if (!Number.isFinite(contracts) || contracts <= 0) return null;
+  return `${contracts.toLocaleString('pt-BR', { maximumFractionDigits: contracts >= 1 ? 2 : 4 })} ct`;
+}
+
 function compactPositionLabel(label: string): string {
   const head = label.startsWith('🎯') ? '🎯' : /^[⛔🔒]/u.test(label) ? label.slice(0, 1 + (label.codePointAt(0)! > 0xffff ? 1 : 0)) : label.startsWith('▲') ? '▲' : label.startsWith('▼') ? '▼' : '';
   const money = label.match(/[+−-]?\$-?[\d.,]+/);
-  if (head && money) return `${head} ${money[0].replace('$-', '−$')}`;
+  // Entrada: o número de contratos entra na cápsula compacta (é o que o celular mostra por padrão).
+  const contracts = label.match(/ (\d[\d.,]*) ct\b/);
+  if (head && money) return `${head}${contracts ? ` ${contracts[1]} ct` : ''} ${money[0].replace('$-', '−$')}`;
   return label.length > 16 ? `${label.slice(0, 15)}…` : label;
 }
 
@@ -5854,7 +5870,8 @@ export function ChartView({
         // travado em cima dela, pra não depender só de enxergar 2 traços
         // separados na tela.
         const breakevenSuffix = isBreakevenStop ? ' · 🔒 SL NO BREAKEVEN (em cima da entrada)' : '';
-        const entryExtendData = `${isLong ? '▲ COMPRA' : '▼ VENDA'} ${order.price.toFixed(labelPricePrecision)}${rrLabel}${order.reasoning === 'Ordem manual do usuário' ? ' · MANUAL' : ''}${liveStats}${breakevenSuffix}`;
+        const contractsTxt = formatPositionContracts(order.symbol, order.amount, order.price);
+        const entryExtendData = `${isLong ? '▲ COMPRA' : '▼ VENDA'}${contractsTxt ? ` ${contractsTxt}` : ''} ${order.price.toFixed(labelPricePrecision)}${rrLabel}${order.reasoning === 'Ordem manual do usuário' ? ' · MANUAL' : ''}${liveStats}${breakevenSuffix}`;
 
         // 🔴 2026-08-29: atualiza a overlay existente no lugar (preço +
         // texto de P&L ao vivo) em vez de remove+recria — é isto que
