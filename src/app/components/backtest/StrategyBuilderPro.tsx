@@ -25,9 +25,10 @@ type IndicatorType =
   | 'SMA' | 'EMA' | 'RSI' | 'MACD' | 'BB' | 'STOCH' | 'ADX' | 'ATR' 
   | 'VWAP' | 'ICHIMOKU' | 'OBV' | 'MFI' | 'CCI' | 'WILLIAMS' | 'SAR';
 
-type OperatorType = 
-  | 'CROSS_ABOVE' | 'CROSS_BELOW' | 'ABOVE' | 'BELOW' 
-  | 'BETWEEN' | 'RISING' | 'FALLING';
+type OperatorType =
+  | 'CROSS_ABOVE' | 'CROSS_BELOW' | 'ABOVE' | 'BELOW'
+  | 'BETWEEN' | 'RISING' | 'FALLING'
+  | 'PULLBACK_ALTA' | 'PULLBACK_BAIXA';
 
 interface StrategyBlock {
   id: string;
@@ -72,6 +73,8 @@ interface Strategy {
    * campo é obrigatório aqui, não opcional.
    */
   entrySignal?: 'BUY' | 'SELL';
+  /** "Ambos": blocos descrevem a compra, venda é o espelho. */
+  mirrorForSell?: boolean;
   stopLoss: number;
   takeProfit: number;
   trailingStop: boolean;
@@ -159,9 +162,11 @@ interface Props {
   onClose: () => void;
   onSave: (strategy: Strategy) => void;
   editingStrategy?: Strategy | null;
+  /** Direção já escolhida na tela de backtest; vem pré-marcada numa estratégia nova. */
+  initialDirection?: 'long' | 'short' | 'both';
 }
 
-export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }: Props) {
+export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy, initialDirection }: Props) {
   const [view, setView] = useState<'builder' | 'templates' | 'ai'>('builder');
   const [activeTab, setActiveTab] = useState<'entry' | 'exit' | 'filters' | 'risk'>('entry');
   const [searchTerm, setSearchTerm] = useState('');
@@ -189,7 +194,13 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }:
   // rascunho da anterior (nome/blocos antigos ainda no state).
   useEffect(() => {
     if (isOpen) {
-      setStrategy(editingStrategy || blankStrategy());
+      setStrategy(editingStrategy || {
+        ...blankStrategy(),
+        ...(initialDirection && {
+          entrySignal: initialDirection === 'short' ? 'SELL' as const : 'BUY' as const,
+          mirrorForSell: initialDirection === 'both',
+        }),
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, editingStrategy]);
@@ -401,8 +412,25 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }:
       return;
     }
     if (!strategy.entrySignal) {
-      alert('Escolha se esta entrada é de Compra ou Venda (campo "Sinal de Entrada", na aba Entrada) — sem isso a direção não é confiável.');
+      setView('builder');
+      setActiveTab('risk');
+      alert('Escolha a direção das operações (Compra, Venda ou Ambos) na aba Configurações.');
       return;
+    }
+    // O espelho só vale para comparação entre indicadores: "RSI abaixo de 30" não vira "acima de 30" na venda.
+    if (strategy.mirrorForSell) {
+      const opNames: Record<string, string> = { CROSS_ABOVE: 'cruza acima de', CROSS_BELOW: 'cruza abaixo de', ABOVE: 'acima de', BELOW: 'abaixo de', BETWEEN: 'entre', PULLBACK_ALTA: 'repique de alta após cruzar acima de', PULLBACK_BAIXA: 'repique de baixa após cruzar abaixo de' };
+      const fixed = ([['Entrada', strategy.entryBlocks], ['Saída', strategy.exitBlocks], ['Filtros', strategy.filterBlocks]] as const)
+        .flatMap(([tab, blocks]) => blocks
+          .filter(b => !b.compareIndicator && b.operator !== 'RISING' && b.operator !== 'FALLING')
+          .map(b => `• ${tab}: ${b.label}${b.period ? ` ${b.period}` : ''} ${opNames[b.operator] ?? b.operator} o número ${b.value ?? 0}`));
+      if (fixed.length > 0) {
+        const buyOnly = window.confirm(
+          `Estas condições usam número fixo, e "Ambos" não sabe invertê-las para a venda:\n\n${fixed.join('\n')}\n\nOK: salvar só como Compra.\nCancelar: voltar e ajustar (campo "Comparar com").`
+        );
+        if (buyOnly) onSave({ ...strategy, entrySignal: 'BUY', mirrorForSell: false });
+        return;
+      }
     }
     onSave(strategy);
   }, [strategy, onSave]);
@@ -710,46 +738,12 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }:
                       }`}
                     >
                       <Shield className="w-4 h-4 inline mr-2" />
-                      Risco
+                      Configurações
                       {activeTab === 'risk' && (
                         <motion.div layoutId="activeTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-purple-500" />
                       )}
                     </button>
                   </div>
-
-                  {/* Sinal de Entrada — obrigatório, nunca inferido (ver comentário no tipo Strategy) */}
-                  {activeTab === 'entry' && (
-                    <div className="px-6 pt-4 pb-2 bg-zinc-900/20 border-b border-zinc-800/50">
-                      <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">
-                        Sinal de Entrada — o que essa condição significa?
-                      </label>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => setStrategy({ ...strategy, entrySignal: 'BUY' })}
-                          className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold border transition-all ${
-                            strategy.entrySignal === 'BUY'
-                              ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                              : 'bg-zinc-800/50 border-zinc-700/50 text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          Compra (Long)
-                        </button>
-                        <button
-                          onClick={() => setStrategy({ ...strategy, entrySignal: 'SELL' })}
-                          className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold border transition-all ${
-                            strategy.entrySignal === 'SELL'
-                              ? 'bg-red-500/20 border-red-500 text-red-400'
-                              : 'bg-zinc-800/50 border-zinc-700/50 text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          Venda (Short)
-                        </button>
-                      </div>
-                      <p className="text-xs text-slate-600 mt-1.5">
-                        Escolha pelo que você quer que aconteça, não pelo nome do operador — ex: "Estocástico cruza abaixo de 20" é sinal de <strong>Compra</strong> (sobrevenda), mesmo usando o operador "Cruza Abaixo".
-                      </p>
-                    </div>
-                  )}
 
                   {/* Canvas - Blocos da Estratégia */}
                   <div 
@@ -778,6 +772,31 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }:
                     {activeTab === 'risk' ? (
                       /* Risk Management Panel */
                       <div className="max-w-2xl mx-auto space-y-6">
+                        <div>
+                          <label className="text-sm font-medium text-slate-300 mb-2 block">Direção das operações</label>
+                          <div className="grid grid-cols-3 gap-2">
+                            {([
+                              { label: 'Compra', signal: 'BUY', mirror: false, on: 'bg-emerald-500/20 border-emerald-500 text-emerald-400' },
+                              { label: 'Venda', signal: 'SELL', mirror: false, on: 'bg-red-500/20 border-red-500 text-red-400' },
+                              { label: 'Ambos', signal: 'BUY', mirror: true, on: 'bg-blue-500/20 border-blue-500 text-blue-400' },
+                            ] as const).map(opt => (
+                              <button
+                                key={opt.label}
+                                onClick={() => setStrategy({ ...strategy, entrySignal: opt.signal, mirrorForSell: opt.mirror })}
+                                className={`py-2.5 rounded-lg text-sm font-bold border transition-all ${
+                                  strategy.entrySignal === opt.signal && !!strategy.mirrorForSell === opt.mirror
+                                    ? opt.on
+                                    : 'bg-zinc-800/50 border-zinc-700/50 text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="text-xs text-slate-500 mt-1.5">
+                            Em "Ambos", monte as condições pensando na compra; a venda usa o espelho (cruza acima vira cruza abaixo).
+                          </p>
+                        </div>
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <label className="text-sm font-medium text-slate-300 mb-2 block">Stop Loss (%)</label>
@@ -967,6 +986,8 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }:
                                         <option value="BELOW">Abaixo</option>
                                         <option value="RISING">Subindo</option>
                                         <option value="FALLING">Descendo</option>
+                                        <option value="PULLBACK_ALTA">Repique de alta após cruzar acima (10 candles)</option>
+                                        <option value="PULLBACK_BAIXA">Repique de baixa após cruzar abaixo (10 candles)</option>
                                       </select>
                                     </div>
                                     <div>
@@ -988,10 +1009,10 @@ export function StrategyBuilderPro({ isOpen, onClose, onSave, editingStrategy }:
                                     </div>
                                   </div>
 
-                                  {(block.operator === 'CROSS_ABOVE' || block.operator === 'CROSS_BELOW') && (
+                                  {['CROSS_ABOVE', 'CROSS_BELOW', 'ABOVE', 'BELOW', 'PULLBACK_ALTA', 'PULLBACK_BAIXA'].includes(block.operator || '') && (
                                     <div className="grid grid-cols-2 gap-3 mt-3">
                                       <div>
-                                        <label className="text-xs text-slate-500 mb-1 block">Cruzar com</label>
+                                        <label className="text-xs text-slate-500 mb-1 block">Comparar com</label>
                                         <select
                                           value={block.compareIndicator || ''}
                                           onChange={(e) => {
