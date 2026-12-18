@@ -1177,7 +1177,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // Continua recusando só se nenhuma fonte real responder (nunca fabrica manchete nem briefing).
       const newsOk = await ensureFreshNews(NEWS_REQUIRED_MAX_AGE_MS);
       const briefingOk = await ensureFreshMarketBriefing(NEWS_REQUIRED_MAX_AGE_MS, session.userConfig?.activeAssets ?? undefined);
-      const demoAccount = !(await isLiveExecutionActive(session.userId));
+      // 2026-12-18 (Cleber): durante o treino o real segue a regra do DEMO (config.mt5LiveSameAsDemo).
+      const demoAccount = !(await isLiveExecutionActive(session.userId)) || config.mt5LiveSameAsDemo;
       if ((!newsOk || !briefingOk) && demoAccount) {
         console.log(`[DEMO-SEM-TRAVA] NOTICIAS_NAO_LIDAS ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")}: leitura indisponivel, segue sem recusar (DEMO).`);
       } else if (!newsOk || !briefingOk) {
@@ -1214,6 +1215,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // ligada, e so vale com a mesa em "enforce" (sem ela ninguem julgaria).
       const deskMode = config.mt5DeskMode;
       const liveExecActive = await isLiveExecutionActive(session.userId);
+      // 2026-12-18 (Cleber, treino da LLM): true = travas seguem a regra do DEMO, com ou sem conta real conectada.
+      // liveExecActive continua valendo para o que e execucao (ordem real, saldo real); gatesAsDemo e so para travas.
+      const gatesAsDemo = !liveExecActive || config.mt5LiveSameAsDemo;
       // 🔴 2026-10-15: no modo "veto" (mesa dissolvida -- 1 LLM + vetos de codigo)
       // as travas de JULGAMENTO deste case tambem saem da frente, igual ao teste
       // so-LLM: quem decide passa a ser SO os vetos de codigo (computeHardVetoes,
@@ -1279,9 +1283,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         // (posições e ativos simultâneos) e o feed travado (preço que não existe não é trava, é dado falso).
         // 2026-12-18 (Cleber): R:R mínimo de 1:1 continua valendo no DEMO -- é conta de tamanho, não julgamento de mercado.
         if (gateId === "RR_MINIMO") return blocked;
-        if (!liveExecActive && gateId !== "TETO_POSICOES_ABERTAS" && gateId !== "TETO_ATIVOS_SIMULTANEOS" && gateId !== "FEED_TRAVADO") {
+        if (gatesAsDemo && gateId !== "TETO_POSICOES_ABERTAS" && gateId !== "TETO_ATIVOS_SIMULTANEOS" && gateId !== "FEED_TRAVADO") {
           bypassedGates.push(gateId);
-          console.log(`[DEMO-SEM-TRAVA] ${gateId} ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")}: ${blocked.error.slice(0, 160)}`);
+          console.log(`[${liveExecActive ? "REAL-COMO-DEMO" : "DEMO-SEM-TRAVA"}] ${gateId} ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")}: ${blocked.error.slice(0, 160)}`);
           return null;
         }
         // 🔴 2026-10-20 (UK100 LONG de 20/10: stop 0,46% x alvo 0,125%, R:R 0,27, -$4,25): R:R minimo
@@ -1310,7 +1314,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 🔴 2026-10-20: aborto automatico pre-combinado do periodo de teste (ver getTrialAbortReason). Nunca sai por modo (so-LLM/veto/expansao):
       // e protecao de capital, nao trava de julgamento.
       {
-        const trialAbort = liveExecActive ? await getTrialAbortReason(session.sessionId) : null;
+        const trialAbort = !gatesAsDemo ? await getTrialAbortReason(session.sessionId) : null;
         if (trialAbort) {
           console.warn(`[TESTE-ABORTADO] ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")} recusado: ${trialAbort}`);
           return {
@@ -1728,7 +1732,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         const breadth = marketBreadth();
         const sameSideOpen = countedPositions.filter((p) => p.side === side).length;
         if ((breadth === "COMPRADOR" && side === "LONG") || (breadth === "VENDEDOR" && side === "SHORT")) {
-          if (sameSideOpen >= 2 && liveExecActive) {
+          if (sameSideOpen >= 2 && !gatesAsDemo) {
             return {
               error: `Mercado ${breadth === "COMPRADOR" ? "COMPRADOR" : "VENDEDOR"} e ja ha ${sameSideOpen} posicoes ${side} abertas -- ` +
                 `nao empilho mais no mesmo movimento. Posicao NAO aberta. Espere o movimento respirar ou opere outro lado com confluencia forte.`,
@@ -1870,7 +1874,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       // 🔴 2026-08-30: teto de spread -- ver SPREAD_BLOCK_PCT acima pra
       // medicao real da cesta que sustenta o numero.
-      if (liveExecActive && Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
+      if (!gatesAsDemo && Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
         return {
           error:
             `Spread de ${symbol} esta em ${quote.spreadPct.toFixed(2)}% (bid ${quote.bid} / ask ${quote.ask}), acima do teto de ${SPREAD_BLOCK_PCT}%. ` +
@@ -2694,7 +2698,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const minStopForSpread = spreadPctFrac * config.mt5SpreadStopSafetyMultiplier;
       let widenedForSpread = false;
       if (minStopForSpread > stopPct) {
-        if (liveExecActive && minStopForSpread > config.mt5StopMaxPct) {
+        if (!gatesAsDemo && minStopForSpread > config.mt5StopMaxPct) {
           return {
             error:
               `Spread de ${symbol} (${quote.spreadPct.toFixed(2)}%) e alto demais pro stop ficar com margem real ` +
@@ -3083,7 +3087,18 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // proprietaria). getMt5AccountBalance() soma initial_balance + net_pnl
       // realizado desta sessao -- o tamanho da posicao ENCOLHE se a conta
       // perdeu e CRESCE se ganhou, sem precisar reconfigurar nada.
-      const accountBalance = await getMt5AccountBalance(session.sessionId);
+      let accountBalance = await getMt5AccountBalance(session.sessionId);
+      // 2026-12-18 (Cleber: US$60 reais alocados, "proporcional aos 60"): com execucao real ativa a base do tamanho e o
+      // patrimonio REAL da corretora (nunca o saldo contabil da sessao, que pode carregar o historico do DEMO), e o
+      // capital alocado no Setup continua limitando por cima (linha abaixo). Sem leitura do saldo real: recusa.
+      if (liveExecActive) {
+        const liveAcc = await getLiveAccountInfo(session.userId);
+        const liveBase = liveAcc ? Math.min(Number(liveAcc.equity) || 0, Number(liveAcc.balance) || 0) : 0;
+        if (!(liveBase > 0)) {
+          return { error: "Execucao real ativa mas o saldo real da corretora nao foi lido -- tamanho da posicao nao calculado, posicao NAO aberta." };
+        }
+        accountBalance = liveBase;
+      }
       // 🔴 2026-08-31 (Setup do AI Trader reconectado -- "Capital para IA"):
       // se o usuario alocou um valor menor que o saldo real da conta pro
       // motor operar, o sizing usa o valor alocado como base de risco, nunca
@@ -3116,7 +3131,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           const recentAsym = c1hAsym.slice(-config.mt5AsymSwingCandles);
           const swing = side === "LONG" ? Math.min(...recentAsym.map((c) => c.low)) : Math.max(...recentAsym.map((c) => c.high));
           const structPct = (side === "LONG" ? fillPrice - swing : swing - fillPrice) / fillPrice + config.mt5AsymStopBufferPct;
-          if (liveExecActive && structPct > config.mt5AsymMaxStopPct) {
+          if (!gatesAsDemo && structPct > config.mt5AsymMaxStopPct) {
             return {
               error:
                 `${symbol} ${side}: o ponto de invalidacao (${side === "LONG" ? "fundo" : "topo"} de 1H em ${swing.toFixed(2)}) fica a ${(structPct * 100).toFixed(2)}% do preco, ` +
@@ -3184,7 +3199,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       if (!isFomcBtcPlay && actualRiskUsd > maxRiskUsd) {
         let riskCappedLots = maxRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price);
         riskCappedLots = Math.round(riskCappedLots / MIN_LOTS) * MIN_LOTS;
-        if (riskCappedLots < MIN_LOTS && !liveExecActive) riskCappedLots = MIN_LOTS;
+        if (riskCappedLots < MIN_LOTS && gatesAsDemo) riskCappedLots = MIN_LOTS;
         if (riskCappedLots < MIN_LOTS) {
           return {
             error:
@@ -3204,7 +3219,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // acima ja e o limite normal de operacao.
       if (amountUsd > config.mt5MaxNotionalUsd * config.mt5LotMultiplier) {
         lots = Math.floor((config.mt5MaxNotionalUsd * config.mt5LotMultiplier) / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS;
-        if (lots < MIN_LOTS && !liveExecActive) lots = MIN_LOTS;
+        if (lots < MIN_LOTS && gatesAsDemo) lots = MIN_LOTS;
         if (lots < MIN_LOTS) {
           return {
             error: `Exposicao minima possivel para ${symbol} neste preco excede o teto absoluto de seguranca ($${config.mt5MaxNotionalUsd}). Posicao NAO aberta.`,
@@ -3313,7 +3328,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         }
         return null;
       };
-      const minValueRefusal = liveExecActive ? minValueCheck(amountUsd) : null;
+      const minValueRefusal = !gatesAsDemo ? minValueCheck(amountUsd) : null;
       if (minValueRefusal) {
         console.log(`[PISO-DE-VALOR] ${symbol} ${side} recusado antes da mesa: ${minValueRefusal.slice(0, 200)}`);
         return { error: minValueRefusal };

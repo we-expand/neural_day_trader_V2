@@ -1081,6 +1081,11 @@ export const config = {
   // depois do Cleber revisar o código e decidir explicitamente (não é
   // decisão que o código deva tomar sozinho).
   mt5LiveExecutionEnabled: process.env.MT5_LIVE_EXECUTION_ENABLED === "true",
+  // 2026-12-18 (Cleber: "enquanto estivermos treinando a LLM, desative todas as travas; ela opera no real da mesma
+  // forma que no demo"): com true, as travas de julgamento e de entrada do real seguem a regra do DEMO (tools.ts,
+  // gatesAsDemo). NAO muda: ordem real so com corretora conectada, teto de perda por operacao (MT5_HARD_RISK_USD),
+  // R:R minimo, teto de posicoes/ativos do Setup, feed travado e a gestao das saidas. Rollback: MT5_LIVE_SAME_AS_DEMO=false.
+  mt5LiveSameAsDemo: process.env.MT5_LIVE_SAME_AS_DEMO !== "false",
   // 🔴 2026-09-11 (achado real, pedido do Cleber): ERA um teto de perda em
   // DOLAR ABSOLUTO fixo ($3 pra toda conta, calibrado só pra uma conta de
   // teste de ~$22-57) -- quebrava pra qualquer outro saldo: trava cedo
