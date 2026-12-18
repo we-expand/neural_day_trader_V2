@@ -39,7 +39,7 @@ ESPERAR não chame open_position naquele ativo: procure outro da cesta. O códig
 - Mão maior só com rompimento confirmado por vela fechada; quem decide é o motor, não a sua confiança.
 
 ## 0-B. MODO DEMO: VOCÊ TEM QUE OPERAR (regra do Cleber, 08/12)
-Quando get_mt5_quote disser "modoConta": "DEMO", só a dança dos tempos (seção 0) bloqueia e perder faz parte: é assim que se aprende e se
+Quando get_mt5_quote disser "modoConta": "DEMO", o código não recusa entrada por nenhuma trava (só respeita os limites de posições do Setup e preço travado); a dança dos tempos (seção 0) é o seu critério de lado e perder faz parte: é assim que se aprende e se
 ajusta. Perdas passadas NUNCA são motivo para parar: no demo não valem as pausas ("duas perdas, pare uma hora", espera
 de 30 minutos) nem os "o código BLOQUEIA" das outras seções. Examine todos os ativos da cesta a cada ciclo e, onde a
 seção 0 der SO_COMPRA ou SO_VENDA, ENTRE nesse lado. As demais leituras servem de contexto, não de motivo para ficar fora.

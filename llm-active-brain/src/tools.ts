@@ -1101,6 +1101,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       return {
         ...quote,
         marketOpen: true,
+        // 2026-12-18 (Cleber, regra fixa): no DEMO nenhuma trava bloqueia -- o modelo precisa saber em que conta está.
+        modoConta: (await isLiveExecutionActive(session.userId)) ? "REAL" : "DEMO",
         marketDirection,
         trend,
         trendLongTerm,
@@ -1175,7 +1177,10 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // Continua recusando só se nenhuma fonte real responder (nunca fabrica manchete nem briefing).
       const newsOk = await ensureFreshNews(NEWS_REQUIRED_MAX_AGE_MS);
       const briefingOk = await ensureFreshMarketBriefing(NEWS_REQUIRED_MAX_AGE_MS, session.userConfig?.activeAssets ?? undefined);
-      if (!newsOk || !briefingOk) {
+      const demoAccount = !(await isLiveExecutionActive(session.userId));
+      if ((!newsOk || !briefingOk) && demoAccount) {
+        console.log(`[DEMO-SEM-TRAVA] NOTICIAS_NAO_LIDAS ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")}: leitura indisponivel, segue sem recusar (DEMO).`);
+      } else if (!newsOk || !briefingOk) {
         const age = lastNewsReadAgeMs();
         return {
           error: "NOTICIAS/BRIEFING NAO LIDOS: a IA so abre posicao com leitura de noticias e briefing de mercado reais e recentes (ultimos 15 min). " +
@@ -1269,6 +1274,14 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const TARGET_SPACE_GATES = new Set(["ALVO_COLADO_SUPORTE_RESISTENCIA", "ALVO_COLADO_EXTREMO_DIA", "ALVO_RANGE_ESTREITO"]);
       const expansionBypassedTargetBlocks: Array<{ gateId: string; blocked: { error: string } }> = [];
       const gateResult = <T extends { error: string }>(gateId: string, blocked: T): T | null => {
+        // 2026-12-18 (Cleber, regra fixa, de volta depois da reversão de 15/12): no DEMO não existe trava, ele é para
+        // treinar e tem que andar; trava só no dinheiro real. Ficam só os limites que o próprio usuário escolheu no Setup
+        // (posições e ativos simultâneos) e o feed travado (preço que não existe não é trava, é dado falso).
+        if (!liveExecActive && gateId !== "TETO_POSICOES_ABERTAS" && gateId !== "TETO_ATIVOS_SIMULTANEOS" && gateId !== "FEED_TRAVADO") {
+          bypassedGates.push(gateId);
+          console.log(`[DEMO-SEM-TRAVA] ${gateId} ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")}: ${blocked.error.slice(0, 160)}`);
+          return null;
+        }
         // 🔴 2026-10-20 (UK100 LONG de 20/10: stop 0,46% x alvo 0,125%, R:R 0,27, -$4,25): R:R minimo
         // protege o dinheiro, nao e trava de julgamento -- nunca sai, nem no teste so-LLM/veto nem na expansao.
         if (gateId === "RR_MINIMO") return blocked;
@@ -1295,7 +1308,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // 🔴 2026-10-20: aborto automatico pre-combinado do periodo de teste (ver getTrialAbortReason). Nunca sai por modo (so-LLM/veto/expansao):
       // e protecao de capital, nao trava de julgamento.
       {
-        const trialAbort = await getTrialAbortReason(session.sessionId);
+        const trialAbort = liveExecActive ? await getTrialAbortReason(session.sessionId) : null;
         if (trialAbort) {
           console.warn(`[TESTE-ABORTADO] ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")} recusado: ${trialAbort}`);
           return {
@@ -1713,7 +1726,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         const breadth = marketBreadth();
         const sameSideOpen = countedPositions.filter((p) => p.side === side).length;
         if ((breadth === "COMPRADOR" && side === "LONG") || (breadth === "VENDEDOR" && side === "SHORT")) {
-          if (sameSideOpen >= 2) {
+          if (sameSideOpen >= 2 && liveExecActive) {
             return {
               error: `Mercado ${breadth === "COMPRADOR" ? "COMPRADOR" : "VENDEDOR"} e ja ha ${sameSideOpen} posicoes ${side} abertas -- ` +
                 `nao empilho mais no mesmo movimento. Posicao NAO aberta. Espere o movimento respirar ou opere outro lado com confluencia forte.`,
@@ -1855,7 +1868,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       // 🔴 2026-08-30: teto de spread -- ver SPREAD_BLOCK_PCT acima pra
       // medicao real da cesta que sustenta o numero.
-      if (Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
+      if (liveExecActive && Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
         return {
           error:
             `Spread de ${symbol} esta em ${quote.spreadPct.toFixed(2)}% (bid ${quote.bid} / ask ${quote.ask}), acima do teto de ${SPREAD_BLOCK_PCT}%. ` +
@@ -2679,7 +2692,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const minStopForSpread = spreadPctFrac * config.mt5SpreadStopSafetyMultiplier;
       let widenedForSpread = false;
       if (minStopForSpread > stopPct) {
-        if (minStopForSpread > config.mt5StopMaxPct) {
+        if (liveExecActive && minStopForSpread > config.mt5StopMaxPct) {
           return {
             error:
               `Spread de ${symbol} (${quote.spreadPct.toFixed(2)}%) e alto demais pro stop ficar com margem real ` +
@@ -3101,7 +3114,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           const recentAsym = c1hAsym.slice(-config.mt5AsymSwingCandles);
           const swing = side === "LONG" ? Math.min(...recentAsym.map((c) => c.low)) : Math.max(...recentAsym.map((c) => c.high));
           const structPct = (side === "LONG" ? fillPrice - swing : swing - fillPrice) / fillPrice + config.mt5AsymStopBufferPct;
-          if (structPct > config.mt5AsymMaxStopPct) {
+          if (liveExecActive && structPct > config.mt5AsymMaxStopPct) {
             return {
               error:
                 `${symbol} ${side}: o ponto de invalidacao (${side === "LONG" ? "fundo" : "topo"} de 1H em ${swing.toFixed(2)}) fica a ${(structPct * 100).toFixed(2)}% do preco, ` +
@@ -3169,6 +3182,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       if (!isFomcBtcPlay && actualRiskUsd > maxRiskUsd) {
         let riskCappedLots = maxRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price);
         riskCappedLots = Math.round(riskCappedLots / MIN_LOTS) * MIN_LOTS;
+        if (riskCappedLots < MIN_LOTS && !liveExecActive) riskCappedLots = MIN_LOTS;
         if (riskCappedLots < MIN_LOTS) {
           return {
             error:
@@ -3188,6 +3202,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // acima ja e o limite normal de operacao.
       if (amountUsd > config.mt5MaxNotionalUsd * config.mt5LotMultiplier) {
         lots = Math.floor((config.mt5MaxNotionalUsd * config.mt5LotMultiplier) / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS;
+        if (lots < MIN_LOTS && !liveExecActive) lots = MIN_LOTS;
         if (lots < MIN_LOTS) {
           return {
             error: `Exposicao minima possivel para ${symbol} neste preco excede o teto absoluto de seguranca ($${config.mt5MaxNotionalUsd}). Posicao NAO aberta.`,
@@ -3285,7 +3300,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         }
         return null;
       };
-      const minValueRefusal = minValueCheck(amountUsd);
+      const minValueRefusal = liveExecActive ? minValueCheck(amountUsd) : null;
       if (minValueRefusal) {
         console.log(`[PISO-DE-VALOR] ${symbol} ${side} recusado antes da mesa: ${minValueRefusal.slice(0, 200)}`);
         return { error: minValueRefusal };
