@@ -1136,6 +1136,33 @@ function fitMessagesToContextBudget(messages: ChatCompletionMessageParam[], tool
   );
 }
 
+/**
+ * 2026-12-18 (Cleber: "a velocidade precisa ser quase inexistente"). Medido no log do llama-server: o modelo local
+ * (qwen3.5, híbrido) só reaproveita o texto já lido a partir de um "checkpoint" salvo, e o servidor só salva checkpoint
+ * ~512 tokens antes do FIM de cada pedido. O começo fixo (instruções + método + ferramentas, ~24 mil tokens) é igual em
+ * todo ciclo, mas nenhum pedido terminava ali, então todo início de ciclo relia tudo do zero: 80-110 s só de leitura.
+ * Aqui manda, antes do 1º passo do ciclo, um pedido só com esse começo fixo e 1 token de saída: o servidor salva um
+ * checkpoint logo antes do fim dele e o 1º passo passa a reler só a mensagem do ciclo. Quando o checkpoint já existe,
+ * este pedido custa ~2-5 s. Falha aqui nunca trava o ciclo. Só para Ollama (os provedores na nuvem têm cache próprio).
+ */
+async function warmStaticPrefix(systemMessage: ChatCompletionMessageParam, tools: ReturnType<typeof scopedToolDefinitions>): Promise<void> {
+  if (config.llmProvider !== "ollama" || process.env.MT5_LLM_PREFIX_WARMUP === "false") return;
+  const t0 = Date.now();
+  try {
+    await client.chat.completions.create({
+      model: MODEL_CHAIN[activeModelIdx],
+      max_tokens: 1,
+      tools,
+      tool_choice: "required",
+      // mensagem de usuário mínima: alguns modelos de chat recusam conversa só com o system.
+      messages: [systemMessage, { role: "user", content: "." }],
+    } as ChatCompletionCreateParamsNonStreaming);
+    console.log(`[agent] começo fixo do prompt pronto no modelo em ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+  } catch (err) {
+    console.warn("[agent] aquecimento do começo fixo falhou (segue o ciclo normal):", err instanceof Error ? err.message : err);
+  }
+}
+
 function getOperatingMethodBlock(): string {
   try {
     const mtimeMs = statSync(OPERATING_METHOD_FILE).mtimeMs;
@@ -1512,6 +1539,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
 
   let calledStop = false;
   const toolsCharsForCycle = JSON.stringify(scopedToolDefinitions(effectiveBasket)).length;
+  await warmStaticPrefix(messages[0], scopedToolDefinitions(effectiveBasket));
 
   for (let iteration = 1; iteration <= config.maxIterations; iteration++) {
     // Espaca as chamadas dentro do ciclo pra nao estourar de cara o TPM
