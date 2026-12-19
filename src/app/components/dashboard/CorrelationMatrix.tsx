@@ -45,6 +45,16 @@ interface CorrelationCell {
 
 type MatrixData = Record<string, Record<string, CorrelationCell>>;
 
+interface UnavailableInfo {
+  symbol: string;
+  reason: string; // motivo legível do que falhou nesta atualização
+}
+
+interface StaleInfo {
+  symbol: string;
+  at: Date; // quando a última série real deste símbolo foi obtida
+}
+
 interface PairInsight {
   pair: string;
   value: number;
@@ -69,11 +79,21 @@ function dayKeyUTC(ms: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
-/** Retorna diário (variação % dia-a-dia) a partir dos candles, indexado por dia (UTC). */
+/**
+ * Retorna diário (variação % dia-a-dia) a partir dos candles, indexado por dia (UTC).
+ *
+ * 🔴 2026-12-19: a chave era a data UTC da ABERTURA da vela. Velas diárias de CFD
+ * (US30, US2000, SPX500...) abrem às 21:00-22:00 UTC do dia anterior (meia-noite do
+ * servidor da corretora), enquanto as de cripto (Binance) abrem à meia-noite UTC.
+ * Resultado: o índice de um dia era comparado com o BTC do dia anterior, e a
+ * correlação saía ~zero (medido: US30 x BTC -0,05 com a chave antiga e +0,45 com a
+ * correta, mesmos 84 dias). Agora a vela é atribuída ao dia em que ela majoritariamente
+ * está (abertura + 12h): funciona para qualquer fuso de corretora entre GMT+1 e GMT+5.
+ */
 function computeDailyReturns(candles: { time: number; close: number }[]): Map<string, number> {
   const byDay = new Map<string, number>();
   for (const c of candles) {
-    byDay.set(dayKeyUTC(c.time), c.close); // se houver mais de um candle no mesmo dia, fica o último
+    byDay.set(dayKeyUTC(c.time + 12 * 3_600_000), c.close); // se houver mais de um candle no mesmo dia, fica o último
   }
   const days = Array.from(byDay.keys()).sort();
   const returns = new Map<string, number>();
@@ -140,8 +160,12 @@ export function CorrelationMatrix() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState<AssetCategory | 'ALL'>('ALL');
   const [showAssetPicker, setShowAssetPicker] = useState(false);
-  const [unavailable, setUnavailable] = useState<string[]>([]);
+  const [unavailable, setUnavailable] = useState<UnavailableInfo[]>([]);
+  const [staleSymbols, setStaleSymbols] = useState<StaleInfo[]>([]);
   const requestIdRef = useRef(0);
+  // Última série de retornos REAL obtida por símbolo. Uma falha transitória numa
+  // atualização não apaga o ativo da matriz: usa-se essa série e avisa a hora dela.
+  const lastGoodRef = useRef(new Map<string, { returns: Map<string, number>; at: Date }>());
 
   // Assets disponíveis com filtros (TODOS os 370+ disponíveis!)
   const availableAssets = ALL_ASSETS
@@ -166,10 +190,15 @@ export function CorrelationMatrix() {
     // só 2 lotes em vez de 4), ainda dentro do mesmo limite de concorrência já
     // usado com segurança pela conta MetaAPI compartilhada em outras partes do
     // backend (mapWithConcurrency em /mt5-prices usa o mesmo valor).
-    const CONCURRENCY = 8;
-    const FETCH_TIMEOUT_MS = 10000;
+    // 🔴 2026-12-19: o limite por símbolo era 10s e o servidor leva ~9s por símbolo
+    // (US30/US2000 respondem HTTP 200 em 8-9s, medido). Com 8 buscas em paralelo na
+    // conta MetaAPI compartilhada, estouravam o limite e o ativo sumia da matriz como
+    // "sem dado real", mesmo com o dado existindo. Agora: 45s por símbolo e 4 em voo.
+    const CONCURRENCY = 4;
+    const FETCH_TIMEOUT_MS = 45000;
     const returnsBySymbol = new Map<string, Map<string, number>>();
-    const failed: string[] = [];
+    const failed: UnavailableInfo[] = [];
+    const stale: StaleInfo[] = [];
 
     async function fetchOne(symbol: string) {
       try {
@@ -178,11 +207,26 @@ export function CorrelationMatrix() {
           FETCH_TIMEOUT_MS,
           symbol
         );
-        returnsBySymbol.set(symbol, computeDailyReturns(candles));
+        const returns = computeDailyReturns(candles);
+        returnsBySymbol.set(symbol, returns);
+        lastGoodRef.current.set(symbol, { returns, at: new Date() });
       } catch (error) {
-        const reason = error instanceof BacktestDataUnavailableError ? error.message : String(error);
-        console.warn(`[CorrelationMatrix] ⚠️ Sem dado real para ${symbol}: ${reason}`);
-        failed.push(symbol);
+        const rawReason = error instanceof BacktestDataUnavailableError ? error.message : String(error);
+        console.warn(`[CorrelationMatrix] ⚠️ Sem dado real para ${symbol}: ${rawReason}`);
+        const previous = lastGoodRef.current.get(symbol);
+        if (previous) {
+          returnsBySymbol.set(symbol, previous.returns);
+          stale.push({ symbol, at: previous.at });
+          return;
+        }
+        // Motivo legível: timeout, corretora sem histórico (símbolo possivelmente não
+        // oferecido pela conta) ou a mensagem original.
+        const reason = rawReason.startsWith('Tempo esgotado')
+          ? `demorou mais de ${FETCH_TIMEOUT_MS / 1000}s`
+          : rawReason.includes('após 3 tentativas')
+            ? 'a corretora não devolveu histórico (símbolo pode não ser oferecido nesta conta)'
+            : rawReason;
+        failed.push({ symbol, reason });
       }
     }
 
@@ -219,6 +263,7 @@ export function CorrelationMatrix() {
 
       setMatrixData(newMatrix);
       setUnavailable(failed);
+      setStaleSymbols(stale);
       setLastUpdate(new Date());
       generateInsight(newMatrix, availableSymbols);
     } finally {
@@ -378,7 +423,10 @@ export function CorrelationMatrix() {
             <p className="text-xs text-slate-400">
               {selectedAssets.length} selecionados • {availableAssets.length} filtrados • Atualizado: {lastUpdate.toLocaleTimeString()}
               {unavailable.length > 0 && (
-                <span className="text-rose-400"> • {unavailable.length} sem dado real agora ({unavailable.join(', ')})</span>
+                <span className="text-rose-400"> • {unavailable.length} sem dado real agora ({unavailable.map(u => u.symbol).join(', ')})</span>
+              )}
+              {staleSymbols.length > 0 && (
+                <span className="text-amber-400"> • {staleSymbols.length} com último dado real ({staleSymbols.map(s => `${s.symbol} de ${s.at.toLocaleTimeString()}`).join(', ')})</span>
               )}
             </p>
           </div>
@@ -473,10 +521,10 @@ export function CorrelationMatrix() {
                   <Badge
                     key={symbol}
                     className={`text-white cursor-pointer transition-colors ${
-                      unavailable.includes(symbol) ? 'bg-rose-700/70 hover:bg-rose-600' : 'bg-purple-600 hover:bg-rose-600'
+                      unavailable.some(u => u.symbol === symbol) ? 'bg-rose-700/70 hover:bg-rose-600' : 'bg-purple-600 hover:bg-rose-600'
                     }`}
                     onClick={() => removeAsset(symbol)}
-                    title={unavailable.includes(symbol) ? 'Sem dado histórico real disponível' : undefined}
+                    title={unavailable.find(u => u.symbol === symbol)?.reason}
                   >
                     {symbol} <X className="h-3 w-3 ml-1" />
                   </Badge>
@@ -485,7 +533,7 @@ export function CorrelationMatrix() {
               {unavailable.length > 0 && (
                 <p className="text-[11px] text-rose-400 mt-2 flex items-center gap-1">
                   <AlertTriangle className="h-3 w-3" />
-                  Sem fonte real de dados no momento: {unavailable.join(', ')} — excluídos da matriz (nunca preenchidos com valor sintético).
+                  Sem fonte real de dados no momento: {unavailable.map(u => `${u.symbol} (${u.reason})`).join('; ')} — excluídos da matriz (nunca preenchidos com valor sintético).
                 </p>
               )}
             </div>

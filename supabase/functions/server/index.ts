@@ -359,7 +359,9 @@ async function writeMetaApiRegionCache(accountId: string, candidates: MetaApiReg
 
 async function resolveMetaApiRegionCandidates(token: string, accountId: string): Promise<MetaApiRegionCandidate[]> {
     const cached = await readMetaApiRegionCache(accountId);
-    if (cached && cached.length > 0) return cached;
+    // 2026-12-18 (Cleber: "reconheça primeiro Nova York"): cache cujo topo não está CONNECTED é ignorado e a ordem é
+    // refeita agora pelo provisionamento. Antes, uma lista velha com london no topo ficava valendo até expirar.
+    if (cached && cached.length > 0 && cached[0].connectionStatus === 'CONNECTED') return cached;
 
     try {
         const res = await fetch(`https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/${accountId}`, {
@@ -374,11 +376,16 @@ async function resolveMetaApiRegionCandidates(token: string, accountId: string):
                 ...replicas,
             ].filter((c): c is MetaApiRegionCandidate => !!c.region);
 
-            // CONNECTED primeiro, preservando a ordem relativa entre elas (e entre as não-conectadas).
+            // CONNECTED primeiro; entre as conectadas, Nova York primeiro (região preferida da plataforma, 2026-12-18);
+            // depois as demais, preservando a ordem relativa.
+            const isNy = (r?: string) => (r ?? '').includes('new-york');
             const candidates = [...all].sort((a, b) => {
                 const aConn = a.connectionStatus === 'CONNECTED' ? 0 : 1;
                 const bConn = b.connectionStatus === 'CONNECTED' ? 0 : 1;
-                return aConn - bConn;
+                if (aConn !== bConn) return aConn - bConn;
+                const aNy = isNy(a.region) ? 0 : 1;
+                const bNy = isNy(b.region) ? 0 : 1;
+                return aNy - bNy;
             });
 
             if (candidates.length > 0) {

@@ -5,7 +5,7 @@ import { isShiftStraightenEnabled } from '@/app/lib/drawingPrefs';
 import { init, dispose, getSupportedOverlays, registerOverlay, registerYAxis, registerXAxis, registerIndicator, getSupportedIndicators, OverlayMode } from 'klinecharts';
 import { applyChartType, loadChartTypePrefs, saveChartTypePrefs } from './chart/heikinAshi';
 import { ChartTypeButton, ChartTypePanel } from './chart/ChartTypeMenu';
-import { DrawingLoupe } from './chart/DrawingLoupe';
+import { DrawingLoupe, type LoupeInspect } from './chart/DrawingLoupe';
 import type { KLineData, OverlayTemplate, AxisTemplate, AxisTick } from 'klinecharts';
 
 // getIndicatorClass() existe na tipagem (.d.ts) mas NÃO é exportada pelo bundle
@@ -1860,6 +1860,35 @@ export function ChartView({
   const [selectedSymbol, setSelectedSymbol] = useState(paneMode ? (paneInitialSymbol || 'BTCUSD') : (selectedAsset || 'BTCUSD')); // 🔥 Inicializar com ativo global (pane: o próprio)
   const [assetCategoryFilter, setAssetCategoryFilter] = useState<string>('Todos'); // 🆕 Filtro de categoria
   const [activeTool, setActiveTool] = useState<DrawingTool>('crosshair');
+  // Lupa também ao arrastar o ponto de um desenho já feito (Fibonacci etc.), não só com a ferramenta ativa.
+  const [loupeDragActive, setLoupeDragActive] = useState(false);
+  // Candle real sob o cursor para a lupa: abertura (início do candle), máxima, mínima, fechamento e o preço do cursor,
+  // com a posição de cada nível na tela. Só leitura do dado do gráfico; null fora da área de candles.
+  const inspectCandleForLoupe = useCallback((clientX: number, clientY: number): LoupeInspect | null => {
+    const chart = chartInstanceRef.current;
+    const container = chartContainerRef.current;
+    if (!chart || !container) return null;
+    try {
+      const rect = container.getBoundingClientRect();
+      const conv = chart.convertFromPixel([{ x: clientX - rect.left, y: clientY - rect.top }], { paneId: 'candle_pane' });
+      const pt = (Array.isArray(conv) ? conv[0] : conv) as { dataIndex?: number; value?: number } | undefined;
+      const data = chart.getDataList();
+      const idx = pt?.dataIndex;
+      if (idx == null || idx < 0 || idx >= data.length || pt?.value == null) return null;
+      const k = data[idx];
+      const yOf = (value: number) => {
+        const px = chart.convertToPixel({ dataIndex: idx, value }, { paneId: 'candle_pane' }) as { y?: number };
+        return px?.y == null ? undefined : px.y + rect.top;
+      };
+      return {
+        open: k.open, high: k.high, low: k.low, close: k.close, price: pt.value,
+        decimals: getPrecisionForSymbol(selectedSymbol, k.close),
+        levelY: { open: yOf(k.open), high: yOf(k.high), low: yOf(k.low), close: yOf(k.close) },
+      };
+    } catch {
+      return null;
+    }
+  }, [selectedSymbol]);
   const [orderBlockZones, setOrderBlockZones] = useState<SmcZone[]>([]);
   const [tradingSignal, setTradingSignal] = useState<TradingSignal>({
     type: 'NEUTRAL',
@@ -6423,6 +6452,31 @@ export function ChartView({
         return;
       }
 
+      // 2026-12-17 (Cleber: "quando eu desenho um Fibonacci, se eu clicar no botão direito, ele se apaga").
+      // A klinecharts 9.8 APAGA o desenho no clique direito por padrão (OverlayView._figureMouseRightClickEvent
+      // chama removeInstance quando o onRightClick do overlay não devolve true). Nenhum desenho do app definia
+      // onRightClick, então todo Fibonacci/linha/forma sumia com um clique direito. Aqui todo overlay criado sem
+      // onRightClick próprio recebe um que devolve true: o clique direito nunca apaga. Apagar continua pelo menu
+      // do desenho (Apagar), pela borracha ou pelo Delete. Overlays com onRightClick próprio (ordem pendente) seguem iguais.
+      {
+        const originalCreateOverlay = chart.createOverlay.bind(chart);
+        const keepOnRightClick = (v: any) => {
+          if (typeof v === 'string') return { name: v, onRightClick: () => true };
+          if (!v || typeof v !== 'object') return v;
+          const out = v.onRightClick == null ? { ...v, onRightClick: () => true } : { ...v };
+          // Lupa durante o arraste de um ponto de desenho do usuário (encadeia o handler original, se houver).
+          if (v.groupId === USER_DRAWINGS_GROUP) {
+            const origStart = v.onPressedMoveStart;
+            const origEnd = v.onPressedMoveEnd;
+            out.onPressedMoveStart = (ev: any) => { setLoupeDragActive(true); return origStart?.(ev) ?? false; };
+            out.onPressedMoveEnd = (ev: any) => { setLoupeDragActive(false); return origEnd?.(ev) ?? false; };
+          }
+          return out;
+        };
+        (chart as any).createOverlay = (value: any, paneId?: string) =>
+          originalCreateOverlay(Array.isArray(value) ? value.map(keepOnRightClick) : keepOnRightClick(value), paneId);
+      }
+
       console.log('[ChartView] ✅ Chart object created successfully:', chart);
       // 📱 2026-12-04: no celular a folga à direita do último candle (default ~80px) somada ao eixo virava uma faixa
       // vazia; deixa só um respiro curto para o candle em formação.
@@ -9038,6 +9092,8 @@ export function ChartView({
             <DrawingLoupe
               targetRef={chartContainerRef}
               enabled={!['crosshair', 'eraser', 'presentation'].includes(activeTool as string)}
+              forceVisible={loupeDragActive}
+              inspect={inspectCandleForLoupe}
             />
             {/* Chart Container */}
             <div

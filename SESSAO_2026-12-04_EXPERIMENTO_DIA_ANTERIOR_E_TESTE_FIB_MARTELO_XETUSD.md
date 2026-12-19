@@ -80,3 +80,25 @@ Dois bugs meus corrigidos antes do resultado final: custo com sinal invertido no
 não repete o efeito. Operado com stop colado no pavio, perde (custo/ruído). Se entrar: stop com folga abaixo de
 1355 e tamanho menor. Limites: detecção automática de pivôs/Fibonacci pode não bater com os níveis do Cleber;
 várias variações testadas (risco de falso positivo).
+
+## 5. Commits e push (madrugada 05/12)
+- `33d503d19` — código do experimento do dia anterior (`prevDayRange.ts`, `tools.ts`, seção 14 do método).
+- `71cccae86` — este .md, aviso no CLAUDE.md e scripts do teste em `research/experiments/2026-12-04-fib100-618-martelo/`.
+- Ambos enviados com `git push` para `dev`.
+
+## 6. Tamanho 1,75x no fim de semana (05/12)
+Pedido do Cleber: no modo fim de semana, operar 75% a mais de contratos (1 BTC -> 1,75 BTC).
+- **`src/config.ts`:** `mt5LotMultiplier` virou getter. Base `MT5_LOT_MULTIPLIER` (2,7 no `.env`) vezes
+  `MT5_LOT_MULTIPLIER_WEEKEND_FACTOR` (padrão 1,75) quando `isWeekendMode()` (sexta 22h UTC a domingo 23h UTC).
+  No fim de semana = **4,725**; em dia útil volta sozinho para 2,7. Conferido ao vivo: `isWeekendMode() = true`,
+  multiplicador 4,725.
+- Os tetos de risco por trade, lote e exposição já escalam por esse multiplicador, então sobem 75% juntos
+  (senão cortariam o lote de volta). **Perda por stop também fica ~75% maior.**
+- Rollback: `MT5_LOT_MULTIPLIER_WEEKEND_FACTOR=1` no `.env` + restart.
+- `tsc` sem erro em `config.ts`/`tools.ts`. Motor reiniciado com aprovação do Cleber (1 processo, PID 35538).
+- Pendente: ver a 1ª entrada com o lote novo no log.
+
+Commit pendente:
+```bash
+cd llm-active-brain && git add src/config.ts && git commit -m "llm-brain: fim de semana opera 1,75x o tamanho (MT5_LOT_MULTIPLIER_WEEKEND_FACTOR)"
+```

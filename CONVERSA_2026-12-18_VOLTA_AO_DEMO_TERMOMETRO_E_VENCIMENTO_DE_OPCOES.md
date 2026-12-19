@@ -35,16 +35,6 @@ mostrava "Termômetro de Risco 100,38% / 5,00% — NEGOCIAÇÃO BLOQUEADA PELO G
      em que direção; notícia sozinha não é gatilho.
    - Testado: 18/12/2026 → aviso trimestral; 11/12 → nada; 15/01/2027 → aviso mensal. `tsc` sem erro em `src/`.
 
-## Estado ao fim
-- Commit entregue ao Cleber (não rodado por mim):
-  `git add src/app/hooks/useApexLogic.ts llm-active-brain/src/marketBriefing.ts && git commit ...` + `git push origin dev`.
-- Cleber reiniciou a IA pelo painel às 09:47 BRT (processo novo). Conferência do 1º ciclo pós-reinício em andamento.
-
-## Pendente
-- Confirmar no log que o aviso de vencimento aparece e que o `log_thought` passa a citar as manchetes.
-- Confirmar na tela (após push) que o termômetro volta a 0% com US$141,60 sem posição.
-- US30 fora da cesta do motor; BTCUSD SHORT de 16/12 órfão no banco.
-
 ## Velocidade do ciclo (pedido do Cleber: "quase inexistente")
 Medido no log do llama-server (`/opt/homebrew/var/log/ollama.log`), M2 Pro 16 GB, `qwen35-trading-48k` (4,7B Q4):
 - Leitura do texto: ~250-330 tokens/s. Escrita/raciocínio: ~10-15 tokens/s; cada passo escreve 200-2.800 tokens.
@@ -58,3 +48,37 @@ Feito: `warmStaticPrefix()` em `agent.ts` — antes do 1º passo de cada ciclo m
 saída, criando o checkpoint. Esperado: início de ciclo de 80-110 s para ~10-15 s (a confirmar no log após reinício).
 Desliga com `MT5_LLM_PREFIX_WARMUP=false`. Próximos: evitar reescrever o histórico no meio do ciclo; enxugar o começo
 fixo (51 mil caracteres de instruções + 24 mil do método + 10 mil de ferramentas); arquitetura "código vigia, IA aprova".
+- Warm-up: só `warmStaticPrefix()` (função nova) e a chamada dela antes do loop de iterações em `runAgentInner`.
+  Ainda NÃO testado rodando (evitei mandar pedido ao modelo com a IA operando). `tsc` sem erro em `src/`.
+
+## Opções discutidas para chegar perto de "instantâneo" (estimativas, não medidas)
+| Caminho | Por passo | Ciclo inteiro | Observação |
+|---|---|---|---|
+| Hoje | 60-90 s | 10-20 min | — |
+| Releitura evitada + texto enxuto | 10-20 s | 1-2 min | nenhuma regra muda |
+| Modelo na nuvem (NVIDIA) | 3-8 s | 20-60 s | instável nas semanas passadas |
+| Código vigia, IA só aprova | entrada < 1 s | IA roda em segundo plano | mudança de arquitetura; a IA deixa "armado" o que pode, o código executa na hora |
+Ordem combinada com o Cleber: 1º releitura + texto enxuto (começado, ver acima); depois desenhar juntos o "código vigia, IA aprova".
+Enxugar o texto fixo mexe no texto das regras: mostrar ao Cleber o que sai antes de cortar.
+
+## Estado ao fim
+- Commits entregues ao Cleber (nenhum rodado por mim):
+  1. `git add src/app/hooks/useApexLogic.ts llm-active-brain/src/marketBriefing.ts && git commit ...` + `git push origin dev`
+     (termômetro + aviso de vencimento + leitura obrigatória das notícias).
+  2. `git add llm-active-brain/src/agent.ts CONVERSA_2026-12-18_...md && git commit ...` (warm-up do começo fixo).
+- Cleber reiniciou a IA pelo painel às 09:47 BRT com o aviso de vencimento/notícias (mudança 1). O 1º passo desse
+  ciclo levou 2 min 8 s, 81 s só relendo o texto (confirma o diagnóstico). Até 09:55 o ciclo só tinha listado posições,
+  sem raciocínio escrito ainda.
+- O warm-up (mudança 2) só vale depois de novo reinício pelo painel.
+
+## Pendente
+- Depois do próximo reinício: medir o 1º passo do ciclo no log do llama-server (esperado `cached` ~24 mil e 10-15 s de
+  leitura) e conferir se o `log_thought` cita o vencimento de opções e as manchetes.
+- Confirmar na tela (após push) que o termômetro volta a 0% com US$141,60 sem posição.
+- Próximo passo de velocidade: evitar reescrever o histórico no meio do ciclo; proposta de texto enxuto para o Cleber aprovar.
+- US30 fora da cesta do motor; BTCUSD SHORT de 16/12 órfão no banco.
+
+## Como medir (script usado)
+Recortar o fim de `/opt/homebrew/var/log/ollama.log` e, por pedido, ler: `task.n_tokens` (tamanho do texto),
+1º `cached n_tokens` (quanto foi reaproveitado), último `prompt processing ... t =` (tempo relendo), último `n_gen`/`tg`
+(tokens escritos e velocidade) e a linha `[GIN] ... chat/completions` (tempo total).
