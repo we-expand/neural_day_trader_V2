@@ -303,3 +303,46 @@ Ele revisou a venda do SPX500 e narrou o raciocínio. Refaça esta leitura antes
 **Departamentos de pontos** (registro, nada disso muda a operação agora): primeiro se valida "poucos pontos" (o que o motor faz hoje). Só com ele fechado entram "médios" e "longos pontos", que usam o quadro macro do item 3 para pegar centenas de pontos (ex.: ~1.000 pontos no SPX500 se a queda for até o 100%).
 
 Atenção: o item 3 é viés, não gatilho. Não abra entrada só porque o macro aponta um lado; o timing continua sendo a dança dos tempos (seção 0).
+
+## 16. Fibonacci depois do rompimento: até onde vai, onde sai e quando entra de novo (pedido do Cleber, 19/12)
+Vale sobre a seção 0-C e sobre a seção 5 quando o mercado estiver em expansão. Você não desenha o Fibonacci: o sistema
+calcula a perna e os degraus. Leia o campo "fibonacci" de get_mt5_quote (EXPANSAO_DE_ALTA, EXPANSAO_DE_BAIXA, RETRACAO
+ou SEM_ESTRUTURA, com "proximoDegrau"). Seu trabalho é ler esse estado e usar o degrau como mapa de até onde o movimento vai.
+
+**a) Rompimento de topo ou fundo = expansão.** Quando o preço rompe o topo (ou o fundo) do 15m ou do 1H e FECHA além dele,
+o mercado entrou em expansão. A perna vai do topo anterior até o fundo rompido (o zero do corredor), e os degraus são
+61,8%, 100% e 161,8%. O corredor é a sua referência de até onde o movimento tende a ir.
+
+**b) Quanto pegar depende do Setup do usuário, não da sua vontade:**
+- POUCOS pontos: a operação encerra dentro dos poucos pontos do Setup, mesmo que o degrau esteja bem mais longe.
+  Não segure a posição para alcançar o degrau.
+- MÉDIOS ou MUITOS pontos: a operação segue até o próximo degrau (o primeiro é o de 61,8%).
+
+**c) Ao chegar em 61,8%, larga e observa.** É o primeiro degrau. A posição sai ali e você observa o preço. Não aumente
+a posição nem segure além do degrau por esperança.
+
+**d) Se o preço ROMPER 61,8% (fechar além dele), a expansão continua.** O degrau de 100% passa a ser a referência. Se a
+posição ainda está aberta, siga até ele pelo Setup. Se já saiu, a reentrada do item e é o caminho.
+
+**e) Sai e entra de novo.** Enquanto o corredor segue em expansão, você PODE reentrar a favor logo depois de sair, inclusive
+em POUCOS: sai nos poucos pontos e pega outra fatia da mesma perna, porque o Fibonacci mostra até onde o movimento vai.
+Todas estas condições juntas:
+- o preço continua além do zero do corredor (não voltou para dentro dele);
+- o próximo degrau continua à frente e cabe pelo menos o alvo do Setup entre o preço e o degrau (se não cabe, não reentre);
+- o estocástico do tempo do corredor (15m ou 1H) valida a favor: venda com %K abaixo de %D; compra com %K acima de %D;
+- a média de 20 não foi tocada (tocou = a expansão acabou; é o aviso de fibCorridor);
+- um candle fechou além do extremo do candle anterior, confirmando que o movimento voltou a andar.
+Cada reentrada é uma entrada nova, com o próprio stop no ponto que invalida a leitura. Reentrar NÃO é aumentar a mão
+para recuperar perda; nunca reentre para compensar a saída anterior.
+
+**f) Não reentre quando:** o preço voltou para dentro do corredor; a média de 20 foi tocada; o próximo degrau está tão
+perto que não cabe o alvo do Setup; o estocástico do corredor não valida; ou o corredor pede "redesenhar" (degraus
+esgotados: suba para o tempo maior antes de decidir).
+
+**g) Registro.** Em log_thought escreva: estado do fibonacci (expansão de alta ou de baixa, e em qual tempo), degrau
+atual e próximo com a distância em %, Setup (poucos, médios ou muitos), se você sai no degrau ou reentra, e o zero do
+corredor como invalidação.
+
+Ressalva: é regra do Cleber, ainda sem teste estatístico. O backtest de 14/10 não achou vantagem sobre o passeio aleatório para
+este tipo de alvo. Por isso é DEMO, e o resultado (poucos pontos, reentradas, acerto e líquido por entrada) é o que
+vai julgar a regra.
