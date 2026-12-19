@@ -1558,6 +1558,9 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
 
     fitMessagesToContextBudget(messages, toolsCharsForCycle, config.llmMaxTokens, cycle, iteration);
 
+    // Medição de latência por iteração (pedido do Cleber: "análise lenta"). Sem
+    // isto o log não tinha tempo nenhum e cada otimização era chute. Só log.
+    const tLlmStart = Date.now();
     const response = await withSpan(
       "llm.decision",
       {
@@ -1645,6 +1648,11 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
     );
 
     const message = response.choices[0].message;
+    console.log(
+      `[latencia] ciclo ${cycle} iter ${iteration}: modelo ${((Date.now() - tLlmStart) / 1000).toFixed(1)} s | ` +
+        `prompt ${response.usage?.prompt_tokens ?? "?"} tok | saida ${response.usage?.completion_tokens ?? "?"} tok | ` +
+        `ferramentas: ${(message.tool_calls ?? []).map((c) => (c.type === "function" ? c.function.name : "?")).join(",") || "nenhuma"}`,
+    );
 
     // O gpt-oss as vezes vaza tokens internos de formatacao (ex:
     // "check_balance<|channel|>commentary") grudados no nome da tool. Corta
@@ -1725,6 +1733,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
       }
 
       console.log(`  -> chamando ferramenta: ${name}(${JSON.stringify(input)})`);
+      const tToolStart = Date.now();
       let result: unknown;
       try {
         result = await withSpan(
@@ -1750,7 +1759,7 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
         // poder ver o erro e decidir o que fazer a seguir.
         result = { error: err instanceof Error ? err.message : String(err) };
       }
-      console.log(`     resultado: ${JSON.stringify(result)}`);
+      console.log(`     resultado (${Date.now() - tToolStart} ms): ${JSON.stringify(result)}`);
 
       appendLedger({
         timestamp: new Date().toISOString(),
