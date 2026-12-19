@@ -280,8 +280,9 @@ relação ao meio de ontem, quão perto está da máxima e da mínima de ontem, 
   e a máxima de ontem é o alvo natural; na venda, o meio é a resistência e a mínima de ontem é o alvo. Acima da máxima
   ou abaixo da mínima de ontem, o dia anterior foi rompido: só siga se o rompimento fechou fora e respeite os topos e
   fundos recentes.
-- O código não bloqueia por esta régua (o veto DIA_ANTERIOR_MEIO saiu do código em 15/12, commit e6568cd8d). Quem
-  aplica a régua é você: se ela proíbe o lado, não entre, mesmo com a dança (seção 0) dando o lado contrário.
+- No fim de semana, o código também veta: se a régua proíbe o lado, open_position recusa, mesmo com a dança (seção 0)
+  dando o lado contrário. Você deve aplicar a régua antes de chamar open_position, para não bater no veto. Veto de teste,
+  o Cleber vai observar o resultado (19/12).
 - O resto do método (estocástico, MACD, médias, velas, stop e gestão) continua igual: a régua escolhe o lado permitido,
   a dança escolhe o momento.
 - "Colado" é julgamento seu, sem número fixo. Se o preço estiver na faixa de cima ou de baixo do dia anterior e você

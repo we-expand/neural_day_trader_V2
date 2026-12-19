@@ -44,7 +44,7 @@ function utcDay(ts: number): string {
   return new Date(ts < 1e12 ? ts * 1000 : ts).toISOString().slice(0, 10);
 }
 
-export function computeMacroDay(candles: OhlcCandle[] | null): MacroDay | null {
+export function computeMacroDay(candles: OhlcCandle[] | null, lastOverride?: number): MacroDay | null {
   if (!candles || candles.length < 24) return null;
   const byDay = new Map<string, { open: number; high: number; low: number; close: number }>();
   for (const c of candles) {
@@ -64,7 +64,7 @@ export function computeMacroDay(candles: OhlcCandle[] | null): MacroDay | null {
   if (!prevDate) return null;
   const prev = byDay.get(prevDate)!;
   const prevMid = (prev.high + prev.low) / 2;
-  const last = candles[candles.length - 1].close;
+  const last = lastOverride != null && lastOverride > 0 ? lastOverride : candles[candles.length - 1].close;
   if (!(last > 0)) return null;
   const t = byDay.get(today) ?? null;
   const posInTodayRangePct = t && t.high > t.low ? ((last - t.low) / (t.high - t.low)) * 100 : null;

@@ -22,7 +22,7 @@ import { isTradeDisabledError, markSymbolTradeDisabled, symbolTradeDisabledRemai
 import { playPositionOpenSound } from "./positionSound.js";
 import { ensureFreshNews, lastNewsReadAgeMs } from "./news.js";
 import { isExternalManualPosition } from "./neuralBridge.js";
-import { ensureFreshMarketBriefing, marketBreadth } from "./marketBriefing.js";
+import { ensureFreshMarketBriefing, marketBreadth, computeMacroDay } from "./marketBriefing.js";
 
 // 2026-12-17 (Cleber): toda vez que a IA liga, ela tem que ler notícia antes de abrir qualquer posição.
 // Leitura válida nos últimos 15 min (o agente busca a cada ciclo; sem leitura = sem entrada).
@@ -1890,6 +1890,44 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // flutuante (list_open_positions) e o fechamento (enforceMt5Stops...)
       // ja nascem descontando o spread automaticamente.
       const fillPrice = side === "LONG" ? quote.ask : quote.bid;
+      // 2026-12-19 (Cleber: "pode botar como veto de final de semana, vamos testar"): régua do dia anterior
+      // (METODO_OPERACIONAL seção 14) como VETO só no fim de semana. Dia UTC, mesmo cálculo do briefing (computeMacroDay).
+      //  - preço abaixo do meio de ontem: sem LONG (mercado vendedor). Preço no meio ou acima: sem SHORT (comprador).
+      //  - preço colado na máxima de ontem (faixa de cima): sem LONG. Colado na mínima (faixa de baixo): sem SHORT.
+      //  - fora do range de ontem (rompeu): a faixa de borda não veta; o meio continua valendo.
+      // Faixa de borda = MT5_WEEKEND_DAY_RANGE_EDGE_PCT% do range de ontem (default 20, julgamento inicial, a testar).
+      // Rollback: MT5_WEEKEND_DAY_RANGE_VETO=false. Sem dia anterior real = recusa (nunca fabrica régua).
+      if (isWeekendMode() && process.env.MT5_WEEKEND_DAY_RANGE_VETO !== "false") {
+        const candles1hDay = await getDeepCandles(symbol, "1H", 96);
+        const macroDay = computeMacroDay(candles1hDay, quote.price);
+        if (!macroDay) {
+          return {
+            error: `BLOQUEADO (régua do dia anterior, fim de semana): sem máxima/mínima de ontem reais para ${symbol} agora. ` +
+              `Posição NÃO aberta (nunca decido sem a régua).`,
+          };
+        }
+        const edgePct = Number(process.env.MT5_WEEKEND_DAY_RANGE_EDGE_PCT ?? 20);
+        const edgeAbs = (macroDay.prevHigh - macroDay.prevLow) * (Number.isFinite(edgePct) ? edgePct : 20) / 100;
+        const p = quote.price;
+        const insideRange = p >= macroDay.prevLow && p <= macroDay.prevHigh;
+        let dayRuleBlock: string | null = null;
+        if (side === "LONG" && p < macroDay.prevMid) {
+          dayRuleBlock = `preço ${p} está ABAIXO do meio de ontem (${macroDay.prevMid.toFixed(4)}): mercado vendedor, só SHORT`;
+        } else if (side === "SHORT" && p >= macroDay.prevMid) {
+          dayRuleBlock = `preço ${p} está ACIMA do meio de ontem (${macroDay.prevMid.toFixed(4)}): mercado comprador, só LONG`;
+        } else if (insideRange && side === "LONG" && p >= macroDay.prevHigh - edgeAbs) {
+          dayRuleBlock = `preço ${p} está COLADO NA MÁXIMA de ontem (${macroDay.prevHigh}): não compro mais aqui`;
+        } else if (insideRange && side === "SHORT" && p <= macroDay.prevLow + edgeAbs) {
+          dayRuleBlock = `preço ${p} está COLADO NA MÍNIMA de ontem (${macroDay.prevLow}): não vendo mais aqui`;
+        }
+        if (dayRuleBlock) {
+          console.log(`[VETO-REGUA-DIA-ANTERIOR] ${symbol} ${side}: ${dayRuleBlock}`);
+          return {
+            error: `BLOQUEADO (régua do dia anterior, fim de semana): ${dayRuleBlock}. ` +
+              `Máxima ${macroDay.prevHigh} / meio ${macroDay.prevMid.toFixed(4)} / mínima ${macroDay.prevLow} de ${macroDay.prevDate}. Posição NÃO aberta.`,
+          };
+        }
+      }
       // 🔴 2026-08-29 (otimizacao pos-conversa sobre Rotter/Pulcini/Antunes):
       // os 3 sao scalpers de order flow -- este sistema nao tem book de
       // ofertas, entao nao da pra imitar a tecnica de verdade. O que da pra
