@@ -15,6 +15,10 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-19] IA ~22h sem entradas: um timeout de 15s numa leitura desarmava a execução real até reiniciar; leituras não desarmam mais, ordens continuam desarmando (`61de5f5b3`, motor reiniciado 19:03). Testado só com corretora simulada; falta observar no real.** Detalhe: [SESSAO_2026-12-19_DISJUNTOR_DA_CONTA_REAL_E_IA_SEM_ENTRADAS.md](SESSAO_2026-12-19_DISJUNTOR_DA_CONTA_REAL_E_IA_SEM_ENTRADAS.md).
+
+**[2026-12-19] Régua do dia anterior (máxima/meio/mínima de ontem) agora é orientação no método (seção 14) e veto de `open_position` só no fim de semana, para testar (`MT5_WEEKEND_DAY_RANGE_VETO=false` desliga). Motor reiniciado pelo Cleber no fim da tarde de 19/12, primeiro ciclo recusado pelo R:R, veto ainda não disparou. Commit pendente; dia UTC ou Brasília e faixa de 20% de "colado" a definir.** Detalhe: [SESSAO_2026-12-19_REGUA_DIA_ANTERIOR_VETO_FIM_DE_SEMANA.md](SESSAO_2026-12-19_REGUA_DIA_ANTERIOR_VETO_FIM_DE_SEMANA.md).
+
 **[2026-12-16] Latência MetaAPI→plataforma: baseline mediana 540 ms, p90 1,9 s. Commit `344a5970e` (relay: cotação por tick, BTC via Binance trade+bookTicker, log de latência a cada 60s). Testado com intervalo 0: a perna MetaAPI piorou (p50 ~933 ms), então o relay voltou ao intervalo padrão da conta (`RELAY_QUOTE_INTERVAL_MS=-1` no `streaming-relay/.env`) e foi reiniciado. O ganho que fica é o BTC (Binance→relay p50 ~156 ms, antes ~1 s). Medir de novo com `node streaming-relay/scripts/latency-probe.cjs 120000`. Causa da perna MetaAPI ainda não fechada.** Arquivo: `streaming-relay/src/index.ts`. Detalhe: [CONVERSA_2026-12-16_LATENCIA_RELAY_GATE_DRAWDOWN_E_REANCORAGEM.md](CONVERSA_2026-12-16_LATENCIA_RELAY_GATE_DRAWDOWN_E_REANCORAGEM.md).
 
 **[2026-12-10, 10:33] Entrada agora exige MACD do 1H e 5m fora do extremo (vendeu US30 no fundo, −US$15,51); candles incompletos e mola do gráfico consertados (`31b524c3d`), motor reiniciado; falta conferir na tela, stop pulado por salto de preço segue em aberto.** Detalhe: [SESSAO_2026-12-10_CANDLES_PICOTADOS_MOLA_E_MACD_1H_NA_ENTRADA.md](SESSAO_2026-12-10_CANDLES_PICOTADOS_MOLA_E_MACD_1H_NA_ENTRADA.md).

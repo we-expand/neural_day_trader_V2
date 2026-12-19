@@ -43,8 +43,19 @@ Cleber: a LLM não está abrindo posição por ser restritiva pelos princípios,
 - `tsc --noEmit`: 0 erros em `src/`.
 - **Pendente:** reiniciar o motor para valer (as 4 posições já abertas seguem com stop/alvo atuais; o teto não as altera); commit.
 
-## Comandos de commit
-```bash
-git add llm-active-brain/src/tools.ts llm-active-brain/METODO_OPERACIONAL.md CONVERSA_2026-12-18_DEMO_SEM_TRAVAS_E_TETO_DE_RISCO.md
-git commit -m "fix(motor/demo): DEMO sem travas de julgamento, com R:R minimo 1:1 e teto de US\$7 por operacao; modoConta na cotacao"
-```
+## Commits
+- O código desta sessão já foi commitado pela outra sessão que trabalhava na mesma pasta: `8a1948980` (DEMO sem travas, R:R 1:1, teto US$ 7, `modoConta`) e `2b567d893` (real segue o DEMO no treino).
+- `MT5_HARD_RISK_USD=7` fica no `.env` (não versionado).
+
+## 7. Reinício com as duas regras e decisão sobre o real
+- 14:22: motor reiniciado com R:R 1:1 e teto de US$ 7 (PID 46683). 14:31: outra sessão commitou (`8a1948980`, `2b567d893`) e reiniciou de novo (PID 50025); as duas regras seguem no código.
+- Resultado das ~3h sem as duas regras (abertas 11:04–11:52): SOLUSD −9,13, EURUSD −0,37, SPX500 +6,71, XAGUSD −15,45, XETUSD −14,13 (stop em 1 min 23 s); NAS100 aberta. Líquido das fechadas: −US$ 32,37.
+- `2b567d893` criou `MT5_LIVE_SAME_AS_DEMO` (ligada por padrão): durante o treino a conta real segue as regras do DEMO. **Cleber confirmou: SIM.**
+- Memória atualizada (`feedback_demo_sem_travas.md`): DEMO e real (durante o treino) sem travas de julgamento; só R:R 1:1, teto de US$ 7, limites do Setup e feed travado.
+
+## 8. Pendências
+- Confirmar no log a primeira entrada sob as duas regras (tamanho dentro de US$ 7, R:R ≥ 1:1, ou recusa `[TETO-PERDA]`). Vigia ligada no PID 50025.
+- Com a Infinox conectada, o motor opera dinheiro real com essas mesmas regras.
+- Feed do SOLUSD repetiu preço 3× às 11:04 (aviso de feed travado), observar.
+- Ciclos lentos (~10 min) porque a parte fixa do prompt passa do orçamento; outra sessão está atacando.
+- Cuidado com duas sessões reiniciando o motor na mesma pasta: o `restart.sh` apaga o log; a segunda reinicialização (14:31) levou 9 min de log sem cópia.
