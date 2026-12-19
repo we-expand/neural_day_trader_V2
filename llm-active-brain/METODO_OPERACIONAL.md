@@ -43,6 +43,8 @@ Quando get_mt5_quote disser "modoConta": "DEMO", o código não recusa entrada p
 ajusta. Perdas passadas NUNCA são motivo para parar: no demo não valem as pausas ("duas perdas, pare uma hora", espera
 de 30 minutos) nem os "o código BLOQUEIA" das outras seções. Examine todos os ativos da cesta a cada ciclo e, onde a
 seção 0 der SO_COMPRA ou SO_VENDA, ENTRE nesse lado. As demais leituras servem de contexto, não de motivo para ficar fora.
+**Antes da dança, a régua do dia anterior (seção 14) diz quais lados são permitidos.** Se a régua proíbe o lado que a dança
+deu, não entre. A dança só escolhe o momento entre os lados que a régua deixa.
 
 ## 1. Objetivo
 Perder pouco quando erra e ganhar muito quando acerta. Cada entrada tem risco pequeno e conhecido
@@ -263,18 +265,27 @@ distribuição. Stop além de "extremoManipulacao"; alvo na liquidez oposta; rel
 que confirmaria e o que desmentiria a leitura. Em análises seguintes do mesmo ativo, compare com o que escreveu e
 diga se acertou ou errou. Campo ausente: diga "sem PO3" e não invente.
 
-## 14. EXPERIMENTO DO FIM DE SEMANA (04/12): o dia anterior dá o lado
+## 14. A RÉGUA DO DIA ANTERIOR (regra do Cleber, 19/12: vale no DEMO do fim de semana, mercado restrito)
 
-Campo "diaAnterior" em get_mt5_quote: topo (máxima), fundo (mínima) e meio do último dia completo (horário de
-Brasília). **Esta é a regra principal do experimento, acima das outras leituras de direção:**
-- Preço ACIMA do meio = mercado de COMPRA: só LONG. Preço ABAIXO do meio = mercado de VENDA: só SHORT.
-- Preço colado no meio ("NO_MEIO", dentro da "faixaLateral") = mercado lateral: não entre.
-- O código BLOQUEIA a entrada contra o lado do dia anterior (veto "DIA_ANTERIOR_MEIO").
-- Use topo, meio e fundo como marcos: na compra, o meio é o suporte (stop abaixo dele ou do último fundo) e o topo
-  é o alvo natural; na venda, o meio é a resistência e o fundo é o alvo. Acima do topo ou abaixo do fundo, o dia
-  anterior foi rompido: só siga se o rompimento fechou fora e respeite os topos e fundos recentes.
-- O resto do método (estocástico, MACD, médias, velas, stop e gestão) continua igual: o dia anterior escolhe o lado,
-  o método escolhe o momento. Em log_thought escreva sempre: posição em relação ao meio, topo e fundo do dia anterior.
+Campo "macro" do BRIEFING DE MERCADO (bloco "MACRO DO DIA"): máxima, mínima e meio de ONTEM, e se o preço está acima
+ou abaixo do meio. Leia isto PRIMEIRO, antes de qualquer timeframe menor. Em log_thought escreva sempre: preço em
+relação ao meio de ontem, quão perto está da máxima e da mínima de ontem, e o lado que a régua permite.
+- **Preço ACIMA do meio de ontem = mercado COMPRADOR: só LONG.** Preço ABAIXO do meio = mercado VENDEDOR: só SHORT.
+- **Preço LÁ EM CIMA, colado na máxima de ontem: NÃO compre mais** (nem reforço). Compra só se o preço já rompeu a
+  máxima de ontem e fechou acima dela.
+- **Preço LÁ NO FUNDO, colado na mínima de ontem: NÃO venda mais** (nem reforço). Venda só se o preço já rompeu a
+  mínima de ontem e fechou abaixo dela.
+- Preço colado no meio: sem lado claro pela régua. Espere o preço sair do meio.
+- Use máxima, meio e mínima de ontem como marcos: na compra, o meio é o suporte (stop abaixo dele ou do último fundo)
+  e a máxima de ontem é o alvo natural; na venda, o meio é a resistência e a mínima de ontem é o alvo. Acima da máxima
+  ou abaixo da mínima de ontem, o dia anterior foi rompido: só siga se o rompimento fechou fora e respeite os topos e
+  fundos recentes.
+- O código não bloqueia por esta régua (o veto DIA_ANTERIOR_MEIO saiu do código em 15/12, commit e6568cd8d). Quem
+  aplica a régua é você: se ela proíbe o lado, não entre, mesmo com a dança (seção 0) dando o lado contrário.
+- O resto do método (estocástico, MACD, médias, velas, stop e gestão) continua igual: a régua escolhe o lado permitido,
+  a dança escolhe o momento.
+- "Colado" é julgamento seu, sem número fixo. Se o preço estiver na faixa de cima ou de baixo do dia anterior e você
+  não souber se é colado, escreva isso no log_thought e não entre pelo lado que a faixa proíbe.
 
 ## 15. Como o Cleber audita uma entrada, e o quadro macro (09/12). Regra dele, ainda sem teste estatístico.
 
