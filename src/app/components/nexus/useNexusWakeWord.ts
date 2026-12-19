@@ -180,5 +180,17 @@ export function useNexusWakeWord(params: { enabled: boolean; isSpeaking: boolean
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, isSpeaking]);
 
+  // Desmontagem (sair da tela de voz ou trocar de aba do AI Trader): para a
+  // escuta de vez. Sem isto, o efeito acima só cancela o timer quando está
+  // ouvindo, o reconhecimento continua vivo e o `onend` o reinicia para
+  // sempre — o microfone ficava ocupado no navegador mesmo fora do NEXUS.
+  useEffect(() => {
+    return () => {
+      shouldRunRef.current = false;
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+    };
+  }, []);
+
   return { micState, stopRecognition };
 }
