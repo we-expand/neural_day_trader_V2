@@ -21,7 +21,7 @@ import { startMarketWatcher } from "./watcher.js";
 import { startDeskOutcomeJob } from "./deskStore.js";
 import { hasPendingTrigger, runExclusive, takeTrigger } from "./llmQueue.js";
 import { initTuning, refreshTuning } from "./tuning.js";
-import { isLiveExecutionActive, getLivePositions, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { isLiveExecutionActive, getLivePositions, setLivePositionsUnreadable } from "./liveExecution.js";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -210,7 +210,10 @@ async function liveReconcileTick(): Promise<void> {
       // martelar a conta MetaAPI compartilhada.
       // 2026-12-17 (decisão do Cleber): posição aberta direto no MT5 NÃO é adotada nem gerenciada pela IA.
       // Sem posição da IA no banco, não há o que reconciliar -- nenhuma leitura da corretora nesse caso.
-      if (expectedLive.length === 0) continue;
+      if (expectedLive.length === 0) {
+        setLivePositionsUnreadable(session.userId, false);
+        continue;
+      }
 
       let real: Awaited<ReturnType<typeof getLivePositions>>;
       try {
@@ -224,10 +227,11 @@ async function liveReconcileTick(): Promise<void> {
         // Falha de LEITURA (ex: 504 transitorio) -- nao sabemos o estado real,
         // entao NAO fechamos nada por seguranca (fail-closed pra fechamento
         // tambem: melhor continuar achando que esta aberto do que fechar
-        // errado). O circuit breaker aqui e apropriado -- protege ORDEM NOVA
-        // enquanto o estado real e desconhecido.
-        tripLiveCircuitBreaker(
-          `Falha ao buscar posicoes reais pra reconciliacao (sessao ${session.sessionId}): ${err instanceof Error ? err.message : err}`
+        // errado). 2026-12-19: segura ORDEM NOVA so ate a proxima leitura boa,
+        // em vez de desarmar o breaker ate restart manual.
+        setLivePositionsUnreadable(session.userId, true);
+        console.warn(
+          `[live-reconcile] Ordem nova em espera. Falha ao buscar posicoes reais pra reconciliacao (sessao ${session.sessionId}): ${err instanceof Error ? err.message : err}`
         );
         continue;
       }

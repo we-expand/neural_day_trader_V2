@@ -194,7 +194,16 @@ interface BrokerExecuteResult {
   [key: string]: unknown;
 }
 
-async function callBrokerExecute(userId: string, body: Record<string, unknown>): Promise<BrokerExecuteResult> {
+// 2026-12-19 (aprovado pelo Cleber): um unico timeout de 15s numa LEITURA desarmou a execucao real por ~22h (184 entradas
+// recusadas). Leitura (saldo, posicoes) que demora nao deixa ordem em estado desconhecido: tenta de novo e so falha.
+// ORDEM (abrir, fechar, mover stop) e a CONFERENCIA logo depois dela continuam desarmando o breaker.
+type BrokerCallKind = "ordem" | "leitura";
+
+async function callBrokerExecute(
+  userId: string,
+  body: Record<string, unknown>,
+  kind: BrokerCallKind = "ordem",
+): Promise<BrokerExecuteResult> {
   try {
     const jwt = await getLiveUserJwt(userId);
     const res = await fetch(`${config.neuralSupabaseUrl}/functions/v1/server/broker/execute`, {
@@ -217,9 +226,21 @@ async function callBrokerExecute(userId: string, body: Record<string, unknown>):
     return { success: true, ...json };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    tripLiveCircuitBreaker(`Erro/timeout chamando /broker/execute: ${reason}`);
+    if (kind === "leitura") {
+      console.warn(`[liveExecution] leitura ${String(body.action)} falhou (${reason}) -- breaker NAO acionado.`);
+      return { success: false, error: reason, transportError: true };
+    }
+    tripLiveCircuitBreaker(`Erro/timeout chamando /broker/execute (${String(body.action)}): ${reason}`);
     return { success: false, error: reason };
   }
+}
+
+// Usuarios cuja lista real de posicoes nao pode ser lida na ultima reconciliacao. Segura so ORDEM NOVA e se libera
+// sozinho na proxima leitura boa (antes isso desarmava o breaker ate restart manual).
+const positionsUnreadable = new Set<string>();
+export function setLivePositionsUnreadable(userId: string, unreadable: boolean): void {
+  if (unreadable) positionsUnreadable.add(userId);
+  else positionsUnreadable.delete(userId);
 }
 
 export interface LiveOrderResult {
@@ -241,6 +262,11 @@ export async function executeLiveMarketOrder(
       if (!(await isLiveExecutionActive(userId))) {
         span.setAttribute("order.rejected_reason", "live_execution_inactive");
         return { success: false, error: "Execucao real desligada (kill-switch, circuit breaker ou broker nao conectado)." };
+      }
+
+      if (positionsUnreadable.has(userId)) {
+        span.setAttribute("order.rejected_reason", "posicoes_reais_nao_lidas");
+        return { success: false, error: "Lista de posicoes reais nao pode ser lida agora -- ordem nova aguardando a proxima leitura boa (libera sozinho)." };
       }
 
       const result = await callBrokerExecute(userId, {
@@ -270,7 +296,7 @@ export async function executeLiveMarketOrder(
       // pra pegar o preco real que a corretora de fato preencheu. Este é o
       // ponto de "confirmação de execução" do trace end-to-end: só aqui o
       // preenchimento real vira certo, não a resposta síncrona do envio.
-      const positions = await withSpan("order.confirm", { "order.broker_position_id": brokerPositionId }, () => getLivePositions(userId));
+      const positions = await withSpan("order.confirm", { "order.broker_position_id": brokerPositionId }, () => getLivePositions(userId, true));
       const opened = positions.find((p) => String(p.id) === brokerPositionId);
       if (!opened || !Number.isFinite(opened.openPrice)) {
         tripLiveCircuitBreaker(
@@ -313,7 +339,7 @@ export async function executeLiveClose(userId: string, brokerPositionId: string)
   // nova -- duplicando o rastreio da mesma posicao real. Corrigido
   // reconferindo getPositions DEPOIS do closePosition: so aceita sucesso se
   // a posicao de fato sumiu da lista real.
-  const after = await getLivePositions(userId);
+  const after = await getLivePositions(userId, true);
   const stillOpen = after.find((p) => String(p.id) === brokerPositionId);
   if (stillOpen) {
     tripLiveCircuitBreaker(
@@ -378,7 +404,16 @@ async function getRelayAccountInfo(userId: string): Promise<LiveAccountInfo | nu
 /** Saldo/equity REAIS da conta MetaAPI do usuario -- nunca simulado. null se a chamada falhar (fail-closed pro chamador decidir) ou se ele nao tiver broker conectado. */
 export async function getLiveAccountInfo(userId: string): Promise<LiveAccountInfo | null> {
   if (!(await isUserBrokerConnected(userId))) return null;
-  const result = await callBrokerExecute(userId, { action: "getAccountInfo" });
+  let result = await callBrokerExecute(userId, { action: "getAccountInfo" }, "leitura");
+  if (result.transportError) {
+    // Demorou: usa o relay se estiver fresco; sem ele, tenta a corretora mais uma vez.
+    const relay = await getRelayAccountInfo(userId);
+    if (relay) {
+      console.warn(`[liveExecution] saldo real pela REST demorou; usando a leitura do relay: US$ ${relay.balance}.`);
+      return relay;
+    }
+    result = await callBrokerExecute(userId, { action: "getAccountInfo" }, "leitura");
+  }
   const info = result.success ? (result.accountInfo as { balance?: number; equity?: number; tradeAllowed?: boolean } | undefined) : undefined;
   if (!info || !Number.isFinite(info.balance)) {
     const relay = await getRelayAccountInfo(userId);
@@ -424,7 +459,7 @@ export async function modifyLiveStopLoss(
   const result = await callBrokerExecute(userId, body);
   if (!result.success) return { success: false, error: result.error ?? "modifyPosition recusado pela corretora" };
 
-  const after = await getLivePositions(userId);
+  const after = await getLivePositions(userId, true);
   const pos = after.find((p) => p.id === brokerPositionId);
   if (!pos) {
     // Posição sumiu logo após o modify: quem decide o fechamento é a reconciliação; não é falha do stop.
@@ -441,8 +476,13 @@ export async function modifyLiveStopLoss(
 }
 
 /** Posições REAIS abertas na corretora agora, do usuario. Lança em falha (chamador decide fail-closed). */
-export async function getLivePositions(userId: string): Promise<LivePosition[]> {
-  const result = await callBrokerExecute(userId, { action: "getPositions" });
+export async function getLivePositions(userId: string, afterOrder = false): Promise<LivePosition[]> {
+  let result = await callBrokerExecute(userId, { action: "getPositions" }, "leitura");
+  if (result.transportError) result = await callBrokerExecute(userId, { action: "getPositions" }, "leitura");
+  if (result.transportError && afterOrder) {
+    tripLiveCircuitBreaker(`Ordem enviada mas a conferencia em getPositions falhou 2 vezes: ${result.error} -- estado real incerto.`);
+  }
+  if (result.success) positionsUnreadable.delete(userId);
   if (!result.success) throw new Error(result.error ?? "Falha ao buscar posicoes reais");
   const raw = (result.positions as any[]) ?? [];
   return raw.map((p) => ({
