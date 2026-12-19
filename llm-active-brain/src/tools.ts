@@ -17,6 +17,8 @@ import { estimateCommissionUsd } from "./commissionModel.js";
 import { getFibLive, getFibState } from "./fibLive.js";
 import { getRiskScale } from "./riskScaler.js";
 import { planExpansion } from "./expansionPlan.js";
+import { checkExpansionEntry } from "./expansionReentry.js";
+import type { FibCorridor } from "./fibCorridor.js";
 import { isLiveExecutionActive, isUserBrokerConnected, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
 import { isTradeDisabledError, markSymbolTradeDisabled, symbolTradeDisabledRemainingMs } from "./symbolTradeCooldown.js";
 import { playPositionOpenSound } from "./positionSound.js";
@@ -1245,6 +1247,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         "ROMPIMENTO_SEM_FECHAMENTO", "CONTRA_TENDENCIA_POUCOS_FATORES", "CONTRA_TENDENCIA_SEM_CONFIRMACAO",
       ]);
       let expansionReleaseActive = false;
+      let expansionCorridorNow: FibCorridor | null = null;
       {
         const relSymbol = String(input.symbol || "").toUpperCase();
         const relSide = String(input.side || "").toUpperCase();
@@ -1260,6 +1263,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
               const validado = !!stRel && (relSide === "SHORT" ? stRel.k <= stRel.d : stRel.k >= stRel.d);
               if (validado) {
                 expansionReleaseActive = true;
+                expansionCorridorNow = cor;
                 console.log(`[EXPANSAO-LIBERA] ${relSymbol} ${relSide}: corredor ${cor.tf} a favor (proximo degrau ${(cor.proximoDegrau!.ratio * 100).toFixed(1)}% em ${cor.proximoDegrau!.price.toFixed(2)}), estocastico ${cor.tf} validando (K ${stRel?.k} / D ${stRel?.d}) -- travas de julgamento liberadas`);
               } else {
                 console.log(`[EXPANSAO-LIBERA] ${relSymbol} ${relSide}: corredor ${cor.tf} a favor, mas o estocastico do ${cor.tf} ainda NAO valida (K ${stRel?.k} / D ${stRel?.d}) -- travas seguem normais`);
@@ -3050,6 +3054,25 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         }
         console.log(`[EXPANSAO-LIBERA-REVOGADA] ${restored.gateId} ${symbol} ${side}: a expansao nao ativou, o veto volta: ${restored.blocked.error.slice(0, 200)}`);
         return restored.blocked;
+      }
+      // 🔴 2026-12-19 (pedido do Cleber, METODO secao 16): entrada a favor da expansao de Fibonacci so abre com espaco ate o
+      // proximo degrau maior que o alvo desta operacao, media de 20 nao tocada e vela fechada alem do extremo anterior.
+      // Vale no DEMO tambem (e a regra, nao uma trava de julgamento). Fail-closed: sem velas, nao abre.
+      // Rollback: MT5_EXPANSION_REENTRY_RULE=false.
+      if (!isFomcBtcPlay && expansionReleaseActive && expansionCorridorNow && process.env.MT5_EXPANSION_REENTRY_RULE !== "false") {
+        const velasCor = await getDeepCandles(symbol, expansionCorridorNow.tf as "15m" | "1H").catch(() => null);
+        const chkExp = checkExpansionEntry({
+          side: side as "LONG" | "SHORT",
+          entryPrice: quote.price,
+          corridor: expansionCorridorNow,
+          targetFraction: takeProfitPct,
+          candles: velasCor,
+        });
+        if (!chkExp.ok) {
+          console.log(`[EXPANSAO-REGRA] ${symbol} ${side} recusada: ${chkExp.motivo}`);
+          return { error: `${symbol}: entrada a favor da expansao de Fibonacci recusada pela regra do degrau (metodo secao 16): ${chkExp.motivo}. Posicao NAO aberta.` };
+        }
+        console.log(`[EXPANSAO-REGRA] ${symbol} ${side} aprovada: degrau a frente cobre o alvo, media de 20 livre, vela fechou alem do extremo anterior`);
       }
       const minRrForGate = takeProfitCappedByScalpPct ? Math.min(config.mt5MinRrAfterSrCap, config.mt5ScalpMinRr) : config.mt5MinRrAfterSrCap;
       if (!isFomcBtcPlay && !expansionLive && takeProfitPct < stopPct * minRrForGate) {
