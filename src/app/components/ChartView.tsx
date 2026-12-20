@@ -1333,6 +1333,10 @@ const CUSTOM_OVERLAY_NAMES = new Set([
 // do usuário dos overlays de sistema (linhas de S/R, sinais), permitindo travar/ocultar/
 // apagar só os desenhos sem afetar o resto do gráfico.
 const USER_DRAWINGS_GROUP = 'user_drawings';
+// 2026-12-20 (Cleber: a página trava, ele recarrega e o Fibonacci some): cópia viva dos desenhos
+// gravada no sessionStorage a cada 1,5s, separada do estado de sessão (não mexe no timeframe/indicadores).
+// Sobrevive a recarregar a aba mesmo se ela travar antes de desmontar.
+const liveDrawingsStorageKey = (userId: string) => `chart_live_drawings_${userId}`;
 // Nomes em português para a lista de objetos do menu de celular.
 const DRAWING_LABELS: Record<string, string> = {
   straightLine: 'Linha de tendência', segment: 'Segmento', rayLine: 'Raio',
@@ -2347,6 +2351,9 @@ export function ChartView({
   // enquanto o grafico esta de pe. A foto tirada so no cleanup (antes do dispose) falhava em silencio quando o chart ja estava trocado/vazio;
   // agora o cleanup cai nesta copia se a foto sair vazia.
   const userDrawingsLiveRef = useRef<Array<{ name: string; points: any; styles: any; extendData: any; lock: boolean; visible: boolean }>>([]);
+  // 2026-12-20: símbolo atual, lido pelo intervalo abaixo (que roda com deps []).
+  const selectedSymbolLiveRef = useRef<string>(selectedSymbol);
+  selectedSymbolLiveRef.current = selectedSymbol;
   useEffect(() => {
     const t = setInterval(() => {
       try {
@@ -2357,7 +2364,14 @@ export function ChartView({
         const snap = ids.map(id => chart.getOverlayById(id)).filter(Boolean).map((o: any) => ({
           name: o.name, points: capturePointsForSnapshot(o.points, chart.getDataList()), styles: o.styles, extendData: o.extendData, lock: !!o.lock, visible: o.visible !== false,
         }));
-        if (snap.length > 0) userDrawingsLiveRef.current = snap;
+        if (snap.length > 0) {
+          userDrawingsLiveRef.current = snap;
+          // 2026-12-20: grava a cópia viva no sessionStorage (síncrono, sobrevive a recarregar a aba).
+          const uid = userIdRef.current;
+          if (uid) {
+            try { sessionStorage.setItem(liveDrawingsStorageKey(uid), JSON.stringify({ symbol: selectedSymbolLiveRef.current, drawings: snap })); } catch { /* quota/privado: degrada */ }
+          }
+        }
       } catch { /* ignora: a copia anterior continua valendo */ }
     }, 1500);
     return () => clearInterval(t);
@@ -5191,6 +5205,11 @@ export function ChartView({
       userDrawingOverlayIdsRef.current = []; // 🔧 FIX: limpa o rastreamento junto — senão a próxima troca de timeframe "ressuscitava" desenhos apagados
       userDrawingsSnapshotRef.current = [];
       userDrawingsLiveRef.current = [];
+      // 2026-12-20: apagar tudo tem que valer também ao recarregar a aba.
+      if (userIdRef.current) {
+        try { sessionStorage.removeItem(liveDrawingsStorageKey(userIdRef.current)); } catch { /* ignora */ }
+        saveSessionState(userIdRef.current, { ...captureCurrentChartConfigRef.current(), userDrawings: [] } as any);
+      }
 
       console.log('[ChartView] ✅ All user drawings removed successfully');
     } catch (error) {
@@ -7417,6 +7436,17 @@ export function ChartView({
             if (savedSession?.userDrawings?.length) {
               userDrawingsSnapshotRef.current = savedSession.userDrawings as any;
             }
+          }
+          // 2026-12-20: cópia viva gravada a cada 1,5s (sobrevive a recarregar a aba travada).
+          // Só usa se for do MESMO ativo do gráfico que está carregando.
+          if (userDrawingsSnapshotRef.current.length === 0 && user?.id) {
+            try {
+              const raw = sessionStorage.getItem(liveDrawingsStorageKey(user.id));
+              const parsed = raw ? JSON.parse(raw) : null;
+              if (parsed?.symbol === selectedSymbol && Array.isArray(parsed.drawings) && parsed.drawings.length > 0) {
+                userDrawingsSnapshotRef.current = parsed.drawings;
+              }
+            } catch { /* JSON corrompido: ignora */ }
           }
           // 🆕 2026-12-04 (Cleber: "salvar o gráfico no servidor; sai do app e volta, tem que estar lá"): sem desenho na sessão
           // (app reaberto), semeia com os desenhos salvos no servidor pelo botão Salvar — uma vez por ativo nesta montagem.
