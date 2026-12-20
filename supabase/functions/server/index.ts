@@ -4527,6 +4527,7 @@ app.post('/save-metaapi-token', async (c) => {
         
         // Salvar no KV store
         await kv.set('metaapi_token', token.trim());
+        await kv.set('metaapi_token_updated_at', new Date().toISOString());
         
         console.log('[SAVE TOKEN] ✅ Token salvo com sucesso!');
         
@@ -4550,7 +4551,8 @@ app.delete('/clear-metaapi-token', async (c) => {
         console.log('[CLEAR TOKEN] 🗑️ Limpando token do KV store...');
         
         await kv.del('metaapi_token');
-        
+        await kv.del('metaapi_token_updated_at');
+
         console.log('[CLEAR TOKEN] ✅ Token removido com sucesso!');
         console.log('[CLEAR TOKEN] ℹ️ O sistema agora usará apenas a variável de ambiente METAAPI_TOKEN');
         
@@ -4562,6 +4564,34 @@ app.delete('/clear-metaapi-token', async (c) => {
     } catch (error: any) {
         console.error('[CLEAR TOKEN] ❌ Erro ao limpar token:', error);
         return c.json({ error: 'Erro ao limpar token', details: error.message }, 500);
+    }
+});
+
+// ========================================
+// 🔎 ROTA: STATUS DA CHAVE METAAPI (NUNCA devolve o token)
+// ========================================
+// A tela de Configurações só precisa saber se há chave, de onde ela vem e
+// quando foi salva. O token em si não sai do servidor.
+// Mesma prioridade de getMetaApiToken: ENV vence o cache (KV).
+app.get('/metaapi-token/status', async (c) => {
+    const authenticatedUserId = await getAuthenticatedUserId(c);
+    if (!authenticatedUserId) {
+        return c.json({ error: 'Não autenticado' }, 401);
+    }
+    try {
+        const envToken = Deno.env.get('METAAPI_TOKEN');
+        const kvToken = await kv.get('metaapi_token');
+        const kvTokenValid = typeof kvToken === 'string'
+            && kvToken.trim().startsWith('eyJ')
+            && kvToken.trim().length >= 100;
+        const source: 'env' | 'cache' | null = envToken ? 'env' : (kvTokenValid ? 'cache' : null);
+        const updatedAt = source === 'cache'
+            ? ((await kv.get('metaapi_token_updated_at')) ?? null)
+            : null;
+        return c.json({ configured: source !== null, source, updatedAt });
+    } catch (error: any) {
+        console.error('[METAAPI STATUS] ❌ Erro ao ler status:', error);
+        return c.json({ error: 'Erro ao ler status', details: error.message }, 500);
     }
 });
 
@@ -5360,6 +5390,11 @@ app.post('/mt5-prices', async (c) => {
                         bid: tickerData.bid,
                         ask: tickerData.ask,
                         timestamp: tickerData.time || new Date().toISOString(),
+                        // 2026-12-20: hora REAL do último tick que a corretora reportou (sem
+                        // fallback para "agora"). `timestamp` acima continua igual por
+                        // compatibilidade; quem quiser saber se o preço está parado deve usar
+                        // `tickTime` (null = a corretora não informou a hora do tick).
+                        tickTime: tickerData.time || null,
                         ...debugCandles
                     };
                     // Só cacheia resultado com preço real — nunca guarda erro/preço nulo,
