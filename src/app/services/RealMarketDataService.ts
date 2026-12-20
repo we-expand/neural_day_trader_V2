@@ -34,6 +34,13 @@ export interface RealMarketData {
   changePercent?: number;
   previousClose?: number;
   timestamp: number;
+  /**
+   * Hora (ms) do último tick que a CORRETORA reportou (MetaAPI). Diferente de
+   * `timestamp`, que é só o momento em que o app recebeu/guardou o dado: se o
+   * preço ficar parado no broker, `quoteTime` envelhece junto. `null` = a
+   * corretora não informou a hora. Só preenchido para fonte `metaapi`.
+   */
+  quoteTime?: number | null;
   source: 'binance' | 'yahoo' | 'twelvedata' | 'metaapi' | 'yahoo-fallback' | 'generated';
   isRealData: boolean;
 }
@@ -172,6 +179,17 @@ function isSuspiciousDeviation(symbol: string, candidatePrice: number): { suspic
  * também teria os dois zerados), mas 0.00000% exato é raro o bastante pra
  * ser um sinal melhor de "falha no candle" do que de "mercado parado".
  */
+/**
+ * Idade, em segundos, do último tick reportado pela corretora.
+ * `null` quando a corretora não informou a hora (não dá para afirmar nada).
+ * Atenção: mercado fechado (ex.: CFD no fim de semana) também fica sem tick
+ * novo; esta função só mede a idade, quem decide se isso é problema é a UI.
+ */
+export function quoteAgeSeconds(data: Pick<RealMarketData, 'quoteTime'>): number | null {
+  if (!data.quoteTime) return null;
+  return Math.max(0, (Date.now() - data.quoteTime) / 1000);
+}
+
 function rememberIfReal(data: RealMarketData): RealMarketData {
   if (!data.isRealData) return data;
 
@@ -762,6 +780,7 @@ async function fetchMT5Data(symbol: string): Promise<RealMarketData> {
       changePercent: tick.changePercent || 0,
       previousClose: tick.price - (tick.change || 0),
       timestamp: tick.timestamp ? new Date(tick.timestamp).getTime() : Date.now(),
+      quoteTime: tick.tickTime ? new Date(tick.tickTime).getTime() : null,
       source: 'metaapi',
       isRealData: true,
     });
@@ -1194,6 +1213,7 @@ export async function getBatchedMT5Data(symbols: string[]): Promise<Record<strin
         changePercent: tick.changePercent || 0,
         previousClose: tick.price - (tick.change || 0),
         timestamp: tick.timestamp ? new Date(tick.timestamp).getTime() : Date.now(),
+        quoteTime: tick.tickTime ? new Date(tick.tickTime).getTime() : null,
         source: 'metaapi',
         isRealData: true,
       });
