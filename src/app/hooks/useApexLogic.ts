@@ -13,7 +13,6 @@ import { getPointValue } from '@/app/services/strategy/TradeSizing';
 import { getAssetBySymbol } from '@/app/config/assetDatabase';
 import { floorToLotStep } from '@/app/modules/tradeConfirmationStage/lotSizeConversion';
 import { DEFAULT_ACTIVE_ASSETS } from '@/app/config/defaultBasket';
-import { forceCloseAllLivePositions } from '@/app/services/risk/LiveEmergencyClose';
 import { evaluateContextGate } from '@/app/services/risk/ContextGate';
 import { evaluateCostViability } from '@/app/services/risk/CostViabilityGate';
 import { BREAKEVEN_TRIGGER_R } from '@/app/services/risk/TradeFrictionControls';
@@ -2129,18 +2128,11 @@ export function useApexLogic(
         // 🔴 FIX 2026-07-31 (auditoria 2026-07-30): safe mode em modo LIVE
         // só bloqueava trade NOVO — posição já aberta na corretora ficava
         // sem gestão automática. Agora fecha de fato na MetaAPI.
+        // 🔴 2026-12-20 (autorizado pelo Cleber): o fechamento forçado foi desligado.
+        // Em LIVE o SAFE MODE NÃO fecha posições na corretora; continua avisando e
+        // bloqueando entrada nova. Posição manual do operador nunca é fechada aqui.
         if (configRef.current.executionMode === 'LIVE') {
-          forceCloseAllLivePositions().then((result) => {
-            if (result.closed) {
-              addLog(`🔴 SAFE MODE: posições LIVE fechadas na corretora (${result.attempts} tentativa(s))`);
-            } else {
-              addLog(`🚨 FALHA AO FECHAR POSIÇÕES LIVE: ${result.lastError || 'motivo desconhecido'} — intervenção manual necessária`);
-              toastOriginal.error('🚨 FALHA AO FECHAR POSIÇÕES LIVE NA CORRETORA', {
-                description: `Feche manualmente na corretora. Motivo: ${result.lastError || 'desconhecido'}`,
-                duration: 0,
-              });
-            }
-          });
+          addLog('⚠️ SAFE MODE em LIVE: posições NÃO foram fechadas automaticamente (fechamento forçado desligado em 2026-12-20).');
         }
       }
     }, 5000);
