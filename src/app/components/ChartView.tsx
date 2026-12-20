@@ -2346,6 +2346,14 @@ export function ChartView({
   // serializável (name/points/styles/extendData/lock/visible) tirada logo antes do dispose(),
   // recriada com createOverlay() depois que o chart novo termina de carregar o dataset.
   const userDrawingOverlayIdsRef = useRef<string[]>([]);
+  // 📋 Clipboard interno de desenhos: Ctrl/Cmd+C guarda o desenho selecionado (tipo, pontos, estilo),
+  // Ctrl/Cmd+V cria uma cópia com o primeiro ponto no cursor. Não usa o clipboard do sistema de propósito:
+  // o usuário quer replicar o desenho no gráfico, não colar um JSON em outro app.
+  const drawingClipboardRef = useRef<{ name: string; points: Array<{ dataIndex?: number; value?: number }>; styles: any; extendData: any } | null>(null);
+  // Última posição do mouse sobre o gráfico (coordenadas da tela), para colar no lugar certo.
+  const lastChartPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
+  // Ponte para o listener de teclado (registrado uma vez) chamar as funções mais recentes do render.
+  const drawingClipboardActionsRef = useRef<{ copy: () => void; paste: () => void }>({ copy: () => {}, paste: () => {} });
   const userDrawingsSnapshotRef = useRef<Array<{ name: string; points: any; styles: any; extendData: any; lock: boolean; visible: boolean }>>([]);
   // 🔴 2026-10-21 (Cleber: "perco o que tracei ao mudar o tempo grafico -- isso nao pode acontecer"): copia VIVA dos desenhos, atualizada a cada 1,5s
   // enquanto o grafico esta de pe. A foto tirada so no cleanup (antes do dispose) falhava em silencio quando o chart ja estava trocado/vazio;
@@ -5110,6 +5118,78 @@ export function ChartView({
       console.error('[ChartView] ❌ Error moving drawing to price:', error);
       toast.error('Erro ao mover desenho para o preço');
     }
+  };
+
+  // 📋 Ctrl/Cmd+C: guarda o desenho selecionado no clipboard interno (só pontos e estilo, sem o id).
+  const copySelectedDrawingToInternalClipboard = () => {
+    const chart = chartInstanceRef.current;
+    const id = selectedDrawingIdRef.current;
+    if (!chart || !id) return;
+    const original = chart.getOverlayById(id) as any;
+    if (!original) return;
+    drawingClipboardRef.current = {
+      name: original.name,
+      points: (original.points ?? []).map((p: any) => ({
+        dataIndex: typeof p.dataIndex === 'number' ? p.dataIndex : undefined,
+        value: typeof p.value === 'number' ? p.value : undefined,
+      })),
+      styles: original.styles ? JSON.parse(JSON.stringify(original.styles)) : undefined,
+      extendData: original.extendData,
+    };
+    toast.success('Desenho copiado', { description: 'Ctrl+V cola no cursor' });
+  };
+
+  // 📋 Ctrl/Cmd+V: cria uma cópia do desenho copiado com o primeiro ponto sobre o cursor
+  // (mesmo preço e mesmo candle da posição do mouse). Sem cursor sobre o gráfico, usa o
+  // deslocamento de 5 velas do "Duplicar", para a cópia não cair em cima do original.
+  const pasteDrawingAtCursor = () => {
+    const chart = chartInstanceRef.current;
+    const clip = drawingClipboardRef.current;
+    if (!chart || !clip || clip.points.length === 0) return;
+    try {
+      const first = clip.points[0];
+      let shifted: Array<{ dataIndex?: number; value?: number }> | null = null;
+      const container = chartContainerRef.current;
+      const ptr = lastChartPointerRef.current;
+      if (container && ptr) {
+        const rect = container.getBoundingClientRect();
+        const conv = chart.convertFromPixel([{ x: ptr.clientX - rect.left, y: ptr.clientY - rect.top }], { paneId: 'candle_pane' });
+        const at = (Array.isArray(conv) ? conv[0] : conv) as { dataIndex?: number; value?: number } | undefined;
+        if (at?.dataIndex != null && at.value != null && first.dataIndex != null && first.value != null) {
+          const dIdx = at.dataIndex - first.dataIndex;
+          const dVal = at.value - first.value;
+          shifted = clip.points.map(p => ({
+            dataIndex: p.dataIndex != null ? p.dataIndex + dIdx : undefined,
+            value: p.value != null ? p.value + dVal : undefined,
+          }));
+        }
+      }
+      if (!shifted) {
+        shifted = clip.points.map(p => ({
+          dataIndex: p.dataIndex != null ? p.dataIndex + 5 : undefined,
+          value: p.value,
+        }));
+      }
+      const newId = chart.createOverlay({
+        name: clip.name,
+        groupId: USER_DRAWINGS_GROUP,
+        points: shifted,
+        styles: clip.styles,
+        extendData: clip.extendData,
+        onClick: buildDrawingOnClickHandler(clip.name),
+        ...buildStraightenHandlers(clip.name),
+      });
+      if (newId) userDrawingOverlayIdsRef.current.push(newId as string); // mesmo rastreio do Duplicar: sobrevive a troca de timeframe/símbolo
+    } catch (error) {
+      console.error('[ChartView] ❌ Error pasting drawing:', error);
+      toast.error('Erro ao colar desenho');
+    }
+  };
+
+  // Mantém a ponte com as versões mais recentes das funções a cada render.
+  drawingClipboardActionsRef.current = {
+    copy: copySelectedDrawingToInternalClipboard,
+    paste: pasteDrawingAtCursor,
   };
 
   const handleDrawingDuplicate = () => {
@@ -8402,6 +8482,43 @@ export function ChartView({
   }, [activeTool]);
 
   // 🎹 USEEFFECT: Atalhos de teclado para modos da Cruz
+  // 📋 Ctrl/Cmd+C copia o desenho selecionado; Ctrl/Cmd+V cola uma cópia no cursor.
+  // Registrado uma vez; chama as funções do render atual pela ponte drawingClipboardActionsRef.
+  useEffect(() => {
+    const isTypingTarget = (t: EventTarget | null) => {
+      const el = t as HTMLElement | null;
+      return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+    };
+    const handleMove = (e: MouseEvent) => {
+      const container = chartContainerRef.current;
+      if (!container) return;
+      const r = container.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      lastChartPointerRef.current = inside ? { clientX: e.clientX, clientY: e.clientY } : null;
+    };
+    const handleClipboard = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      if (isTypingTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'c' && selectedDrawingIdRef.current) {
+        // Só intercepta quando há desenho selecionado; sem seleção, Ctrl+C segue o padrão do navegador.
+        e.preventDefault();
+        drawingClipboardActionsRef.current.copy();
+        return;
+      }
+      if (k === 'v' && drawingClipboardRef.current) {
+        e.preventDefault();
+        drawingClipboardActionsRef.current.paste();
+      }
+    };
+    document.addEventListener('mousemove', handleMove);
+    document.addEventListener('keydown', handleClipboard);
+    return () => {
+      document.removeEventListener('mousemove', handleMove);
+      document.removeEventListener('keydown', handleClipboard);
+    };
+  }, []);
+
   useEffect(() => {
     const handleKeyboardShortcuts = (e: KeyboardEvent) => {
       if (paneMode && !paneHoverRef.current) return;
