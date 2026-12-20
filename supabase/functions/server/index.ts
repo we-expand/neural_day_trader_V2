@@ -586,6 +586,48 @@ async function loadDecryptedBrokerCredentials(userId: string): Promise<{ token: 
     return { token, accountId: data.account_id };
 }
 
+// 2026-12-19 (aprovado pelo Cleber): se a MetaAPI recusar (401/403) o token GRAVADO do usuário,
+// a execução cai para METAAPI_TOKEN do ambiente. Vale só quando o ambiente token também enxerga a
+// MESMA conta (checado com a própria account-information). Resultado guardado por conta por 10 min,
+// pra não pagar uma sonda a cada ordem. Nunca loga o valor do token.
+const EXECUTION_TOKEN_CACHE_TTL_MS = 10 * 60 * 1000;
+const executionTokenCache = new Map<string, { token: string; checkedAtMs: number }>();
+
+async function resolveExecutionToken(storedToken: string, accountId: string): Promise<string> {
+    const envToken = (Deno.env.get('METAAPI_TOKEN') ?? '').trim();
+    if (!envToken || envToken === storedToken) return storedToken;
+
+    const cached = executionTokenCache.get(accountId);
+    if (cached && Date.now() - cached.checkedAtMs < EXECUTION_TOKEN_CACHE_TTL_MS) return cached.token;
+
+    let chosen = storedToken;
+    try {
+        const base = await getMetaApiClientApiBase(storedToken, accountId);
+        const probePath = `${base}/users/current/accounts/${accountId}/account-information`;
+        const storedProbe = await fetch(probePath, {
+            headers: { 'auth-token': storedToken, 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(8000),
+        });
+        if (storedProbe.status === 401 || storedProbe.status === 403) {
+            const envProbe = await fetch(probePath, {
+                headers: { 'auth-token': envToken, 'Content-Type': 'application/json' },
+                signal: AbortSignal.timeout(8000),
+            });
+            if (envProbe.ok) {
+                chosen = envToken;
+                console.warn(`[BROKER] Token gravado recusado pela MetaAPI (HTTP ${storedProbe.status}); execução usa METAAPI_TOKEN do ambiente para a conta ${accountId}.`);
+            } else {
+                console.warn(`[BROKER] Token gravado recusado (HTTP ${storedProbe.status}) e METAAPI_TOKEN também falhou (HTTP ${envProbe.status}); mantendo o gravado.`);
+            }
+        }
+    } catch (err) {
+        console.warn('[BROKER] Sonda do token falhou, mantendo o gravado:', (err as any)?.message ?? err);
+    }
+
+    executionTokenCache.set(accountId, { token: chosen, checkedAtMs: Date.now() });
+    return chosen;
+}
+
 // Enable logger
 app.use('*', logger(console.log));
 
@@ -1537,6 +1579,35 @@ app.post('/risk-config', async (c) => {
     }
 });
 
+// 2026-12-20: ordem STOP (ou stop-limit) contrária a uma posição aberta do mesmo símbolo, colocada do lado adverso da
+// entrada (SELL STOP abaixo de uma COMPRA; BUY STOP acima de uma VENDA) e com volume até o da posição. Lê as posições
+// reais da MetaAPI, nunca confia no body. Ordem limit não conta: limit contrária do lado de lucro é alvo, não stop.
+async function isProtectiveContraryOrder(
+    action: string,
+    body: any,
+    clientApiBase: string,
+    accountId: string,
+    headers: Record<string, string>,
+): Promise<boolean> {
+    if (!/^createStop(Limit)?(Buy|Sell)Order$/.test(action)) return false;
+    const orderIsBuy = action.includes('Buy');
+    const price = Number(body?.price);
+    const volume = Number(body?.volume);
+    if (!body?.symbol || !(price > 0) || !(volume > 0)) return false;
+    const res = await fetch(`${clientApiBase}/users/current/accounts/${accountId}/positions`, { headers });
+    if (!res.ok) return false;
+    const positions = await res.json();
+    if (!Array.isArray(positions)) return false;
+    return positions.some((p: any) => {
+        if (p?.symbol !== body.symbol) return false;
+        const posIsBuy = p.type === 'POSITION_TYPE_BUY';
+        if (posIsBuy === orderIsBuy) return false; // precisa ser contrária
+        const entry = Number(p.openPrice);
+        const onAdverseSide = posIsBuy ? price < entry : price > entry;
+        return onAdverseSide && Number(p.volume) >= volume;
+    });
+}
+
 // Executa leituras (preços/conta/posições) e ordens reais (compra/venda/fechar/modificar)
 // na conta MT5 do usuário autenticado, chamando a REST Client API do MetaAPI server-side.
 // O token nunca trafega de volta pro client.
@@ -1551,7 +1622,8 @@ app.post('/broker/execute', async (c) => {
         if (!credentials) {
             return c.json({ error: 'Nenhuma credencial MetaAPI configurada para este usuário' }, 400);
         }
-        const { token, accountId } = credentials;
+        const { accountId } = credentials;
+        const token = await resolveExecutionToken(credentials.token, accountId);
         await ensureAccountDeployed(token, accountId);
         touchBrokerAccountActivity(authenticatedUserId, true).catch((e) => console.warn('[BROKER] Falha ao atualizar last_active_at:', e));
         const clientApiBase = await getMetaApiClientApiBase(token, accountId);
@@ -1677,7 +1749,11 @@ app.post('/broker/execute', async (c) => {
                 console.warn('[RISK-CONFIG] ⚠️ Falha ao persistir âncora atualizada:', e)
             );
 
-            if (!riskCheck.approved) {
+            // 2026-12-20 (Cleber: "a plataforma tem que permitir esse processo"): ordem stop CONTRÁRIA à posição aberta
+            // no mesmo símbolo, do lado adverso da entrada, é a proteção que ele usa no lugar do stop. Não passa pelo gate
+            // de abertura. Qualquer dúvida na checagem (falha de rede etc.) mantém o gate: fail-closed.
+            const protectiveContrary = await isProtectiveContraryOrder(action, body, clientApiBase, accountId, metaApiHeaders).catch(() => false);
+            if (!protectiveContrary && !riskCheck.approved) {
                 console.log(`[BROKER] 🚫 Risco bloqueado: ${riskCheck.reason}`);
                 return c.json({
                     success: false,
