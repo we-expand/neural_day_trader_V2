@@ -335,32 +335,33 @@ async function fetchBinanceKlines(symbol: string, timeframe: SupportedTimeframe)
 }
 
 /**
- * Candles para um símbolo/timeframe: MetaAPI primeiro; se ela não devolver dado
- * real e o fallback estiver ligado, Binance (cripto da cesta). Sem dado nas duas
- * fontes -> null, e agora isso fica registrado no log (antes era silencioso).
+ * Candles para um símbolo/timeframe. Com MT5_CANDLE_BINANCE_FALLBACK=true, cripto
+ * da cesta vai DIRETO pra Binance (2026-12-20: medido, a MetaAPI levava ~1,5 s por
+ * tempo gráfico e falhava antes de cair na Binance -- ~9 s por cotação de BTCUSD).
+ * Se a Binance não devolver, a MetaAPI segue como reserva. Sem dado nas duas
+ * fontes -> null, registrado no log.
  */
 async function requestCandles(
   symbol: string,
   timeframe: SupportedTimeframe,
   cacheKey: string,
 ): Promise<Candle[] | null> {
+  if (config.mt5CandleBinanceFallback && BINANCE_KLINES_PAIR[symbol]) {
+    const fromBinance = await fetchBinanceKlines(symbol, timeframe);
+    if (fromBinance) {
+      logCandleThrottled(`bin:${cacheKey}`,
+        `[candles] ${symbol} ${timeframe}: Binance direto (${BINANCE_KLINES_PAIR[symbol]}, ${fromBinance.length} velas fechadas).`);
+      candlesCache.set(cacheKey, { candles: fromBinance, fetchedAt: Date.now() });
+      return fromBinance;
+    }
+  }
   const fromMt5 = await requestMt5Candles(symbol, timeframe, cacheKey);
   if (fromMt5) return fromMt5;
-  if (!config.mt5CandleBinanceFallback) {
-    logCandleThrottled(`mt5:${cacheKey}`,
-      `[candles] ${symbol} ${timeframe}: MetaAPI nao devolveu candle real (SIMULATED/erro/poucas velas) e o fallback Binance esta desligado -- indicadores deste tempo ficam sem dado.`);
-    return null;
-  }
-  const fromBinance = await fetchBinanceKlines(symbol, timeframe);
-  if (!fromBinance) {
-    logCandleThrottled(`both:${cacheKey}`,
-      `[candles] ${symbol} ${timeframe}: MetaAPI e Binance sem candle real -- indicadores deste tempo ficam sem dado.`);
-    return null;
-  }
-  logCandleThrottled(`bin:${cacheKey}`,
-    `[candles] ${symbol} ${timeframe}: MetaAPI sem candle real -- usando ${fromBinance.length} velas fechadas da Binance (${BINANCE_KLINES_PAIR[symbol]}).`);
-  candlesCache.set(cacheKey, { candles: fromBinance, fetchedAt: Date.now() });
-  return fromBinance;
+  logCandleThrottled(`both:${cacheKey}`,
+    config.mt5CandleBinanceFallback && BINANCE_KLINES_PAIR[symbol]
+      ? `[candles] ${symbol} ${timeframe}: Binance e MetaAPI sem candle real -- indicadores deste tempo ficam sem dado.`
+      : `[candles] ${symbol} ${timeframe}: MetaAPI nao devolveu candle real (SIMULATED/erro/poucas velas) -- indicadores deste tempo ficam sem dado.`);
+  return null;
 }
 
 async function requestMt5Candles(

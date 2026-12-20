@@ -315,8 +315,25 @@ function getFallbackOrLastKnown(symbol: string): RealMarketData {
 // 2026-12-17: conta real conectada → pede o BTCUSD do broker (mesmo tick do MetaTrader) em /mt5-prices.
 // Ligado pelo TradingContext a partir de isLiveConnected. Sem isso, o servidor segue usando a Binance.
 let preferBrokerPrices = false;
+// 2026-12-20: o servidor só devolve o BTCUSD do broker quando recebe accountId junto
+// de preferBroker. Antes o cliente nunca mandava o id, então o gráfico seguia na Binance
+// (diferença de ~US$ 14 do MetaTrader). Lê a conta do próprio usuário (RLS) uma vez.
+let brokerAccountId: string | null = null;
 export function setPreferBrokerPrices(value: boolean): void {
   preferBrokerPrices = value;
+  if (value && !brokerAccountId) {
+    supabase
+      .from('broker_credentials')
+      .select('account_id')
+      .not('account_id', 'is', null)
+      .maybeSingle()
+      .then(({ data }) => { brokerAccountId = (data as any)?.account_id ?? null; }, () => { /* sem conta: segue Binance */ });
+  }
+}
+function brokerPriceExtras(): { preferBroker: boolean; accountId?: string } {
+  return preferBrokerPrices && brokerAccountId
+    ? { preferBroker: true, accountId: brokerAccountId }
+    : { preferBroker: preferBrokerPrices };
 }
 
 export function getLastKnownRealPrice(symbol: string): RealMarketData | undefined {
@@ -740,7 +757,7 @@ async function fetchMT5Data(symbol: string): Promise<RealMarketData> {
         'Authorization': `Bearer ${publicAnonKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ symbols: [brokerSymbol], preferBroker: preferBrokerPrices }),
+      body: JSON.stringify({ symbols: [brokerSymbol], ...brokerPriceExtras() }),
       signal: AbortSignal.timeout(20000), // 2026-10-14: 8s -> 20s (MetaAPI levando 4-14s; estourar zerava preço/variação)
     });
 
@@ -1106,7 +1123,7 @@ export async function getBatchedMT5Data(symbols: string[]): Promise<Record<strin
               'Authorization': `Bearer ${publicAnonKey}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ symbols: chunk, preferBroker: preferBrokerPrices }),
+            body: JSON.stringify({ symbols: chunk, ...brokerPriceExtras() }),
             signal: AbortSignal.timeout(20000),
           });
 
@@ -1155,7 +1172,7 @@ export async function getBatchedMT5Data(symbols: string[]): Promise<Record<strin
               'Authorization': `Bearer ${publicAnonKey}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ symbols: stillMissing, preferBroker: preferBrokerPrices }),
+            body: JSON.stringify({ symbols: stillMissing, ...brokerPriceExtras() }),
             signal: AbortSignal.timeout(20000),
           });
           const retryBody = retryRes.ok ? await retryRes.json() : null;

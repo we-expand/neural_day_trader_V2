@@ -6565,7 +6565,7 @@ export function ChartView({
             last: {
               show: true,
               upColor: '#22c55e',
-              downColor: '#f97316',  // 🔥 LARANJA
+              downColor: '#fb923c',  // 🔥 LARANJA (tom um pouco mais claro, pedido do Cleber 2026-12-20)
               noChangeColor: '#9ca3af',
               text: {
                 show: true,

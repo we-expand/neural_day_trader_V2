@@ -8,6 +8,7 @@
  * ativos... como se estivesse no lugar do motor que a gente tinha
  * desenvolvido".
  */
+import { createClient } from "@supabase/supabase-js";
 import { config } from "./config.js";
 import { recordTick } from "./tickHistory.js";
 import { getStreamTick } from "./streamingTicks.js";
@@ -125,9 +126,28 @@ async function fetchTicks(symbols: string[]): Promise<Map<string, Mt5PriceTick> 
   return bySymbol.size > 0 ? bySymbol : null;
 }
 
+// 2026-12-20: o servidor só usa o tick da corretora para BTCUSD quando recebe
+// `accountId` junto de preferBroker. O motor nunca mandava o id (a mudança de 12-17
+// ficou inerte), então decidia com Binance e executava na Infinox (~US$ 14 de
+// diferença medida). Lê a conta conectada uma vez e guarda por 10 min.
+let brokerAccountIdCache: { value: string | null; at: number } | null = null;
+async function resolveBrokerAccountId(): Promise<string | null> {
+  if (brokerAccountIdCache && Date.now() - brokerAccountIdCache.at < 10 * 60 * 1000) return brokerAccountIdCache.value;
+  try {
+    const sb = createClient(config.neuralSupabaseUrl, config.neuralSupabaseServiceRoleKey);
+    const { data } = await sb.from("broker_credentials").select("account_id").not("account_id", "is", null).limit(1).maybeSingle();
+    brokerAccountIdCache = { value: data?.account_id ?? null, at: Date.now() };
+  } catch {
+    brokerAccountIdCache = { value: null, at: Date.now() };
+  }
+  return brokerAccountIdCache.value;
+}
+
 async function fetchTicksRest(symbols: string[]): Promise<Map<string, Mt5PriceTick> | null> {
   const url = `${config.neuralSupabaseUrl}/functions/v1/server/mt5-prices`;
   try {
+    const wantsBroker = symbols.includes("BTCUSD");
+    const accountId = wantsBroker ? await resolveBrokerAccountId() : null;
     const res = await fetch(url, {
       method: "POST",
       headers: {
@@ -135,9 +155,8 @@ async function fetchTicksRest(symbols: string[]): Promise<Map<string, Mt5PriceTi
         "Content-Type": "application/json",
       },
       // 🔴 2026-12-17: preferBroker faz o servidor pegar o BTCUSD do proprio broker
-      // (mesmo tick do MetaTrader). Sem isso o motor decide com Binance e executa
-      // na Infinox -- preco diferente de ~US$ 27. Os outros simbolos nao mudam.
-      body: JSON.stringify({ symbols, preferBroker: symbols.includes("BTCUSD") }),
+      // (mesmo tick do MetaTrader). 2026-12-20: o servidor exige accountId junto.
+      body: JSON.stringify({ symbols, preferBroker: wantsBroker && !!accountId, ...(accountId ? { accountId } : {}) }),
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
