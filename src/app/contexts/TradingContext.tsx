@@ -117,6 +117,8 @@ interface TradingContextType {
   // 2026-12-18: saldo REAL da corretora, separado de portfolio.balance (a sessão do motor também o sobrescreve com o saldo
   // contábil dela; o termômetro de risco alternava entre os dois valores). null = sem leitura real ainda.
   liveAccountBalance: number | null;
+  // 2026-12-20: ordens PENDENTES (limit/stop) reais da corretora, vindas do relay (live_account_state.account_info.pendingOrders).
+  livePendingOrders: any[];
   isDisconnectingLive: boolean;
   disconnectLive: () => Promise<void>;
 
@@ -422,6 +424,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => { setPreferBrokerPrices(isLiveConnected); }, [isLiveConnected]);
   const [liveAccountEquity, setLiveAccountEquity] = useState<number | null>(null);
   const [liveAccountBalance, setLiveAccountBalance] = useState<number | null>(null);
+  const [livePendingOrders, setLivePendingOrders] = useState<any[]>([]);
   const [isDisconnectingLive, setIsDisconnectingLive] = useState(false);
 
   useEffect(() => {
@@ -474,6 +477,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
 
     const applyLiveState = (positions: any[], accountInfo: any) => {
       logic.syncPositionsFromMT5(positions);
+      // Ordens pendentes só vêm do relay (push). Leitura REST de reserva não as traz: nesse caso mantém a última lista.
+      if (Array.isArray(accountInfo?.pendingOrders)) setLivePendingOrders(accountInfo.pendingOrders);
       if (accountInfo && Number.isFinite(Number(accountInfo.balance))) {
         const eq = Number(accountInfo.equity ?? accountInfo.balance);
         if (Number.isFinite(eq)) setLiveAccountEquity(eq);
@@ -675,6 +680,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     isLiveStatusKnown,
     liveAccountEquity,
     liveAccountBalance,
+    livePendingOrders,
     isDisconnectingLive,
     disconnectLive,
 
@@ -769,6 +775,7 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     isLiveStatusKnown,
     liveAccountEquity,
     liveAccountBalance,
+    livePendingOrders,
     isDisconnectingLive,
     disconnectLive,
     toggleAI,

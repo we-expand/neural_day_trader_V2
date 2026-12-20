@@ -94,7 +94,7 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   }, [marketData.isConnected]);
 
   // Use the Global Context for Logic
-  const { status, toggleAI, activeOrders, portfolio, recentLogs, config, setConfig, closeHedgedPositions, resetPortfolio, updateBalance, updatePortfolioFromMT5, syncPositionsFromMT5, isLiveConnected, liveAccountEquity, liveAccountBalance, isDisconnectingLive, disconnectLive, liveAlertStageEnabled, setLiveAlertStageEnabled, liveAlerts, tradeConfirmationStageEnabled, setTradeConfirmationStageEnabled, pendingTradeConfirmations, tradeConfirmationHistory, approveTradeConfirmation, rejectTradeConfirmation, autoExecutionStageEnabled, setAutoExecutionStageEnabled, autoExecutionHistory, fullSizeExecutionStageEnabled, setFullSizeExecutionStageEnabled, fullSizeExecutionHistory, setSelectedAsset } = useTradingContext();
+  const { status, toggleAI, activeOrders, portfolio, recentLogs, config, setConfig, closeHedgedPositions, resetPortfolio, updateBalance, updatePortfolioFromMT5, syncPositionsFromMT5, isLiveConnected, liveAccountEquity, liveAccountBalance, livePendingOrders, isDisconnectingLive, disconnectLive, liveAlertStageEnabled, setLiveAlertStageEnabled, liveAlerts, tradeConfirmationStageEnabled, setTradeConfirmationStageEnabled, pendingTradeConfirmations, tradeConfirmationHistory, approveTradeConfirmation, rejectTradeConfirmation, autoExecutionStageEnabled, setAutoExecutionStageEnabled, autoExecutionHistory, fullSizeExecutionStageEnabled, setFullSizeExecutionStageEnabled, fullSizeExecutionHistory, setSelectedAsset } = useTradingContext();
   const { strategies } = useStrategies();
 
   // Auto-rolagem do painel "Logs do Sistema" -- ver comentário no useRef
@@ -495,6 +495,19 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
 
             {/* Modo DEMO/REAL da SESSÃO (fonte da verdade do motor) */}
             <SessionModeSwitch />
+
+            {/* 🆕 2026-12-20: ordens pendentes (limit/stop) criadas direto no MetaTrader, lidas da corretora via relay */}
+            {isLiveConnected && livePendingOrders.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2" title="Ordens pendentes reais na corretora (não são posições ainda)">
+                <span className="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Pendentes reais:</span>
+                {livePendingOrders.map((o: any) => (
+                  <span key={String(o.id)} className="px-2 py-1 rounded border border-amber-500/60 bg-amber-500/10 text-[11px] font-mono text-amber-200">
+                    {String(o.symbol)} {String(o.type ?? '').replace('ORDER_TYPE_', '').replace(/_/g, ' ')} {Number(o.volume)} @ {Number(o.openPrice)}
+                    {o.stopLoss ? ` · SL ${Number(o.stopLoss)}` : ''}{o.takeProfit ? ` · TP ${Number(o.takeProfit)}` : ''}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* 🚀 AI RECOVERY CHALLENGE */}
             {isLiveConnected && isConnected && (

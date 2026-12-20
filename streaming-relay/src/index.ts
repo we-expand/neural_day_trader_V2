@@ -22,6 +22,10 @@ import { DEFAULT_ANALYSIS_BASKET } from '../../src/app/config/defaultBasket.js';
 
 const METAAPI_TOKEN = requireEnv('METAAPI_TOKEN');
 const METAAPI_ACCOUNT_ID = requireEnv('METAAPI_ACCOUNT_ID');
+// Conta de FEED opcional (2026-12-19): cotações e seed de candles em conta MetaAPI separada da conta real
+// (posições/saldo continuam em METAAPI_ACCOUNT_ID). Sem RELAY_FEED_ACCOUNT_ID, feed e conta real são a mesma: comportamento anterior.
+const FEED_ACCOUNT_ID = (process.env.RELAY_FEED_ACCOUNT_ID ?? '').trim() || METAAPI_ACCOUNT_ID;
+const SPLIT_FEED = FEED_ACCOUNT_ID !== METAAPI_ACCOUNT_ID;
 const SUPABASE_URL = requireEnv('SUPABASE_URL');
 const SUPABASE_SERVICE_ROLE_KEY = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
 
@@ -135,7 +139,7 @@ const previousCloseBySymbol = new Map<string, number>();
 const LIVE_STATE_TABLE = 'live_account_state';
 const LIVE_STATE_POSITION_DEBOUNCE_MS = 150; // mudança de posição: quase imediato
 const LIVE_STATE_ACCOUNT_MIN_INTERVAL_MS = 500; // equity/saldo mudam a cada tick: no máx. 1 gravação a cada 2s
-let liveStateConnection: { terminalState: { positions: any[]; accountInformation?: any } } | null = null;
+let liveStateConnection: { terminalState: { positions: any[]; orders?: any[]; accountInformation?: any } } | null = null;
 let liveStateTimer: ReturnType<typeof setTimeout> | undefined;
 let liveStateLastFlushAt = 0;
 let liveStateWarned = false;
@@ -146,15 +150,17 @@ async function flushLiveState() {
   if (!liveStateConnection) return;
   const positions = liveStateConnection.terminalState.positions ?? [];
   const accountInfo = liveStateConnection.terminalState.accountInformation ?? null;
+  // Ordens pendentes (limit/stop) vão junto de account_info, em `pendingOrders`.
+  const pendingOrders = liveStateConnection.terminalState.orders ?? [];
   // Só grava se mudou de verdade (equity oscila a cada tick; posição parada não gera tráfego).
-  const signature = JSON.stringify({ positions, accountInfo });
+  const signature = JSON.stringify({ positions, accountInfo, pendingOrders });
   if (signature === liveStateLastPayload) return;
   liveStateLastPayload = signature;
   liveStateLastFlushAt = Date.now();
   const { error } = await supabase.from(LIVE_STATE_TABLE).upsert({
     account_id: METAAPI_ACCOUNT_ID,
     positions,
-    account_info: accountInfo,
+    account_info: { ...(accountInfo ?? {}), pendingOrders },
     updated_at: new Date().toISOString(),
   });
   // Falhou: esquece a assinatura, senão o mesmo estado seria tratado como "já gravado" e nunca mais tentaria.
@@ -232,6 +238,12 @@ class RelaySynchronizationListener extends SynchronizationListener {
   async onPositionUpdated() { scheduleLiveStateFlush('position'); }
   async onPositionRemoved() { scheduleLiveStateFlush('position'); }
   async onPositionsSynchronized() { scheduleLiveStateFlush('position'); }
+  // 2026-12-20: ordens PENDENTES (limit/stop) da corretora. Antes o relay só olhava posições, então uma ordem pendente
+  // criada no MetaTrader nunca chegava à plataforma. Elas viajam dentro de account_info.pendingOrders (sem migration).
+  async onOrdersReplaced() { scheduleLiveStateFlush('position'); }
+  async onOrderUpdated() { scheduleLiveStateFlush('position'); }
+  async onOrderCompleted() { scheduleLiveStateFlush('position'); }
+  async onOrdersSynchronized() { scheduleLiveStateFlush('position'); }
   async onAccountInformationUpdated() { scheduleLiveStateFlush('account'); }
 
   async onSymbolPriceUpdated(_instanceIndex: string, price: MetatraderSymbolPrice) {
@@ -323,14 +335,32 @@ async function main() {
   const account = await api.metatraderAccountApi.getAccount(METAAPI_ACCOUNT_ID);
   await withTimeoutOuter(account.waitConnected(), CONNECT_TIMEOUT_MS, 'account.waitConnected');
 
+  // Conexão da conta REAL: posições e saldo (live_account_state). Com conta de feed separada, não assina preço aqui.
   const connection = account.getStreamingConnection();
   connection.addSynchronizationListener(new RelaySynchronizationListener());
   liveStateConnection = connection as any;
-  activeMetaConnection = connection as any;
 
   await connection.connect();
   await withTimeoutOuter(connection.waitSynchronized(), CONNECT_TIMEOUT_MS, 'connection.waitSynchronized');
   console.log('[streaming-relay] ✅ Conexão de streaming MetaAPI sincronizada.');
+
+  // Feed: quem assina cotações (e faz o seed de candles). Sem conta separada, é a própria conta real.
+  let quoteAccount = account;
+  let quoteConnection = connection;
+  if (SPLIT_FEED) {
+    const feedAccount = await api.metatraderAccountApi.getAccount(FEED_ACCOUNT_ID);
+    await withTimeoutOuter(feedAccount.waitConnected(), CONNECT_TIMEOUT_MS, 'feedAccount.waitConnected');
+    const feedConnection = feedAccount.getStreamingConnection();
+    feedConnection.addSynchronizationListener(new RelaySynchronizationListener());
+    await feedConnection.connect();
+    await withTimeoutOuter(feedConnection.waitSynchronized(), CONNECT_TIMEOUT_MS, 'feedConnection.waitSynchronized');
+    console.log(`[streaming-relay] ✅ Conta de feed separada sincronizada (conta ${FEED_ACCOUNT_ID}).`);
+    quoteAccount = feedAccount;
+    quoteConnection = feedConnection;
+  } else {
+    console.log('[streaming-relay] ℹ️ Sem RELAY_FEED_ACCOUNT_ID: cotações seguem na conta real (comportamento anterior).');
+  }
+  activeMetaConnection = quoteConnection as any;
   scheduleLiveStateFlush('position'); // estado inicial, sem esperar a 1ª mudança
   // Batimento: a cada 20s regrava mesmo sem mudança, pra `updated_at` provar que o relay está vivo (a tela confia na linha enquanto ela é recente).
   setInterval(() => { liveStateLastPayload = ''; void flushLiveState(); }, 20_000);
@@ -352,7 +382,7 @@ async function main() {
     const chunk = symbols.slice(i, i + CHUNK_SIZE);
     await Promise.allSettled(chunk.map(async (symbol) => {
       try {
-        await subscribeQuotes(connection, symbol);
+        await subscribeQuotes(quoteConnection, symbol);
       } catch (error) {
         console.error(`[streaming-relay] ⚠️ Falha ao assinar ${symbol} (${brokerSymbolByUnified.get(symbol)}), ignorando:`, error instanceof Error ? error.message : error);
       }
@@ -370,7 +400,7 @@ async function main() {
     resubscribing = true;
     try {
       for (let i = 0; i < symbols.length; i += CHUNK_SIZE) {
-        await Promise.allSettled(symbols.slice(i, i + CHUNK_SIZE).map((sym) => subscribeQuotes(connection, sym)));
+        await Promise.allSettled(symbols.slice(i, i + CHUNK_SIZE).map((sym) => subscribeQuotes(quoteConnection, sym)));
       }
       console.log(`[streaming-relay] 🔁 Reassinatura de ${symbols.length} símbolos (${motivo}).`);
     } finally { resubscribing = false; }
@@ -398,7 +428,7 @@ async function main() {
       const chunk = symbols.slice(i, i + CHUNK_SIZE);
       await Promise.allSettled(
         chunk.map(async (brokerSymbol) => {
-          const candles = await withTimeout(account.getHistoricalCandles(brokerSymbol, '1d', undefined, 2), CANDLE_TIMEOUT_MS);
+          const candles = await withTimeout(quoteAccount.getHistoricalCandles(brokerSymbol, '1d', undefined, 2), CANDLE_TIMEOUT_MS);
           if (candles.length >= 1) {
             previousCloseBySymbol.set(brokerSymbol, candles[candles.length - 1].close);
           }
