@@ -2061,8 +2061,9 @@ export function useApexLogic(
 
       // Check MT5 Connection (ONLY if LIVE mode - DEMO não precisa)
       if (configRef.current.executionMode === 'LIVE' && !isConnectedToMT5) {
-        issues.push('Desconectado do MT5');
-        console.log('[SAFE MODE] ⚠️ MT5 desconectado em modo LIVE');
+        // 🔴 2026-12-20 (autorizado pelo Cleber): queda de conexão com o MT5 NÃO desliga mais a IA.
+        // Só registra no log; a IA segue e a ordem é recusada pela própria corretora se não houver conexão.
+        console.log('[SAFE MODE] ⚠️ MT5 desconectado em modo LIVE (IA segue ligada, 2026-12-20)');
       }
 
       // 🔒 RESPEITAR CONFIG DO USUÁRIO: dailyLossLimit (%). Antes esse campo era

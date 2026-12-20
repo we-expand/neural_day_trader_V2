@@ -7431,7 +7431,13 @@ export function ChartView({
           // anterior (ver cleanup do effect) antes do bloco de restauração logo abaixo
           // rodar — sem isso, desenho manual (Fibonacci, trendline...) sumia ao trocar de
           // seção da plataforma mesmo já tendo o mecanismo de snapshot em memória.
-          if (userDrawingsSnapshotRef.current.length === 0) {
+          // 2026-12-20 (BUG: Fibonacci duplicado): esta semeadura roda a CADA fetchData, inclusive o
+          // refresh de 30s. Depois da 1ª restauração o snapshot fica vazio, e a cópia salva no
+          // sessionStorage (sessão e cópia viva, gravada a cada 1,5s) ainda tem os desenhos -- então
+          // a restauração recriava tudo por cima dos que já estavam no gráfico. Só semeia se o gráfico
+          // ainda não tem desenho do usuário vivo.
+          const chartHasLiveUserDrawings = userDrawingOverlayIdsRef.current.some((id) => !!chart.getOverlayById(id));
+          if (userDrawingsSnapshotRef.current.length === 0 && !chartHasLiveUserDrawings) {
             const savedSession = readSessionState(user?.id);
             if (savedSession?.userDrawings?.length) {
               userDrawingsSnapshotRef.current = savedSession.userDrawings as any;
@@ -7439,7 +7445,7 @@ export function ChartView({
           }
           // 2026-12-20: cópia viva gravada a cada 1,5s (sobrevive a recarregar a aba travada).
           // Só usa se for do MESMO ativo do gráfico que está carregando.
-          if (userDrawingsSnapshotRef.current.length === 0 && user?.id) {
+          if (userDrawingsSnapshotRef.current.length === 0 && user?.id && !chartHasLiveUserDrawings) {
             try {
               const raw = sessionStorage.getItem(liveDrawingsStorageKey(user.id));
               const parsed = raw ? JSON.parse(raw) : null;
