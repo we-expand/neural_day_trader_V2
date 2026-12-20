@@ -29,6 +29,8 @@ import { AutoExecutionPanel } from '@/app/modules/autoExecutionStage/AutoExecuti
 import { FullSizeExecutionPanel } from '@/app/modules/fullSizeExecutionStage/FullSizeExecutionPanel';
 import { AIActivityMonitor } from './ai/AIActivityMonitor';
 import { getAssetBySymbol } from '@/app/config/assetDatabase';
+import { MT5ConnectionModal } from './trading/MT5ConnectionModal';
+import type { BrokerCredentialsStatus } from '../services/BrokerClient';
 
 type TradingStyle = 'scalping' | 'day-trade' | 'swing';
 type Direction = 'AUTO' | 'LONG' | 'SHORT';
@@ -57,7 +59,7 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   const [mt5Login, setMt5Login] = useState('');
   const [mt5Password, setMt5Password] = useState('');
   const [mt5Server, setMt5Server] = useState('');
-  const [metaApiToken, setMetaApiToken] = useState(''); // 🆕 Token MetaAPI direto no modal
+  const [savedKey, setSavedKey] = useState<BrokerCredentialsStatus | null>(null); // 🔑 Status da chave salva no servidor (o token nunca volta pro client)
   const [metaApiAccountId, setMetaApiAccountId] = useState(''); // 🆕 ID da conta no MetaAPI (UUID)
   const [isConnected, setIsConnected] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
@@ -182,6 +184,7 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
 
     import('../services/BrokerClient').then(({ getBrokerCredentialsStatus }) => {
       getBrokerCredentialsStatus().then((status) => {
+        setSavedKey(status);
         if (status.configured) {
           console.log('[MT5] ✅ Credenciais MetaAPI já configuradas no backend');
           if (status.accountId) setMetaApiAccountId(status.accountId);
@@ -193,43 +196,46 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   }, []); // Executa apenas uma vez ao montar
 
   // 🔌 MT5 Connection Handlers
+  // 🔑 2026-12-19 (pedido do Cleber: a chave MetaAPI é permanente e não pode ser colada de novo
+  // a cada conexão). A chave vive criptografada no backend. Conectar usa a que já está salva;
+  // trocar a chave é uma ação separada, na seção "Chave MetaAPI" do modal.
+  const refreshSavedKey = async () => {
+    try {
+      const { getBrokerCredentialsStatus } = await import('../services/BrokerClient');
+      setSavedKey(await getBrokerCredentialsStatus());
+    } catch (error) {
+      console.warn('[MT5] ⚠️ Não foi possível ler o status da chave salva:', error);
+    }
+  };
+
+  const handleSaveMetaApiKey = async (token: string, accountId: string) => {
+    const { saveBrokerCredentials } = await import('../services/BrokerClient');
+    // Sem login/servidor preenchidos, mantém os que já estão salvos (o upsert do servidor sobrescreve tudo).
+    const saveResult = await saveBrokerCredentials(
+      token,
+      accountId,
+      mt5Login.trim() || savedKey?.mt5Login || undefined,
+      mt5Server.trim() || savedKey?.mt5Server || undefined
+    );
+    if (!saveResult.success) {
+      throw new Error('Falha ao salvar a chave MetaAPI no servidor');
+    }
+    setMetaApiAccountId(accountId);
+    await refreshSavedKey();
+    toast.success('Chave MetaAPI salva', {
+      description: 'Fica guardada no servidor. Não precisa colar de novo.',
+      duration: 4000
+    });
+  };
+
   const handleConnectMT5 = async () => {
+    if (!savedKey?.configured) {
+      setConnectionError('❌ Nenhuma chave MetaAPI salva. Cole o token na seção "Chave MetaAPI" e clique em Salvar chave.');
+      return;
+    }
+
     if (!mt5Login.trim() || !mt5Password.trim() || !mt5Server.trim()) {
-      setConnectionError('Por favor, preencha todos os campos');
-      return;
-    }
-
-    // 🔥 Validar Token MetaAPI
-    if (!metaApiToken.trim()) {
-      setConnectionError('❌ Token MetaAPI não configurado. Cole o token no campo abaixo.');
-      return;
-    }
-
-    if (metaApiToken.length < 100) {
-      setConnectionError('❌ Token muito curto - isso parece ser o Login MT5, não o Token MetaAPI!');
-      return;
-    }
-
-    // 🆕 Validar MetaAPI Account ID
-    if (!metaApiAccountId.trim()) {
-      setConnectionError('❌ MetaAPI Account ID não configurado. Cole o ID da conta do painel MetaAPI.');
-      return;
-    }
-
-    // ✅ VALIDAÇÃO MELHORADA - Mensagem MUITO MAIS CLARA
-    if (metaApiAccountId.length < 30 || !metaApiAccountId.includes('-')) {
-      setConnectionError(
-        '❌ ID INVÁLIDO\n\n' +
-        '⚠️ VOCÊ COLOCOU O NÚMERO DA CONTA MT5!\n\n' +
-        'O campo "MetaAPI Account ID" NÃO é o número 87026945.\n\n' +
-        '👉 COMO PEGAR O ID CORRETO:\n' +
-        '1. Acesse app.metaapi.cloud/accounts\n' +
-        '2. Clique na sua conta MT5\n' +
-        '3. Copie o "Account ID" (formato: bb99f865-96fb-4573-98a7-1f32895f84f7)\n' +
-        '4. Cole no campo abaixo\n\n' +
-        '✅ Exemplo correto: bb99f865-96fb-4573-98a7-1f32895f84f7\n' +
-        '❌ Errado: 87026945 (esse é o Login MT5, não o Account ID!)'
-      );
+      setConnectionError('Por favor, preencha login, senha e servidor da conta MT5');
       return;
     }
 
@@ -237,29 +243,17 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
     setConnectionError('');
 
     try {
-      console.log('[MT5] 🔌 Iniciando conexão...');
+      console.log('[MT5] 🔌 Iniciando conexão com a chave salva no servidor...');
       console.log('[MT5] 📋 Login MT5:', mt5Login);
       console.log('[MT5] 📋 Servidor:', mt5Server);
-      console.log('[MT5] 🆔 MetaAPI Account ID:', metaApiAccountId);
-      console.log('[MT5] 🔑 Token length:', metaApiToken.length);
-      
-      // 💾 SALVAR (login/servidor/accountId não são segredo, ficam locais pra
-      // pré-preencher o formulário; o TOKEN vai criptografado pro backend e nunca
-      // mais toca o localStorage)
+
+      // 💾 Login/servidor não são segredo: ficam locais pra pré-preencher o formulário.
       try {
         localStorage.setItem('mt5_login', mt5Login);
         localStorage.setItem('mt5_server', mt5Server);
-        localStorage.setItem('metaapi_account_id', metaApiAccountId);
       } catch (e) {
         console.warn('[MT5] ⚠️ Não foi possível salvar no localStorage:', e);
       }
-
-      const { saveBrokerCredentials } = await import('../services/BrokerClient');
-      const saveResult = await saveBrokerCredentials(metaApiToken, metaApiAccountId, mt5Login, mt5Server);
-      if (!saveResult.success) {
-        throw new Error('Falha ao salvar credenciais MetaAPI no backend');
-      }
-      console.log('[MT5] ✅ Credenciais salvas com segurança no backend');
 
       // 🌐 CONECTAR AO MARKET DATA CONTEXT (GLOBAL)
       console.log('[MT5] 🌐 Conectando ao Market Data Context...');
@@ -268,7 +262,8 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
         duration: 5000
       });
       
-      const marketDataConnected = await marketData.connect(metaApiToken, metaApiAccountId);
+      // 🔑 Credenciais vêm do backend (mesmo caminho da reconexão automática do MarketDataContext)
+      const marketDataConnected = await marketData.connect('', '');
       
       if (!marketDataConnected) {
         throw new Error('Falha ao conectar ao Market Data Context');
@@ -549,6 +544,7 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
                   // MT5 (ou seja, só ficava alcançável depois que este painel já
                   // tinha ativado o modo real sozinho, sem checklist).
                   setShowMT5ConfigModal(true);
+                  void refreshSavedKey();
                 } else {
                   if (!window.confirm('Desconectar a conta real da corretora? Nenhuma posição já aberta será fechada — só a capacidade de enviar ordem nova é removida.')) return;
                   disconnectLive();
@@ -1533,337 +1529,33 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
          activeOrdersCount={activeOrders.length}
       />
 
-      {/* MT5 Configuration Modal */}
-      {showMT5ConfigModal && (
-        <>
-          <div 
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[90]"
-            onClick={() => setShowMT5ConfigModal(false)}
+      {/* 🔌 MODAL MetaTrader 5 (redesenhado 2026-12-19): chave MetaAPI permanente + conexão */}
+      <AnimatePresence>
+        {showMT5ConfigModal && (
+          <MT5ConnectionModal
+            onClose={() => setShowMT5ConfigModal(false)}
+            connected={isConnected}
+            connecting={connectionStatus === 'connecting'}
+            connectionError={connectionError}
+            savedKey={savedKey}
+            mt5Login={mt5Login}
+            onMt5LoginChange={(value) => {
+              setMt5Login(value);
+              try { localStorage.setItem('mt5_login', value); } catch { /* localStorage indisponível */ }
+            }}
+            mt5Server={mt5Server}
+            onMt5ServerChange={(value) => {
+              setMt5Server(value);
+              try { localStorage.setItem('mt5_server', value); } catch { /* localStorage indisponível */ }
+            }}
+            mt5Password={mt5Password}
+            onMt5PasswordChange={setMt5Password}
+            onSaveKey={handleSaveMetaApiKey}
+            onConnect={handleConnectMT5}
+            onDisconnect={handleDisconnectMT5}
           />
-          
-          <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-1.5rem)] max-w-[520px] max-h-[90vh] border border-gray-700 bg-[#131722] rounded-lg shadow-2xl z-[100] flex flex-col">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700 flex-shrink-0">
-              <div>
-                <h2 className="text-lg font-semibold text-white">Configuração MT5</h2>
-                <p className="text-xs text-gray-400 mt-1">Conecte sua conta MetaTrader 5</p>
-              </div>
-              <button 
-                onClick={() => setShowMT5ConfigModal(false)}
-                className="text-gray-400 hover:text-white transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto flex-1">
-              {isConnected ? (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3 p-4 bg-green-500/10 border border-green-500/30 rounded-lg">
-                    <div className="w-10 h-10 rounded-full bg-green-500 flex items-center justify-center flex-shrink-0">
-                      <Settings className="w-5 h-5 text-white" />
-                    </div>
-                    <div className="flex-1">
-                      <div className="text-sm font-semibold text-green-400">Conectado ao MT5</div>
-                      <div className="text-xs text-gray-400 mt-0.5">Login: {mt5Login}</div>
-                      <div className="text-xs text-gray-400">Servidor: {mt5Server}</div>
-                    </div>
-                  </div>
-
-                  <div className="bg-[#1e222d] border border-gray-700 rounded-lg p-4">
-                    <h3 className="text-sm font-semibold text-white mb-3 flex items-center justify-between">
-                      Status da Conexão
-                      <span className="text-xs text-green-400 font-normal">💾 Salvo</span>
-                    </h3>
-                    <div className="space-y-2 text-xs">
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Status:</span>
-                        <span className="text-green-400 font-semibold">● Online</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Login:</span>
-                        <span className="text-white font-mono">{mt5Login}</span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-gray-400">Servidor:</span>
-                        <span className="text-blue-400 font-semibold bg-blue-500/10 px-2 py-1 rounded">{mt5Server}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={handleDisconnectMT5}
-                    className="w-full px-4 py-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg transition-colors"
-                  >
-                    Desconectar
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {/* 🚨 AVISO CRÍTICO - DIFERENÇA ENTRE OS CAMPOS */}
-                  <div className="bg-gradient-to-r from-purple-500/10 to-blue-500/10 border-2 border-purple-500/40 rounded-lg p-4">
-                    <h4 className="text-base font-bold text-white mb-3 flex items-center gap-2">
-                      <AlertCircle className="w-5 h-5 text-purple-400" />
-                      🚨 ATENÇÃO: 3 Campos Diferentes!
-                    </h4>
-                    <div className="space-y-2 text-xs">
-                      <div className="flex items-start gap-2">
-                        <span className="text-green-400 font-bold">1.</span>
-                        <div>
-                          <strong className="text-white">Token MetaAPI</strong> <span className="text-gray-400">(~500 caracteres, começa com "eyJ...")</span><br/>
-                          <span className="text-gray-400">→ Pegue em <a href="https://app.metaapi.cloud/token" target="_blank" className="text-blue-400 hover:underline">app.metaapi.cloud/token</a></span>
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-2">
-                        <span className="text-yellow-400 font-bold">2.</span>
-                        <div>
-                          <strong className="text-white">Login MT5</strong> <span className="text-gray-400">(ex: 87026945)</span><br/>
-                          <span className="text-gray-400">→ Número da sua conta no MT5</span>
-                        </div>
-                      </div>
-                      <div className="flex items-start gap-2">
-                        <span className="text-purple-400 font-bold">3.</span>
-                        <div>
-                          <strong className="text-white">Account ID</strong> <span className="text-gray-400">(UUID com hífens: bb99f865-96fb...)</span><br/>
-                          <span className="text-gray-400">→ Pegue em <a href="https://app.metaapi.cloud/accounts" target="_blank" className="text-blue-400 hover:underline">app.metaapi.cloud/accounts</a> → Clique na conta → Copie o ID</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  {/* ⚠️ AVISO IMPORTANTE SOBRE METAAPI TOKEN */}
-                  <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4">
-                    <h4 className="text-sm font-semibold text-amber-400 mb-2 flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4" />
-                      🔑 Token MetaAPI Obrigatório
-                    </h4>
-                    <p className="text-xs text-gray-300 mb-2">
-                      Cole seu <strong>Token MetaAPI</strong> abaixo (é diferente do Login MT5!)
-                    </p>
-                    <ol className="text-xs text-gray-400 space-y-1 list-decimal list-inside">
-                      <li>Acesse <a href="https://app.metaapi.cloud/token" target="_blank" className="text-blue-400 hover:underline">app.metaapi.cloud/token</a></li>
-                      <li>Copie o token JWT completo (~500+ caracteres)</li>
-                      <li>Cole no campo abaixo</li>
-                    </ol>
-                  </div>
-
-                  {/* 🔑 CAMPO DE TOKEN METAAPI - DESTAQUE SE VAZIO */}
-                  <div className={`${!metaApiToken.trim() ? 'ring-2 ring-red-500/50 rounded-lg p-4 bg-red-500/5' : ''}`}>
-                    <label className="block text-sm font-medium text-gray-300 mb-2 flex items-center gap-2">
-                      <Lock className="w-4 h-4" />
-                      <span className="font-bold">
-                        🔑 Token MetaAPI {!metaApiToken.trim() && <span className="text-red-400 ml-2 animate-pulse">← COLE AQUI PRIMEIRO!</span>}
-                      </span>
-                    </label>
-                    <textarea
-                      value={metaApiToken}
-                      onChange={(e) => setMetaApiToken(e.target.value)}
-                      placeholder="🔴 OBRIGATÓRIO: Cole aqui o token MetaAPI (começa com eyJhbGci...)"
-                      rows={3}
-                      className={`w-full px-4 py-3 bg-[#1e222d] border rounded-lg text-white placeholder-gray-500 focus:outline-none font-mono text-xs resize-none ${
-                        !metaApiToken.trim() 
-                          ? 'border-red-500 focus:border-red-400' 
-                          : metaApiToken.length >= 500 
-                          ? 'border-green-500 focus:border-green-400' 
-                          : 'border-amber-500 focus:border-amber-400'
-                      }`}
-                    />
-                    <div className="flex items-center justify-between mt-1">
-                      <p className={`text-xs ${metaApiToken.length >= 500 ? 'text-green-400' : metaApiToken.length > 0 && metaApiToken.length < 100 ? 'text-red-400' : 'text-gray-500'}`}>
-                        {metaApiToken.length > 0 
-                          ? `${metaApiToken.length} caracteres ${metaApiToken.length >= 500 ? '✅' : metaApiToken.length < 100 ? '❌ (muito curto - isso é o Login MT5?)' : '⚠️ (esperado ~500+)'}`
-                          : 'Cole o token JWT completo do MetaAPI'
-                        }
-                      </p>
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-2">
-                      Login MT5
-                    </label>
-                    <input
-                      type="text"
-                      value={mt5Login}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setMt5Login(value);
-                        // 💾 Salvar automaticamente ao digitar
-                        try {
-                          localStorage.setItem('mt5_login', value);
-                          console.log('[MT5] 💾 AUTO-SAVE: Login →', value);
-                        } catch (err) {
-                          console.warn('[MT5] ⚠️ Erro ao auto-salvar login');
-                        }
-                      }}
-                      placeholder="ex: 87026945"
-                      className="w-full px-4 py-3 bg-[#1e222d] border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-                    />
-                    <p className="text-xs text-gray-500 mt-1">
-                      Número da sua conta MT5 • 💾 Salvo automaticamente
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-2">
-                      Senha MT5
-                    </label>
-                    <input
-                      type="password"
-                      value={mt5Password}
-                      onChange={(e) => setMt5Password(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full px-4 py-3 bg-[#1e222d] border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-                    />
-                    <p className="text-xs text-gray-500 mt-1">
-                      Senha da sua conta MT5
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-2">
-                      Servidor MT5
-                    </label>
-                    <input
-                      type="text"
-                      value={mt5Server}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setMt5Server(value);
-                        // 💾 Salvar automaticamente ao digitar
-                        try {
-                          localStorage.setItem('mt5_server', value);
-                          console.log('[MT5] 💾 AUTO-SAVE: Servidor →', value);
-                        } catch (err) {
-                          console.warn('[MT5] ⚠️ Erro ao auto-salvar servidor');
-                        }
-                      }}
-                      placeholder="ex: ICMarkets-Demo, XM-Real, InfinoxLimited-MT5Live"
-                      className="w-full px-4 py-3 bg-[#1e222d] border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-                    />
-                    <p className="text-xs text-gray-500 mt-1">
-                      Nome do servidor do seu broker • 💾 Salvo automaticamente
-                    </p>
-                  </div>
-
-                  {/* 🆕 CAMPO METAAPI ACCOUNT ID - AVISO DESTACADO */}
-                  <div className="bg-purple-500/10 border-2 border-purple-500/40 rounded-lg p-4">
-                    <label className="block text-sm font-medium text-white mb-2 flex items-center gap-2">
-                      <span className="text-purple-400">🆔 MetaAPI Account ID</span>
-                      <span className="text-red-400 text-xs font-bold">(NÃO é o Login MT5!)</span>
-                    </label>
-                    
-                    {/* 🚨 AVISO VISUAL GRANDE */}
-                    <div className="bg-amber-500/10 border border-amber-500/30 rounded p-2 mb-3">
-                      <p className="text-xs text-amber-300 font-semibold">
-                        ⚠️ <strong>ATENÇÃO:</strong> O Account ID é diferente do Login MT5!
-                      </p>
-                      <p className="text-[11px] text-gray-300 mt-1">
-                        • Login MT5: <span className="font-mono bg-black/30 px-1 rounded">87026945</span> ❌<br/>
-                        • Account ID: <span className="font-mono bg-black/30 px-1 rounded text-[10px]">bb99f865-96fb-4573-98a7...</span> ✅
-                      </p>
-                    </div>
-                    
-                    <input
-                      type="text"
-                      value={metaApiAccountId}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        setMetaApiAccountId(value);
-                        // 💾 Salvar automaticamente ao digitar
-                        try {
-                          localStorage.setItem('metaapi_account_id', value);
-                          console.log('[MT5] 💾 AUTO-SAVE: Account ID →', value);
-                        } catch (err) {
-                          console.warn('[MT5] ⚠️ Erro ao auto-salvar Account ID');
-                        }
-                      }}
-                      placeholder="bb99f865-96fb-4573-98a7-1f32895f84f7"
-                      className={`w-full px-4 py-3 bg-[#1e222d] border-2 rounded-lg text-white placeholder-gray-500 focus:outline-none font-mono text-xs ${
-                        metaApiAccountId.length > 0 && (metaApiAccountId.length < 30 || !metaApiAccountId.includes('-'))
-                          ? 'border-red-500 focus:border-red-500'
-                          : metaApiAccountId.length >= 30 && metaApiAccountId.includes('-')
-                          ? 'border-green-500 focus:border-green-500'
-                          : 'border-gray-700 focus:border-purple-500'
-                      }`}
-                    />
-                    
-                    <div className="mt-2 space-y-1">
-                      <p className={`text-xs font-semibold ${
-                        metaApiAccountId.length > 0 && (metaApiAccountId.length < 30 || !metaApiAccountId.includes('-'))
-                          ? 'text-red-400'
-                          : metaApiAccountId.length >= 30 && metaApiAccountId.includes('-')
-                          ? 'text-green-400'
-                          : 'text-gray-500'
-                      }`}>
-                        {metaApiAccountId.length > 0 && (metaApiAccountId.length < 30 || !metaApiAccountId.includes('-'))
-                          ? '❌ Formato inválido - isso parece ser o Login MT5!'
-                          : metaApiAccountId.length >= 30 && metaApiAccountId.includes('-')
-                          ? '✅ Formato correto!'
-                          : '📋 Cole o Account ID do painel MetaAPI'
-                        }
-                      </p>
-                      <p className="text-[11px] text-gray-400">
-                        🔗 Acesse <a href="https://app.metaapi.cloud/accounts" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">app.metaapi.cloud/accounts</a> → Clique na sua conta → Copie o Account ID
-                      </p>
-                    </div>
-                  </div>
-
-                  {connectionError && (
-                    <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-lg space-y-2">
-                      <p className="text-sm text-red-400 whitespace-pre-line">{connectionError}</p>
-                    </div>
-                  )}
-
-                  {/* 💾 Aviso compacto */}
-                  {(mt5Login || mt5Server || metaApiAccountId || metaApiToken) && (
-                    <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-2">
-                      <p className="text-xs text-green-400">
-                        💾 Salvo: {mt5Login && `Login ${mt5Login}`} {mt5Server && `• Servidor ${mt5Server}`} {metaApiAccountId && `• ID ${metaApiAccountId.substring(0, 8)}...`}
-                      </p>
-                    </div>
-                  )}
-
-                  <button
-                    onClick={handleConnectMT5}
-                    disabled={connectionStatus === 'connecting' || !metaApiToken.trim() || metaApiToken.length < 100 || !metaApiAccountId.trim()}
-                    className={`w-full px-4 py-3 font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 ${
-                      !metaApiToken.trim() || metaApiToken.length < 100 || !metaApiAccountId.trim()
-                        ? 'bg-gray-700 cursor-not-allowed text-gray-400'
-                        : 'bg-blue-600 hover:bg-blue-700 text-white'
-                    } disabled:bg-gray-700 disabled:cursor-not-allowed`}
-                  >
-                    {connectionStatus === 'connecting' ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                        <span>Conectando... (veja o console F12)</span>
-                      </>
-                    ) : !metaApiToken.trim() ? (
-                      <span>⚠️ Cole o Token MetaAPI Primeiro</span>
-                    ) : metaApiToken.length < 100 ? (
-                      <span>⚠️ Token Muito Curto</span>
-                    ) : !metaApiAccountId.trim() ? (
-                      <span>⚠️ Cole o Account ID</span>
-                    ) : (
-                      <span>Conectar ao MT5</span>
-                    )}
-                  </button>
-
-                  {/* 🔍 HELPER: Abrir console para ver progresso */}
-                  {connectionStatus === 'connecting' && (
-                    <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3">
-                      <p className="text-xs text-blue-400 flex items-center gap-2">
-                        <AlertCircle className="w-4 h-4" />
-                        <span><strong>Conectando...</strong> Pressione <kbd className="px-2 py-0.5 bg-gray-700 rounded text-[10px]">F12</kbd> e vá na aba <strong>Console</strong> para ver o progresso detalhado</span>
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-
+        )}
+      </AnimatePresence>
 
       {/* 🚀 AI RECOVERY CHALLENGE MODAL */}
       {showRecoveryChallenge && (
