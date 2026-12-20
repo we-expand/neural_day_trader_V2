@@ -29,7 +29,6 @@ import {
   buildLastCloseBySymbol,
   MAX_NOTIONAL_LEVERAGE,
 } from '@/app/services/risk/TradeFrictionControls.ts';
-import { forceCloseAllLivePositions } from '@/app/services/risk/LiveEmergencyClose.ts';
 import { detectRevengePattern } from '@/app/services/risk/RevengeTradingDetector.ts';
 import { evaluateContextGate } from '@/app/services/risk/ContextGate.ts';
 import { evaluateTailRisk } from '@/app/services/risk/TailRiskGuard.ts';
@@ -1180,15 +1179,10 @@ async function analyzeAsset(
         if (tailRisk.action === 'EMERGENCY_CLOSE') {
           effects.push({ type: 'LOG', message: `🚨 Proteção de cauda: ${tailRisk.reasoning}` });
           effects.push({ type: 'TOAST_ERROR', title: '🚨 Choque de volatilidade detectado', description: tailRisk.reasoning, duration: 10000 });
+          // 🔴 2026-12-20 (autorizado pelo Cleber): fechamento forçado desligado. Posições LIVE
+          // NÃO são fechadas automaticamente pela proteção de cauda; o aviso segue.
           if (deps.executionMode === 'LIVE' && activeOrders.length > 0) {
-            forceCloseAllLivePositions().then((result) => {
-              if (result.closed) {
-                deps.applyEffect({ type: 'LOG', message: `🔴 Proteção de cauda: posições LIVE fechadas na corretora (${result.attempts} tentativa(s))` });
-              } else {
-                deps.applyEffect({ type: 'LOG', message: `🚨 FALHA AO FECHAR POSIÇÕES LIVE (proteção de cauda): ${result.lastError || 'motivo desconhecido'} — intervenção manual necessária` });
-                deps.applyEffect({ type: 'TOAST_ERROR', title: '🚨 FALHA AO FECHAR POSIÇÕES LIVE NA CORRETORA', description: `Feche manualmente na corretora. Motivo: ${result.lastError || 'desconhecido'}`, duration: 0 });
-              }
-            });
+            effects.push({ type: 'LOG', message: `⚠️ Proteção de cauda em LIVE: ${activeOrders.length} posição(ões) NÃO foram fechadas automaticamente (fechamento forçado desligado em 2026-12-20).` });
           }
         }
         return { effects, nextLastStaleDataWarningAt, nextCooldownUntil };
@@ -1263,19 +1257,14 @@ async function analyzeAsset(
       effects.push({
         type: 'TOAST_ERROR',
         title: '🚨 KILL-SWITCH ATIVADO',
-        description: killSwitchCheck.reason || 'Perda catastrófica detectada. Todas as posições foram fechadas.',
+        description: killSwitchCheck.reason || 'Perda catastrófica detectada. Posições NÃO foram fechadas automaticamente.',
         duration: 0,
       });
 
+      // 🔴 2026-12-20 (autorizado pelo Cleber): fechamento forçado desligado. Em LIVE o kill-switch
+      // NÃO fecha posições na corretora; a IA para e o aviso segue.
       if (deps.executionMode === 'LIVE') {
-        forceCloseAllLivePositions().then((result) => {
-          if (result.closed) {
-            deps.applyEffect({ type: 'LOG', message: `🔴 KILL-SWITCH: posições LIVE fechadas na corretora (${result.attempts} tentativa(s))` });
-          } else {
-            deps.applyEffect({ type: 'LOG', message: `🚨 FALHA AO FECHAR POSIÇÕES LIVE: ${result.lastError || 'motivo desconhecido'} — intervenção manual necessária` });
-            deps.applyEffect({ type: 'TOAST_ERROR', title: '🚨 FALHA AO FECHAR POSIÇÕES LIVE NA CORRETORA', description: `Feche manualmente na corretora. Motivo: ${result.lastError || 'desconhecido'}`, duration: 0 });
-          }
-        });
+        effects.push({ type: 'LOG', message: '⚠️ KILL-SWITCH em LIVE: posições NÃO foram fechadas automaticamente (fechamento forçado desligado em 2026-12-20).' });
       }
 
       return { effects, nextLastStaleDataWarningAt, nextCooldownUntil };
