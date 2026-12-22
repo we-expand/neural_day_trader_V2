@@ -31,6 +31,11 @@ export class IndicatorCache {
     return `${indicator}_${period ?? 'default'}`;
   }
 
+  /** Candles usados para calcular as séries (necessário por regras que leem OHLC). */
+  getCandles(): Candle[] {
+    return this.candles;
+  }
+
   /** upper/lower do Donchian nascem do mesmo cálculo — cacheados juntos por período. */
   private donchian(period: number): { upper: (number | null)[]; lower: (number | null)[] } {
     const cached = this.donchianCache.get(period);
@@ -129,11 +134,67 @@ function crossedBelow(series: (number | null)[], ref: (number | null)[], i: numb
   return prevA >= prevB && currA < currB;
 }
 
+/** Nível de referência de ABOVE/BELOW: outro indicador (ex.: SMA30 acima da SMA200) ou número fixo. */
+function levelFor(block: StrategyBlock, cache: IndicatorCache, i: number): number | null {
+  if (block.compareIndicator) return cache.get(block.compareIndicator, block.comparePeriod)[i];
+  return block.value ?? null;
+}
+
+/** Série de referência de CROSS: outro indicador ou número fixo repetido em todo candle. */
+function crossReference(block: StrategyBlock, cache: IndicatorCache, series: (number | null)[]): (number | null)[] {
+  return block.compareIndicator
+    ? cache.get(block.compareIndicator, block.comparePeriod)
+    : series.map(() => block.value ?? null);
+}
+
+/** Janela, em candles, entre o cruzamento e o candle de entrada do repique (regra do Cleber, 2026-12-11). */
+export const PULLBACK_CROSS_LOOKBACK = 10;
+
+/**
+ * Repique após cruzamento, sem estado: varre para trás o cruzamento mais recente
+ * dentro de PULLBACK_CROSS_LOOKBACK candles. Se ele for do lado pedido (acima para
+ * ALTA, abaixo para BAIXA), varre para frente desde o cruzamento até `i`:
+ *   1. espera o primeiro candle de cor contrária (fechou contra a direção);
+ *   2. depois dele, o primeiro candle a favor da direção tem que ser exatamente `i`.
+ * Um cruzamento oposto mais recente que o pedido reseta a regra (não dispara).
+ * Só lê candles de índice <= i: nunca olha o futuro.
+ */
+function pullbackAfterCross(
+  series: (number | null)[],
+  ref: (number | null)[],
+  candles: Candle[],
+  i: number,
+  direction: 'up' | 'down'
+): boolean {
+  let crossIdx = -1;
+  let crossDir: 'up' | 'down' | null = null;
+  for (let idx = i - 1; idx >= Math.max(1, i - PULLBACK_CROSS_LOOKBACK); idx--) {
+    if (crossedAbove(series, ref, idx)) { crossIdx = idx; crossDir = 'up'; break; }
+    if (crossedBelow(series, ref, idx)) { crossIdx = idx; crossDir = 'down'; break; }
+  }
+  if (crossIdx < 0 || crossDir !== direction) return false;
+
+  const isCounter = (c: Candle) => (direction === 'up' ? c.close < c.open : c.close > c.open);
+  const isFavor = (c: Candle) => (direction === 'up' ? c.close > c.open : c.close < c.open);
+
+  let seenCounter = false;
+  for (let k = crossIdx + 1; k <= i; k++) {
+    const c = candles[k];
+    if (!c) return false;
+    if (!seenCounter) {
+      if (isCounter(c)) seenCounter = true;
+      continue;
+    }
+    if (isFavor(c)) return k === i;
+  }
+  return false;
+}
+
 /**
  * Avalia um único bloco no índice `i` (candle "atual" fechado).
  * Retorna true se a condição do bloco está satisfeita naquele candle.
  */
-function evaluateBlock(block: StrategyBlock, cache: IndicatorCache, i: number, candleCount: number): boolean {
+export function evaluateBlock(block: StrategyBlock, cache: IndicatorCache, i: number, candleCount: number): boolean {
   if (!block.enabled) return true; // bloco desabilitado não bloqueia nada
   if (i < 2) return false; // precisa de histórico mínimo pra cross/rising/falling
 
@@ -143,10 +204,14 @@ function evaluateBlock(block: StrategyBlock, cache: IndicatorCache, i: number, c
   if (curr === null) return false;
 
   switch (block.operator) {
-    case 'ABOVE':
-      return block.value !== undefined && curr > block.value;
-    case 'BELOW':
-      return block.value !== undefined && curr < block.value;
+    case 'ABOVE': {
+      const ref = levelFor(block, cache, i);
+      return ref !== null && curr > ref;
+    }
+    case 'BELOW': {
+      const ref = levelFor(block, cache, i);
+      return ref !== null && curr < ref;
+    }
     case 'BETWEEN':
       return (
         block.value !== undefined &&
@@ -170,6 +235,10 @@ function evaluateBlock(block: StrategyBlock, cache: IndicatorCache, i: number, c
         : series.map(() => block.value ?? null);
       return crossedBelow(series, ref, i);
     }
+    case 'PULLBACK_ALTA':
+      return pullbackAfterCross(series, crossReference(block, cache, series), cache.getCandles(), i, 'up');
+    case 'PULLBACK_BAIXA':
+      return pullbackAfterCross(series, crossReference(block, cache, series), cache.getCandles(), i, 'down');
     default:
       return false;
   }
@@ -221,10 +290,14 @@ export function scoreBlock(block: StrategyBlock, cache: IndicatorCache, i: numbe
   if (curr === null) return 0;
 
   switch (block.operator) {
-    case 'ABOVE':
-      return block.value !== undefined && curr > block.value ? 100 : 0;
-    case 'BELOW':
-      return block.value !== undefined && curr < block.value ? 100 : 0;
+    case 'ABOVE': {
+      const ref = levelFor(block, cache, i);
+      return ref !== null && curr > ref ? 100 : 0;
+    }
+    case 'BELOW': {
+      const ref = levelFor(block, cache, i);
+      return ref !== null && curr < ref ? 100 : 0;
+    }
     case 'BETWEEN':
       return block.value !== undefined &&
         block.value2 !== undefined &&
@@ -248,6 +321,10 @@ export function scoreBlock(block: StrategyBlock, cache: IndicatorCache, i: numbe
         : series.map(() => block.value ?? null);
       return crossRecencyScore(series, ref, i, 'below');
     }
+    case 'PULLBACK_ALTA':
+      return pullbackAfterCross(series, crossReference(block, cache, series), cache.getCandles(), i, 'up') ? 100 : 0;
+    case 'PULLBACK_BAIXA':
+      return pullbackAfterCross(series, crossReference(block, cache, series), cache.getCandles(), i, 'down') ? 100 : 0;
     default:
       return 0;
   }
@@ -297,7 +374,7 @@ export function evaluateStrategyScoreAt(
   if (strategy.entrySignal) {
     signal = strategy.entrySignal;
   } else {
-    const bearishOps: OperatorType[] = ['CROSS_BELOW', 'BELOW', 'FALLING'];
+    const bearishOps: OperatorType[] = ['CROSS_BELOW', 'BELOW', 'FALLING', 'PULLBACK_BAIXA'];
     const bearishCount = activeEntry.filter(b => bearishOps.includes(b.operator)).length;
     signal = bearishCount > activeEntry.length / 2 ? 'SELL' : 'BUY';
   }
@@ -410,12 +487,51 @@ export function evaluateStrategyScoreBothSides(
   };
 }
 
+const MIRRORED_OPERATOR: Record<OperatorType, OperatorType> = {
+  CROSS_ABOVE: 'CROSS_BELOW', CROSS_BELOW: 'CROSS_ABOVE',
+  ABOVE: 'BELOW', BELOW: 'ABOVE',
+  RISING: 'FALLING', FALLING: 'RISING',
+  BETWEEN: 'BETWEEN',
+  PULLBACK_ALTA: 'PULLBACK_BAIXA', PULLBACK_BAIXA: 'PULLBACK_ALTA',
+};
+
+/** Versão vendida da estratégia, usada quando o usuário escolhe "Ambos". */
+export function mirrorStrategy(strategy: Strategy): Strategy {
+  const flip = (blocks: StrategyBlock[]) => blocks.map(b => ({ ...b, operator: MIRRORED_OPERATOR[b.operator] }));
+  return {
+    ...strategy,
+    mirrorForSell: false,
+    entrySignal: 'SELL',
+    entryBlocks: flip(strategy.entryBlocks),
+    exitBlocks: flip(strategy.exitBlocks),
+    filterBlocks: flip(strategy.filterBlocks),
+  };
+}
+
+/**
+ * Entrada com várias condições. Cruzamento é um evento de um candle só: exigir
+ * dois no MESMO candle quase nunca acontece. Com 2+ condições de cruzamento, a
+ * entrada vale no candle em que o conjunto se completa: todas as condições
+ * valendo (cruzamento = já está do outro lado) e ao menos um cruzamento agora.
+ * Com um cruzamento só (ou nenhum) é o AND simples de sempre.
+ */
+export function entryPasses(blocks: StrategyBlock[], cache: IndicatorCache, i: number, candleCount: number): boolean {
+  const isCross = (b: StrategyBlock) => b.operator === 'CROSS_ABOVE' || b.operator === 'CROSS_BELOW';
+  const crosses = blocks.filter(isCross);
+  if (crosses.length < 2) return blocks.every(b => evaluateBlock(b, cache, i, candleCount));
+  const holds = blocks.every(b => evaluateBlock(
+    isCross(b) ? { ...b, operator: b.operator === 'CROSS_ABOVE' ? 'ABOVE' : 'BELOW' } : b,
+    cache, i, candleCount
+  ));
+  return holds && crosses.some(b => evaluateBlock(b, cache, i, candleCount));
+}
+
 /**
  * Avalia uma estratégia completa no índice `i` do array de candles (candle fechado
  * mais recente disponível no momento da decisão — nunca olha candles futuros).
  *
- * Regra: TODOS os blocos habilitados de `entryBlocks` precisam bater (AND lógico)
- * para gerar sinal de compra; o mesmo conjunto avaliado do lado inverso via
+ * Regra: os blocos habilitados de `entryBlocks` seguem `entryPasses` (AND lógico,
+ * com cruzamentos múltiplos tratados como acima); o mesmo conjunto avaliado do lado inverso via
  * `exitBlocks` para saída. `filterBlocks` são gates adicionais que também
  * precisam bater (ex.: ADX > 25 pra confirmar tendência) antes de qualquer entrada.
  */
@@ -426,6 +542,10 @@ export function evaluateStrategyAt(
   cache?: IndicatorCache
 ): StrategySignal {
   const indicatorCache = cache ?? new IndicatorCache(candles);
+  if (strategy.mirrorForSell) {
+    const buy = evaluateStrategyAt({ ...strategy, mirrorForSell: false }, candles, i, indicatorCache);
+    return buy.signal ? buy : evaluateStrategyAt(mirrorStrategy(strategy), candles, i, indicatorCache);
+  }
   const reasons: string[] = [];
 
   const activeFilters = strategy.filterBlocks.filter(b => b.enabled);
@@ -441,11 +561,7 @@ export function evaluateStrategyAt(
     return { signal: null, confidence: 0, reasons: ['Nenhum bloco de entrada configurado'] };
   }
 
-  const entryResults = activeEntry.map(block => evaluateBlock(block, indicatorCache, i, candles.length));
-  const entryHits = entryResults.filter(Boolean).length;
-  const allEntryPass = entryHits === activeEntry.length;
-
-  if (!allEntryPass) {
+  if (!entryPasses(activeEntry, indicatorCache, i, candles.length)) {
     return { signal: null, confidence: 0, reasons: [] };
   }
 
@@ -461,7 +577,7 @@ export function evaluateStrategyAt(
   if (strategy.entrySignal) {
     signal = strategy.entrySignal;
   } else {
-    const bearishOps: OperatorType[] = ['CROSS_BELOW', 'BELOW', 'FALLING'];
+    const bearishOps: OperatorType[] = ['CROSS_BELOW', 'BELOW', 'FALLING', 'PULLBACK_BAIXA'];
     const bearishCount = activeEntry.filter(b => bearishOps.includes(b.operator)).length;
     signal = bearishCount > activeEntry.length / 2 ? 'SELL' : 'BUY';
   }
@@ -474,7 +590,7 @@ export function evaluateStrategyAt(
     return { signal: null, confidence: 0, reasons: ['Sinal BUY descartado: estratégia travada em SHORT'] };
   }
 
-  const confidence = Math.round(50 + (entryHits / activeEntry.length) * 30 + Math.min(activeFilters.length, 5) * 4);
+  const confidence = Math.round(80 + Math.min(activeFilters.length, 5) * 4);
 
   return { signal, confidence: Math.min(confidence, 99), reasons };
 }
@@ -490,9 +606,10 @@ export function evaluateStrategySeries(strategy: Strategy, candles: Candle[]): S
 }
 
 /** Checa se algum bloco de saída da estratégia está satisfeito no candle `i` (uso do backtest/live para fechar posição por regra, além de TP/SL). */
-export function evaluateExitAt(strategy: Strategy, candles: Candle[], i: number, cache?: IndicatorCache): boolean {
+export function evaluateExitAt(strategy: Strategy, candles: Candle[], i: number, cache?: IndicatorCache, side?: 'LONG' | 'SHORT'): boolean {
   const indicatorCache = cache ?? new IndicatorCache(candles);
-  const activeExit = strategy.exitBlocks.filter(b => b.enabled);
+  const effective = strategy.mirrorForSell && side === 'SHORT' ? mirrorStrategy(strategy) : strategy;
+  const activeExit = effective.exitBlocks.filter(b => b.enabled);
   if (activeExit.length === 0) return false;
   return activeExit.some(block => evaluateBlock(block, indicatorCache, i, candles.length));
 }

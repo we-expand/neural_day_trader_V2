@@ -77,6 +77,7 @@ interface BacktestProgress {
 
 interface BacktestLiveProgressProps {
   isRunning: boolean;
+  status?: string;
   progress: BacktestProgress;
   metrics: BacktestMetrics;
   recentTrades: Trade[];
@@ -93,6 +94,7 @@ interface BacktestLiveProgressProps {
 
 export function BacktestLiveProgress({
   isRunning,
+  status,
   progress,
   metrics,
   recentTrades,
@@ -152,7 +154,7 @@ export function BacktestLiveProgress({
             <div>
               <h3 className="text-sm font-bold text-white">Backtest em Execução</h3>
               <p className="text-xs text-slate-400">
-                {isRunning ? 'Processando...' : 'Pausado'}
+                {isRunning ? status || 'Processando...' : 'Pausado'}
               </p>
             </div>
           </div>
@@ -186,6 +188,7 @@ export function BacktestLiveProgress({
 
               {/* Progress Bar */}
               <div className="relative w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+                {progress.progress === 0 && <div className="absolute inset-0 bg-emerald-500/40 animate-pulse" />}
                 <motion.div
                   className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-full"
                   initial={{ width: 0 }}

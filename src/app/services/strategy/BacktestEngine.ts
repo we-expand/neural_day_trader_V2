@@ -10,7 +10,7 @@
  * resultado, sempre — nenhum Math.random() em qualquer ponto do cálculo.
  */
 import { Candle } from '../indicators/TechnicalIndicators';
-import { IndicatorCache, evaluateStrategyAt, evaluateExitAt } from './StrategyEvaluator';
+import { IndicatorCache, evaluateStrategyAt, evaluateExitAt, evaluateBlock, entryPasses, mirrorStrategy } from './StrategyEvaluator';
 import { calculatePositionSize, getPointValue, trailStopLoss, resolveTpSl } from './TradeSizing';
 import { Strategy } from '../../types/strategy';
 
@@ -71,13 +71,73 @@ export function indicatorSnapshot(cache: IndicatorCache, i: number) {
  * sem custo é o erro #1 de rigor que a Fase 1 do research/AI_BRAIN_SPEC.md
  * existe pra fechar.
  */
+function isWithinHours(candle: Candle, hours: { startTime: string; endTime: string }): boolean {
+  const c = candle as Candle & { time?: number; timestamp?: number };
+  const date = new Date(c.time ?? c.timestamp ?? NaN);
+  const hhmm = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  const { startTime, endTime } = hours;
+  return startTime <= endTime ? hhmm >= startTime && hhmm <= endTime : hhmm >= startTime || hhmm <= endTime;
+}
+
+export interface ConditionCount {
+  side: 'Compra' | 'Venda';
+  conditions: { label: string; count: number }[];
+  /** Candles em que todas valeram juntas (é o que gera entrada). */
+  together: number;
+}
+
+/** Quantas vezes cada condição de entrada aconteceu, no mesmo trecho e horário que o backtest usa. */
+export function countEntryConditions(
+  strategy: Strategy,
+  candles: Candle[],
+  direction: 'long' | 'short' | 'both',
+  tradingHours?: { enabled: boolean; startTime: string; endTime: string }
+): ConditionCount[] {
+  const operators: Record<string, string> = {
+    CROSS_ABOVE: 'cruza acima de', CROSS_BELOW: 'cruza abaixo de', ABOVE: 'acima de',
+    BELOW: 'abaixo de', BETWEEN: 'entre', RISING: 'subindo', FALLING: 'descendo',
+  };
+  const cache = new IndicatorCache(candles);
+  const sides: { side: 'Compra' | 'Venda'; def: Strategy }[] = [];
+  const sellOnly = strategy.entrySignal === 'SELL';
+  if (!sellOnly && direction !== 'short') sides.push({ side: 'Compra', def: strategy });
+  if ((sellOnly || strategy.mirrorForSell) && direction !== 'long') {
+    sides.push({ side: 'Venda', def: sellOnly ? strategy : mirrorStrategy(strategy) });
+  }
+
+  return sides.map(({ side, def }) => {
+    const blocks = [...def.entryBlocks, ...def.filterBlocks].filter(b => b.enabled);
+    const counts = blocks.map(() => 0);
+    let together = 0;
+    for (let i = 60; i < candles.length; i++) {
+      if (tradingHours?.enabled && !isWithinHours(candles[i], tradingHours)) continue;
+      blocks.forEach((block, k) => {
+        if (evaluateBlock(block, cache, i, candles.length)) counts[k]++;
+      });
+      const filtersOk = def.filterBlocks.every(b => evaluateBlock(b, cache, i, candles.length));
+      const entry = def.entryBlocks.filter(b => b.enabled);
+      if (entry.length > 0 && filtersOk && entryPasses(entry, cache, i, candles.length)) together++;
+    }
+    return {
+      side,
+      together,
+      conditions: blocks.map((b, k) => {
+        const reference = b.compareIndicator ? `${b.compareIndicator} ${b.comparePeriod ?? ''}` : String(b.value ?? 0);
+        const target = b.operator === 'RISING' || b.operator === 'FALLING' ? '' : ` ${reference}`;
+        return { label: `${b.indicator} ${b.period ?? ''} ${operators[b.operator] ?? b.operator}${target}`, count: counts[k] };
+      }),
+    };
+  });
+}
+
 export function runBacktest(
   candles: Candle[],
   strategy: Strategy,
   symbol: string,
   direction: 'long' | 'short' | 'both',
   initialCapital: number,
-  roundTripCostPercent = 0
+  roundTripCostPercent = 0,
+  tradingHours?: { enabled: boolean; startTime: string; endTime: string }
 ) {
   const cache = new IndicatorCache(candles);
   const trades: Trade[] = [];
@@ -137,7 +197,7 @@ export function runBacktest(
 
       const hitTp = openPosition.tp !== null && (openPosition.side === 'LONG' ? candle.high >= openPosition.tp : candle.low <= openPosition.tp);
       const hitSl = openPosition.side === 'LONG' ? candle.low <= openPosition.sl : candle.high >= openPosition.sl;
-      const ruleExit = evaluateExitAt(strategy, candles, i, cache);
+      const ruleExit = evaluateExitAt(strategy, candles, i, cache, openPosition.side);
 
       if (hitTp || hitSl || ruleExit) {
         // 2026-07-30: FIX DE BUG (viés otimista) — quando TP e SL são
@@ -148,7 +208,9 @@ export function runBacktest(
         // Corrigido: prioriza o SL (pior caso) no empate — conservador por
         // desenho, consistente com a disciplina de "nunca fabricar dado
         // favorável" do projeto.
-        const exitPrice = hitSl ? openPosition.sl : hitTp ? openPosition.tp! : candle.close;
+        // Se o candle já abriu além do stop (gap), a saída real é na abertura, pior que o stop.
+        const stopFill = openPosition.side === 'LONG' ? Math.min(openPosition.sl, candle.open) : Math.max(openPosition.sl, candle.open);
+        const exitPrice = hitSl ? stopFill : hitTp ? openPosition.tp! : candle.close;
         const priceDiff = openPosition.side === 'LONG' ? exitPrice - openPosition.entryPrice : openPosition.entryPrice - exitPrice;
         const grossProfitPercent = (priceDiff / openPosition.entryPrice) * 100;
         // Custo de ida+volta descontado aqui — nunca só na entrada ou só na
@@ -194,6 +256,9 @@ export function runBacktest(
       }
       continue;
     }
+
+    // "Horários de Operação": limita só a ENTRADA (hora local do navegador); a saída segue livre.
+    if (tradingHours?.enabled && !isWithinHours(candles[i], tradingHours)) continue;
 
     const result = evaluateStrategyAt(strategy, candles, i, cache);
     if (!result.signal) continue;
