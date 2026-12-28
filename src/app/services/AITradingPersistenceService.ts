@@ -1172,8 +1172,9 @@ class AITradingPersistenceService {
       if (error) throw error;
       return data?.config ?? null;
     } catch (error) {
+      // Relança: "null" = nunca salvou; erro = não sei. Quem chama decide o que mostrar.
       console.error(`${this.LOG_PREFIX} ❌ Erro ao buscar configuração da IA do usuário:`, error);
-      return null;
+      throw error;
     }
   }
 

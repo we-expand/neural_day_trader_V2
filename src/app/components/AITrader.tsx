@@ -94,7 +94,7 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   }, [marketData.isConnected]);
 
   // Use the Global Context for Logic
-  const { status, toggleAI, activeOrders, portfolio, recentLogs, config, setConfig, closeHedgedPositions, resetPortfolio, updateBalance, updatePortfolioFromMT5, syncPositionsFromMT5, isLiveConnected, liveAccountEquity, liveAccountBalance, livePendingOrders, isDisconnectingLive, disconnectLive, liveAlertStageEnabled, setLiveAlertStageEnabled, liveAlerts, tradeConfirmationStageEnabled, setTradeConfirmationStageEnabled, pendingTradeConfirmations, tradeConfirmationHistory, approveTradeConfirmation, rejectTradeConfirmation, autoExecutionStageEnabled, setAutoExecutionStageEnabled, autoExecutionHistory, fullSizeExecutionStageEnabled, setFullSizeExecutionStageEnabled, fullSizeExecutionHistory, setSelectedAsset } = useTradingContext();
+  const { status, toggleAI, activeOrders, portfolio, recentLogs, config, setConfig, closeHedgedPositions, resetPortfolio, updateBalance, updatePortfolioFromMT5, syncPositionsFromMT5, isLiveConnected, liveAccountEquity, liveAccountBalance, livePendingOrders, isDisconnectingLive, disconnectLive, liveAlertStageEnabled, setLiveAlertStageEnabled, liveAlerts, tradeConfirmationStageEnabled, setTradeConfirmationStageEnabled, pendingTradeConfirmations, tradeConfirmationHistory, approveTradeConfirmation, rejectTradeConfirmation, autoExecutionStageEnabled, setAutoExecutionStageEnabled, autoExecutionHistory, fullSizeExecutionStageEnabled, setFullSizeExecutionStageEnabled, fullSizeExecutionHistory, setSelectedAsset, aiConfigSyncedAt, aiConfigSyncError } = useTradingContext();
   const { strategies } = useStrategies();
 
   // Auto-rolagem do painel "Logs do Sistema" -- ver comentário no useRef
@@ -1250,6 +1250,19 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
                             <h3 className="text-xs font-bold text-blue-500 uppercase tracking-widest flex items-center gap-2">
                                 <Briefcase className="w-4 h-4" /> Gestão de Volumetria
                             </h3>
+
+                            {/* 🔁 Estado da sincronização da config com a nuvem (entre dispositivos). */}
+                            {aiConfigSyncError ? (
+                                <div className="mb-3 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                                    ⚠️ {aiConfigSyncError}
+                                </div>
+                            ) : (
+                                <div className="mb-3 text-[11px] text-slate-400">
+                                    {aiConfigSyncedAt
+                                        ? `☁️ Sincronizado com a nuvem às ${new Date(aiConfigSyncedAt).toLocaleTimeString('pt-BR')}`
+                                        : '☁️ Sincronizando configuração com a nuvem…'}
+                                </div>
+                            )}
 
                             {/* Capital para IA — reconectado ao motor (allocatedCapitalUsd, usado
                                 como teto do sizing por risco quando menor que o saldo real, ver

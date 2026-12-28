@@ -527,6 +527,12 @@ export function useApexLogic(
   const [performanceMetrics, setPerformanceMetrics] = useState<PerformanceMetrics>(INITIAL_STATE.performanceMetrics);
   const [healthStatus, setHealthStatus] = useState(INITIAL_STATE.healthStatus);
   const [aiConfig, setAIConfig] = useState<AIConfig>(INITIAL_STATE.aiConfig);
+  // Sincronização da config da IA com a nuvem (Supabase = fonte de verdade entre dispositivos).
+  const [aiConfigSyncedAt, setAIConfigSyncedAt] = useState<number | null>(null);
+  const [aiConfigSyncError, setAIConfigSyncError] = useState<string | null>(null);
+  // Quantas gravações de config ainda estão em voo; enquanto houver, não puxar da nuvem
+  // (senão uma edição recém-feita seria revertida pela resposta antiga).
+  const aiConfigPendingWritesRef = useRef(0);
   const [mt5Credentials, setMT5Credentials] = useState<MetaApiCredentials | null>(INITIAL_STATE.mt5Credentials);
   
   // 🔥 PERSISTÊNCIA CRÍTICA: executionMode DEVE ser salvo no localStorage
@@ -879,6 +885,42 @@ export function useApexLogic(
       }
     })();
   }, [user]);
+
+  // 🔁 2026-12-28: puxa a config da nuvem de novo ao voltar pra aba/foco/reconectar.
+  // Antes só hidratava 1x no mount — um dispositivo com a aba aberta (ex: celular)
+  // ficava com a config antiga enquanto o desktop já tinha salvo outra.
+  const pullAIConfigFromCloud = useCallback(async () => {
+    if (!user?.id) return;
+    if (aiConfigPendingWritesRef.current > 0) return; // edição em voo: não sobrescrever
+    try {
+      const savedConfig = await persistenceRef.current.getUserAIConfig();
+      if (aiConfigPendingWritesRef.current > 0) return; // edição começou durante a leitura
+      if (savedConfig) {
+        setAIConfig(prev => ({ ...prev, ...savedConfig }));
+      }
+      setAIConfigSyncedAt(Date.now());
+      setAIConfigSyncError(null);
+    } catch (e: any) {
+      setAIConfigSyncError(`Não foi possível ler a configuração da nuvem: ${e?.message || 'erro de rede'}`);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    pullAIConfigFromCloud();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') pullAIConfigFromCloud();
+    };
+    const onOnline = () => pullAIConfigFromCloud();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [user?.id, pullAIConfigFromCloud]);
 
   // 🔴 2026-09-03: REMOVIDO o efeito que salvava `aiConfig` (snapshot
   // inteiro em memória) no Supabase a cada mudança de estado. Esse efeito
@@ -3922,9 +3964,23 @@ export function useApexLogic(
     // memória — ver `patchUserAIConfig` em AITradingPersistenceService.ts
     // pro porquê (2ª ocorrência do bug de aba desatualizada sobrescrevendo
     // edição feita direto via SQL).
-    persistenceRef.current?.patchUserAIConfig?.(config).catch((e: unknown) => {
-      console.warn('[useApexLogic] Falha ao aplicar patch de configuração da IA no Supabase:', e);
-    });
+    aiConfigPendingWritesRef.current += 1;
+    Promise.resolve(persistenceRef.current?.patchUserAIConfig?.(config))
+      .then((ok) => {
+        if (ok === false) {
+          setAIConfigSyncError('Configuração NÃO foi gravada na nuvem. Este dispositivo pode ficar diferente dos outros até salvar de novo.');
+        } else {
+          setAIConfigSyncedAt(Date.now());
+          setAIConfigSyncError(null);
+        }
+      })
+      .catch((e: unknown) => {
+        console.warn('[useApexLogic] Falha ao aplicar patch de configuração da IA no Supabase:', e);
+        setAIConfigSyncError('Configuração NÃO foi gravada na nuvem. Este dispositivo pode ficar diferente dos outros até salvar de novo.');
+      })
+      .finally(() => {
+        aiConfigPendingWritesRef.current = Math.max(0, aiConfigPendingWritesRef.current - 1);
+      });
 
     setAIConfig(prev => {
       const newConfig = { ...prev, ...config };
@@ -4289,6 +4345,8 @@ export function useApexLogic(
     updateManualPendingOrder,
     checkPendingOrderTriggers,
     updateAIConfig,
+    aiConfigSyncedAt,
+    aiConfigSyncError,
     connectToMT5,
     disconnectFromMT5,
     disableSafeMode,
