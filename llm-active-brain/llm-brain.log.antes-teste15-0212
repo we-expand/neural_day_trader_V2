@@ -1,0 +1,23 @@
+
+> autonomous-money-ai@0.1.0 start
+> tsx src/index.ts
+
+[tracing] OTEL_ENABLED != true -- OpenTelemetry desativado, nenhum trace será exportado.
+
+🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
+
+   - MT5_MAX_RISK_PCT_PER_TRADE=0.056 (valor vigente esperado: 0.03 -- padrao atual do Cleber (13/11/2026): replica 02/09 com lote 2,7; antes 0.10 (14/10) e 0.08)
+   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
+
+Modo continuo ligado: ate 20000 ciclos, 40s de intervalo entre eles. Ctrl+C pra parar a qualquer momento.
+
+
+========== CICLO 1/20000 ==========
+[tuning] baseline com 136 parametros regulaveis.
+[streamingTicks] canal turbo-main-channel: SUBSCRIBED
+[tuning] perfil WEEKDAY aplicado: 0 ajuste(s)
+[DEBUG] MT5_TRADING_ENABLED=true
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[DEBUG] Session antes de runAgent: {"sessionId":"6dd86e32-8b10-4b93-9ebe-299ab0a7157d","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":5,"direction":"AUTO","activeAssets":["BTCUSD","EURUSD","NAS100","SPX500","XETUSD","US2000","XAUUSD","UK100"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"15m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
