@@ -90,6 +90,8 @@ interface TradingContextType {
   ) => { success: boolean; error?: string };
   checkPendingOrderTriggers: (symbol: string, price: number) => void;
   updateAIConfig: (config: Partial<AIConfig>) => void;
+  aiConfigSyncedAt: number | null;
+  aiConfigSyncError: string | null;
   connectToMT5: (credentials: any) => Promise<void>;
   disconnectFromMT5: () => void;
   disableSafeMode: () => void;
@@ -378,12 +380,24 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [logic.isActive, logic.stopLogic, logic.startLogic]);
   
+  // 🔁 2026-12-28: só envia para a nuvem os campos que MUDARAM em relação ao estado
+  // local. Antes o objeto inteiro era gravado a cada alteração; uma aba desatualizada
+  // (ex: celular) reenviava todos os valores antigos e sobrescrevia o que outro
+  // dispositivo já tinha salvo.
   const setConfig = useCallback((configOrUpdater: AIConfig | ((prev: AIConfig) => AIConfig)) => {
-    if (typeof configOrUpdater === 'function') {
-      const newConfig = configOrUpdater(logic.aiConfig);
-      logic.updateAIConfig(newConfig);
-    } else {
-      logic.updateAIConfig(configOrUpdater);
+    const next = typeof configOrUpdater === 'function'
+      ? configOrUpdater(logic.aiConfig)
+      : configOrUpdater;
+    const prevConfig = logic.aiConfig as unknown as Record<string, unknown>;
+    const nextConfig = next as unknown as Record<string, unknown>;
+    const changed: Record<string, unknown> = {};
+    for (const key of Object.keys(nextConfig)) {
+      if (JSON.stringify(nextConfig[key]) !== JSON.stringify(prevConfig[key])) {
+        changed[key] = nextConfig[key];
+      }
+    }
+    if (Object.keys(changed).length > 0) {
+      logic.updateAIConfig(changed as Partial<AIConfig>);
     }
   }, [logic.aiConfig, logic.updateAIConfig]);
   
@@ -675,6 +689,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     updatePortfolioFromMT5: logic.updatePortfolioFromMT5,
     syncPositionsFromMT5: logic.syncPositionsFromMT5,
     setExecutionMode: logic.setExecutionMode,
+    aiConfigSyncedAt: logic.aiConfigSyncedAt,
+    aiConfigSyncError: logic.aiConfigSyncError,
     switchToDemoMode,
     isLiveConnected,
     isLiveStatusKnown,
@@ -770,6 +786,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     logic.updatePortfolioFromMT5,
     logic.syncPositionsFromMT5,
     logic.setExecutionMode,
+    logic.aiConfigSyncedAt,
+    logic.aiConfigSyncError,
     switchToDemoMode,
     isLiveConnected,
     isLiveStatusKnown,
