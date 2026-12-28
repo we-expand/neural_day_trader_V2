@@ -111,7 +111,11 @@ export const MT5ConfigPanel = ({ isOpen, onClose }: Props) => {
     const newConfig = {
       ...config,
       executionMode: mode,
-      metaApiCredentials: mode === 'LIVE' ? credentials : undefined,
+      // 2026-12-28: a senha da corretora nunca vai para o estado salvo no navegador (localStorage).
+      // Ela é usada só na chamada de conexão; o campo fica vazio aqui.
+      metaApiCredentials: mode === 'LIVE'
+        ? { login: credentials.login, server: credentials.server, password: '' }
+        : undefined,
       initialBalance: finalInitialBalance,
       metaApiToken: mode === 'LIVE' ? metaApiToken : undefined
     };
@@ -177,9 +181,8 @@ export const MT5ConfigPanel = ({ isOpen, onClose }: Props) => {
         }
         
         localStorage.setItem(STORAGE_KEY, JSON.stringify(stateToSave));
-        // Also save credentials globally for the Logic Core to pick up immediately if needed
-        (window as any).__META_API_CREDENTIALS__ = credentials;
-        
+        // 2026-12-28: a senha não é mais exposta em window.__META_API_CREDENTIALS__ (ninguém mais lia).
+
         // NOVO: Salvar token MT5 no backend para persistência permanente
         if (mode === 'LIVE' && metaApiToken && user?.id) {
             try {
