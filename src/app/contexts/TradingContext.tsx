@@ -489,10 +489,19 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     const POLL_MS = 3_000; // checagem barata da linha do banco; a leitura REST respeita nextRestAt acima
     const PUSH_FRESH_MS = 8_000; // com push recente o polling vira só rede de segurança e fica quieto
 
+    // 2026-12-20: assinatura da última lista de pendentes. Sem isso, cada push (vários por segundo) criava um array novo
+    // e re-renderizava o provedor inteiro, mesmo sem nenhuma ordem pendente mudar.
+    let lastPendingOrdersSig = '';
     const applyLiveState = (positions: any[], accountInfo: any) => {
       logic.syncPositionsFromMT5(positions);
       // Ordens pendentes só vêm do relay (push). Leitura REST de reserva não as traz: nesse caso mantém a última lista.
-      if (Array.isArray(accountInfo?.pendingOrders)) setLivePendingOrders(accountInfo.pendingOrders);
+      if (Array.isArray(accountInfo?.pendingOrders)) {
+        const sig = JSON.stringify(accountInfo.pendingOrders);
+        if (sig !== lastPendingOrdersSig) {
+          lastPendingOrdersSig = sig;
+          setLivePendingOrders(accountInfo.pendingOrders);
+        }
+      }
       if (accountInfo && Number.isFinite(Number(accountInfo.balance))) {
         const eq = Number(accountInfo.equity ?? accountInfo.balance);
         if (Number.isFinite(eq)) setLiveAccountEquity(eq);
@@ -680,6 +689,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     updateManualPendingOrder: logic.updateManualPendingOrder,
     checkPendingOrderTriggers: logic.checkPendingOrderTriggers,
     updateAIConfig: logic.updateAIConfig,
+    aiConfigSyncedAt: logic.aiConfigSyncedAt,
+    aiConfigSyncError: logic.aiConfigSyncError,
     connectToMT5: logic.connectToMT5,
     disconnectFromMT5: logic.disconnectFromMT5,
     disableSafeMode: logic.disableSafeMode,
@@ -689,8 +700,6 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     updatePortfolioFromMT5: logic.updatePortfolioFromMT5,
     syncPositionsFromMT5: logic.syncPositionsFromMT5,
     setExecutionMode: logic.setExecutionMode,
-    aiConfigSyncedAt: logic.aiConfigSyncedAt,
-    aiConfigSyncError: logic.aiConfigSyncError,
     switchToDemoMode,
     isLiveConnected,
     isLiveStatusKnown,
@@ -777,6 +786,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     logic.updateManualPendingOrder,
     logic.checkPendingOrderTriggers,
     logic.updateAIConfig,
+    logic.aiConfigSyncedAt,
+    logic.aiConfigSyncError,
     logic.connectToMT5,
     logic.disconnectFromMT5,
     logic.disableSafeMode,
@@ -786,8 +797,6 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     logic.updatePortfolioFromMT5,
     logic.syncPositionsFromMT5,
     logic.setExecutionMode,
-    logic.aiConfigSyncedAt,
-    logic.aiConfigSyncError,
     switchToDemoMode,
     isLiveConnected,
     isLiveStatusKnown,

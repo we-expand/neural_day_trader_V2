@@ -41,4 +41,10 @@ Status em 28/12/2026, montado a partir do CLAUDE.md, da memória e das notas de 
 - [ ] Aguardar A1 a A10 e B1 a B6 com `[x]`.
 - [ ] Ativar um teste de volume mínimo somente após A1, A3, A5, A7 e B4 estarem `[x]`.
 
+## Registro de eventos
+
+- **28/12, 14:45 (preflight de leitura):** 1 posição real aberta na conta 87026945, sem registro em `ai_trades` (não adotada pelo motor). Fechada manualmente pelo Cleber no MetaTrader. Confirmado no banco: nenhuma posição real `OPEN` e nenhuma operação real nos últimos 2 dias. Relacionada a A7 (ordem manual × IA) e a A8, mas não é a posição `1261282954`, que segue sem confirmação.
+- **28/12, preflight de leitura:** veredito NÃO LIBERADO. Breakeven/trailing reprovado é falso positivo do checador (o código chama `modifyLiveStopLoss`, que envia `modifyPosition` à corretora); corrigir o padrão do checador. Reprovações reais: preço REST lento (mediana 3,3 s, limite 1,5 s) e streaming instável (13 de ~39 símbolos, EURUSD com atraso mediano de 11,6 s, 21 quedas em 1 h).
+- **28/12:** `MT5_LIVE_EXECUTION_ENABLED=true` segue ligado em `llm-active-brain/.env` (linha 272). Decisão de desligar pendente do dono.
+
 *Atualize o status ao lado de cada item com a evidência real. Não marque `[x]` por estimativa.*

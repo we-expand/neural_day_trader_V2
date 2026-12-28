@@ -828,13 +828,17 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         }
         return {
           symbol,
-          // 🔴 2026-08-31: usa último preço conhecido do histórico (ou 1.0 como padrão honesto)
-          // nunca usa 0, porque agente recusaria abrir com preço zero
-          price: lastPrice ?? 1.0,
-          bid: lastPrice ?? 1.0,
-          ask: lastPrice ?? 1.0,
-          changePercent: 0,
-          spreadPct: NaN,
+          // 🔴 2026-12-19 (Cleber: "nunca fabricar dado"): ANTES este fallback mandava
+          // ao LLM um preço inventado (último conhecido velho, ou 1.0 quando não havia
+          // histórico -- ex.: ATMUSD 0.944, AVAUSD 5.8 chegaram ao modelo com stale:true).
+          // Agora price/bid/ask vão null: o modelo não recebe número nenhum.
+          // open_position (trava staleQuoteToolCycleBySymbol) e close_position (lastQuotedCycleBySymbol)
+          // continuam recusando neste ciclo, porque este fallback não conta como cotação real.
+          price: null,
+          bid: null,
+          ask: null,
+          changePercent: null,
+          spreadPct: null,
           tickAgeSeconds: null,
           stale: true,
           marketOpen: true,
@@ -848,7 +852,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           regime: null,
           hmmRegime: null,
           marketDirection: null,
-          aviso: `Cotacao de ${symbol} temporariamente indisponível (endpoint lento/rate-limited/off). Preço usado: ${lastPrice ? `último conhecido ($${lastPrice.toFixed(2)})` : "padrão $1.0 (sem histórico)"} -- ${config.blockEntryOnStaleIndicators ? "SEM indicadores reais (trend/volume/MACD/estocastico), abrir posicao neste simbolo agora sera RECUSADO por open_position. Avalie outro ativo da cesta ou espere o proximo ciclo pra dados reais." : "você PODE tentar entrar mesmo assim (confie no stop mecanico para proteger), ou esperar o proximo ciclo pra dados reais."}`
+          aviso: `Cotacao de ${symbol} INDISPONIVEL neste ciclo (endpoint lento/rate-limited/off). Nao ha preco real: price/bid/ask estao null, de proposito. Nao calcule PnL, stop nem alvo com este simbolo agora. ${config.blockEntryOnStaleIndicators ? "open_position e close_position serao RECUSADOS para este simbolo neste ciclo. Avalie outro ativo da cesta ou espere o proximo ciclo." : "espere o proximo ciclo pra dados reais."}`
         };
       }
       lastQuotedCycleBySymbol.set(symbol, cycle);
@@ -3158,7 +3162,10 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         if (!(liveBase > 0)) {
           return { error: "Execucao real ativa mas o saldo real da corretora nao foi lido -- tamanho da posicao nao calculado, posicao NAO aberta." };
         }
-        if (liveAcc?.tradeAllowed === false) {
+        if (liveAcc?.tradeAllowed === false && !config.mt5TradeAllowedFlagBlocks) {
+          // 2026-12-20: o campo não bloqueia mais por padrão (ver config.ts). Só registra e segue: a corretora responde na ordem.
+          console.warn(`[REAL-AVISO-PERMISSAO] ${symbol} ${side}: account-information diz tradeAllowed=false; a ordem segue e a resposta da corretora decide.`);
+        } else if (liveAcc?.tradeAllowed === false) {
           console.warn(`[REAL-SEM-PERMISSAO] ${symbol} ${side}: a corretora informa tradeAllowed=false nesta conta -- ordem nao enviada.`);
           return {
             error: "A conta real conectada esta SEM PERMISSAO DE NEGOCIAR na corretora (tradeAllowed=false; costuma ser conexao feita com a senha de investidor). " +

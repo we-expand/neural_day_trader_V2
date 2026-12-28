@@ -33,7 +33,7 @@ import {
   logBrainActivity,
   openMt5Position,
 } from "./neuralBridge.js";
-import { isLiveExecutionActive, executeLiveMarketOrder } from "./liveExecution.js";
+import { isLiveExecutionActive, executeLiveMarketOrder, isUserBrokerConnected } from "./liveExecution.js";
 import type { Mt5Session } from "./agent.js";
 import { newsReadOk } from "./news.js";
 import { marketBriefingReadOk } from "./marketBriefing.js";
@@ -209,7 +209,14 @@ export async function nyOpenTick(sessions: Mt5Session[]): Promise<void> {
         let finalStop = stopLoss;
         let finalTp = takeProfit;
         let brokerPositionId: string | null = null;
-        if (await isLiveExecutionActive(session.userId)) {
+        // 2026-12-28 (Cleber: no modo real não existe posição simulada): conta real conectada com execução
+        // real inativa (breaker/kill-switch) = não abre e não grava trade. Só sem conexão real vale o DEMO.
+        const liveNow = await isLiveExecutionActive(session.userId);
+        if (!liveNow && (await isUserBrokerConnected(session.userId))) {
+          console.error(`[ABERTURA-NY] ${symbol} ${side}: conta real conectada mas execucao real inativa -- nada gravado.`);
+          continue;
+        }
+        if (liveNow) {
           const live = await executeLiveMarketOrder(session.userId, { side, symbol, volume: lots, stopLoss, takeProfit, comment: `NDT Abertura NY ${side}` });
           if (!live.success || !live.fillPrice || !live.brokerPositionId) {
             console.error(`[ABERTURA-NY] ${symbol} ${side}: execucao real falhou (${live.error}) -- sem entrada hoje`);

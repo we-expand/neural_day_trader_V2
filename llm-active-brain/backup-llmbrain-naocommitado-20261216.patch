@@ -1,0 +1,367 @@
+diff --git a/llm-active-brain/reports/daily.log b/llm-active-brain/reports/daily.log
+index b54ef0b0a..d554478db 100644
+--- a/llm-active-brain/reports/daily.log
++++ b/llm-active-brain/reports/daily.log
+@@ -38,3 +38,266 @@ ok: reports/pacote-2026-10-13.md (so o pacote de 07/10)
+ ok: reports/erros-2026-10-14.md (tudo desde 22/09)
+ (gravado em reports/pacote-2026-10-14.md)
+ ok: reports/pacote-2026-10-14.md (so o pacote de 07/10)
++=== 2026-10-15 20:03:31 ===
++Erro: Falha ao consultar ai_trades: TypeError: fetch failed
++Erro: Falha ao consultar ai_trades: TypeError: fetch failed
++=== 2026-10-16 20:00:05 ===
++(gravado em reports/erros-2026-10-16.md)
++ok: reports/erros-2026-10-16.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-16.md)
++ok: reports/pacote-2026-10-16.md (so o pacote de 07/10)
++=== 2026-10-17 20:00:05 ===
++(gravado em reports/erros-2026-10-17.md)
++ok: reports/erros-2026-10-17.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-17.md)
++ok: reports/pacote-2026-10-17.md (so o pacote de 07/10)
++=== 2026-10-18 20:00:05 ===
++(gravado em reports/erros-2026-10-18.md)
++ok: reports/erros-2026-10-18.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-18.md)
++ok: reports/pacote-2026-10-18.md (so o pacote de 07/10)
++=== 2026-10-19 20:00:05 ===
++(gravado em reports/erros-2026-10-19.md)
++ok: reports/erros-2026-10-19.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-19.md)
++ok: reports/pacote-2026-10-19.md (so o pacote de 07/10)
++=== 2026-10-20 20:00:05 ===
++
++🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
++
++   - MT5_STOP_MIN_PCT=0.0008 (valor vigente esperado: 0.003 -- default de config.ts, acoplado ao stop 2.0x ATR)
++   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
++
++(gravado em reports/erros-2026-10-20.md)
++ok: reports/erros-2026-10-20.md (tudo desde 22/09)
++
++🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
++
++   - MT5_STOP_MIN_PCT=0.0008 (valor vigente esperado: 0.003 -- default de config.ts, acoplado ao stop 2.0x ATR)
++   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
++
++(gravado em reports/pacote-2026-10-20.md)
++ok: reports/pacote-2026-10-20.md (so o pacote de 07/10)
++=== 2026-10-21 20:00:05 ===
++(gravado em reports/erros-2026-10-21.md)
++ok: reports/erros-2026-10-21.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-21.md)
++ok: reports/pacote-2026-10-21.md (so o pacote de 07/10)
++=== 2026-10-22 20:00:05 ===
++(gravado em reports/erros-2026-10-22.md)
++ok: reports/erros-2026-10-22.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-22.md)
++ok: reports/pacote-2026-10-22.md (so o pacote de 07/10)
++=== 2026-10-23 20:00:05 ===
++(gravado em reports/erros-2026-10-23.md)
++ok: reports/erros-2026-10-23.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-23.md)
++ok: reports/pacote-2026-10-23.md (so o pacote de 07/10)
++=== 2026-10-24 20:00:05 ===
++(gravado em reports/erros-2026-10-24.md)
++ok: reports/erros-2026-10-24.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-24.md)
++ok: reports/pacote-2026-10-24.md (so o pacote de 07/10)
++=== 2026-10-25 20:00:05 ===
++(gravado em reports/erros-2026-10-25.md)
++ok: reports/erros-2026-10-25.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-25.md)
++ok: reports/pacote-2026-10-25.md (so o pacote de 07/10)
++=== 2026-10-26 20:00:05 ===
++(gravado em reports/erros-2026-10-26.md)
++ok: reports/erros-2026-10-26.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-26.md)
++ok: reports/pacote-2026-10-26.md (so o pacote de 07/10)
++=== 2026-10-27 20:00:05 ===
++(gravado em reports/erros-2026-10-27.md)
++ok: reports/erros-2026-10-27.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-27.md)
++ok: reports/pacote-2026-10-27.md (so o pacote de 07/10)
++=== 2026-10-28 20:11:45 ===
++(gravado em reports/erros-2026-10-28.md)
++ok: reports/erros-2026-10-28.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-28.md)
++ok: reports/pacote-2026-10-28.md (so o pacote de 07/10)
++=== 2026-10-29 20:08:05 ===
++(gravado em reports/erros-2026-10-29.md)
++ok: reports/erros-2026-10-29.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-29.md)
++ok: reports/pacote-2026-10-29.md (so o pacote de 07/10)
++=== 2026-10-30 20:05:10 ===
++(gravado em reports/erros-2026-10-30.md)
++ok: reports/erros-2026-10-30.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-30.md)
++ok: reports/pacote-2026-10-30.md (so o pacote de 07/10)
++=== 2026-10-31 20:01:46 ===
++(gravado em reports/erros-2026-10-31.md)
++ok: reports/erros-2026-10-31.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-10-31.md)
++ok: reports/pacote-2026-10-31.md (so o pacote de 07/10)
++=== 2026-11-01 20:00:05 ===
++(gravado em reports/erros-2026-11-01.md)
++ok: reports/erros-2026-11-01.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-01.md)
++ok: reports/pacote-2026-11-01.md (so o pacote de 07/10)
++=== 2026-11-02 20:00:05 ===
++(gravado em reports/erros-2026-11-02.md)
++ok: reports/erros-2026-11-02.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-02.md)
++ok: reports/pacote-2026-11-02.md (so o pacote de 07/10)
++=== 2026-11-03 20:00:05 ===
++(gravado em reports/erros-2026-11-03.md)
++ok: reports/erros-2026-11-03.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-03.md)
++ok: reports/pacote-2026-11-03.md (so o pacote de 07/10)
++=== 2026-11-04 20:00:05 ===
++(gravado em reports/erros-2026-11-04.md)
++ok: reports/erros-2026-11-04.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-04.md)
++ok: reports/pacote-2026-11-04.md (so o pacote de 07/10)
++=== 2026-11-05 20:00:05 ===
++(gravado em reports/erros-2026-11-05.md)
++ok: reports/erros-2026-11-05.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-05.md)
++ok: reports/pacote-2026-11-05.md (so o pacote de 07/10)
++=== 2026-11-06 20:00:05 ===
++(gravado em reports/erros-2026-11-06.md)
++ok: reports/erros-2026-11-06.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-06.md)
++ok: reports/pacote-2026-11-06.md (so o pacote de 07/10)
++=== 2026-11-07 20:00:05 ===
++(gravado em reports/erros-2026-11-07.md)
++ok: reports/erros-2026-11-07.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-07.md)
++ok: reports/pacote-2026-11-07.md (so o pacote de 07/10)
++=== 2026-11-08 20:00:04 ===
++(gravado em reports/erros-2026-11-08.md)
++ok: reports/erros-2026-11-08.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-08.md)
++ok: reports/pacote-2026-11-08.md (so o pacote de 07/10)
++=== 2026-11-09 20:00:05 ===
++(gravado em reports/erros-2026-11-09.md)
++ok: reports/erros-2026-11-09.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-09.md)
++ok: reports/pacote-2026-11-09.md (so o pacote de 07/10)
++=== 2026-11-10 20:00:05 ===
++(gravado em reports/erros-2026-11-10.md)
++ok: reports/erros-2026-11-10.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-10.md)
++ok: reports/pacote-2026-11-10.md (so o pacote de 07/10)
++=== 2026-11-11 20:00:05 ===
++
++🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
++
++   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
++   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
++
++(gravado em reports/erros-2026-11-11.md)
++ok: reports/erros-2026-11-11.md (tudo desde 22/09)
++
++🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
++
++   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
++   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
++
++(gravado em reports/pacote-2026-11-11.md)
++ok: reports/pacote-2026-11-11.md (so o pacote de 07/10)
++=== 2026-11-12 20:00:05 ===
++
++🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
++
++   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
++   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
++
++(gravado em reports/erros-2026-11-12.md)
++ok: reports/erros-2026-11-12.md (tudo desde 22/09)
++
++🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
++
++   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
++   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
++
++(gravado em reports/pacote-2026-11-12.md)
++ok: reports/pacote-2026-11-12.md (so o pacote de 07/10)
++=== 2026-11-13 20:08:16 ===
++(gravado em reports/erros-2026-11-13.md)
++ok: reports/erros-2026-11-13.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-13.md)
++ok: reports/pacote-2026-11-13.md (so o pacote de 07/10)
++=== 2026-11-14 20:00:13 ===
++(gravado em reports/erros-2026-11-14.md)
++ok: reports/erros-2026-11-14.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-14.md)
++ok: reports/pacote-2026-11-14.md (so o pacote de 07/10)
++=== 2026-11-15 20:00:05 ===
++(gravado em reports/erros-2026-11-15.md)
++ok: reports/erros-2026-11-15.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-15.md)
++ok: reports/pacote-2026-11-15.md (so o pacote de 07/10)
++=== 2026-11-16 20:00:05 ===
++(gravado em reports/erros-2026-11-16.md)
++ok: reports/erros-2026-11-16.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-16.md)
++ok: reports/pacote-2026-11-16.md (so o pacote de 07/10)
++=== 2026-11-17 20:00:05 ===
++(gravado em reports/erros-2026-11-17.md)
++ok: reports/erros-2026-11-17.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-17.md)
++ok: reports/pacote-2026-11-17.md (so o pacote de 07/10)
++=== 2026-11-18 20:00:05 ===
++Erro: Falha ao consultar ai_trades: TypeError: fetch failed
++Erro: Falha ao consultar ai_trades: TypeError: fetch failed
++=== 2026-11-19 20:00:05 ===
++(gravado em reports/erros-2026-11-19.md)
++ok: reports/erros-2026-11-19.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-19.md)
++ok: reports/pacote-2026-11-19.md (so o pacote de 07/10)
++=== 2026-11-20 20:06:11 ===
++(gravado em reports/erros-2026-11-20.md)
++ok: reports/erros-2026-11-20.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-20.md)
++ok: reports/pacote-2026-11-20.md (so o pacote de 07/10)
++=== 2026-11-21 20:15:02 ===
++(gravado em reports/erros-2026-11-21.md)
++ok: reports/erros-2026-11-21.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-21.md)
++ok: reports/pacote-2026-11-21.md (so o pacote de 07/10)
++=== 2026-11-22 20:06:47 ===
++(gravado em reports/erros-2026-11-22.md)
++ok: reports/erros-2026-11-22.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-22.md)
++ok: reports/pacote-2026-11-22.md (so o pacote de 07/10)
++=== 2026-11-23 20:02:38 ===
++(gravado em reports/erros-2026-11-23.md)
++ok: reports/erros-2026-11-23.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-23.md)
++ok: reports/pacote-2026-11-23.md (so o pacote de 07/10)
++=== 2026-11-24 20:05:36 ===
++Erro: Falha ao consultar ai_trades: TypeError: fetch failed
++Erro: Falha ao consultar ai_trades: TypeError: fetch failed
++=== 2026-11-25 20:00:05 ===
++Erro: Falha ao consultar ai_trades: TypeError: fetch failed
++Erro: Falha ao consultar ai_trades: TypeError: fetch failed
++=== 2026-11-26 20:00:05 ===
++(gravado em reports/erros-2026-11-26.md)
++ok: reports/erros-2026-11-26.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-26.md)
++ok: reports/pacote-2026-11-26.md (so o pacote de 07/10)
++=== 2026-11-27 20:00:05 ===
++(gravado em reports/erros-2026-11-27.md)
++ok: reports/erros-2026-11-27.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-27.md)
++ok: reports/pacote-2026-11-27.md (so o pacote de 07/10)
++=== 2026-11-28 20:00:08 ===
++(gravado em reports/erros-2026-11-28.md)
++ok: reports/erros-2026-11-28.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-28.md)
++ok: reports/pacote-2026-11-28.md (so o pacote de 07/10)
++=== 2026-11-29 20:00:16 ===
++(gravado em reports/erros-2026-11-29.md)
++ok: reports/erros-2026-11-29.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-29.md)
++ok: reports/pacote-2026-11-29.md (so o pacote de 07/10)
++=== 2026-11-30 20:00:05 ===
++(gravado em reports/erros-2026-11-30.md)
++ok: reports/erros-2026-11-30.md (tudo desde 22/09)
++(gravado em reports/pacote-2026-11-30.md)
++ok: reports/pacote-2026-11-30.md (so o pacote de 07/10)
+diff --git a/llm-active-brain/src/config.ts b/llm-active-brain/src/config.ts
+index a58ccf43a..eebfc3367 100644
+--- a/llm-active-brain/src/config.ts
++++ b/llm-active-brain/src/config.ts
+@@ -573,6 +573,12 @@ export const config = {
+   // depois quais faziam falta. So vale com mt5DeskMode=enforce e NUNCA com
+   // execucao real ligada (ver open_position em tools.ts). Default false.
+   mt5LlmOnlyTest: process.env.MT5_LLM_ONLY_TEST === "true",
++  // DEMO sem travas (pedido do Cleber, 15/12): com MT5_DEMO_NO_TRAPS=true, em DEMO (execucao real
++  // desligada), open_position nao aplica nenhuma trava de julgamento/risco/timing/piso de valor, inclusive
++  // R:R minimo. NAO desliga o que e impossibilidade de dado: cotacao obsoleta/ausente (nao ha preco real
++  // pra preencher), falha de leitura de posicoes/historico e argumentos invalidos. Em LIVE nunca vale.
++  // Cada trava pulada loga [DEMO-SEM-TRAVA]. Rollback: MT5_DEMO_NO_TRAPS=false.
++  mt5DemoNoTraps: process.env.MT5_DEMO_NO_TRAPS === "true",
+   // Teste so-LLM: quando o nivel (S/R, maxima/minima de 24h, range) esta mais perto que o alvo, o motor
+   // normalmente ENCURTA o alvo pra caber e so recusa se nao cobrir o R:R minimo. No teste a recusa e da
+   // mesa; o alvo e encurtado mesmo assim, desde que fique >= este piso (% do preco). Abaixo disso o alvo
+diff --git a/llm-active-brain/src/tools.ts b/llm-active-brain/src/tools.ts
+index e4ae939bc..73564ed03 100644
+--- a/llm-active-brain/src/tools.ts
++++ b/llm-active-brain/src/tools.ts
+@@ -1195,6 +1195,8 @@ export async function executeTool(name: string, input: Record<string, unknown>,
+       // rodados dentro de runTradingDesk). A diferenca pro enforce e que NAO ha
+       // juri de 14 agentes. Nunca vale com execucao REAL ligada.
+       const llmOnlyTest = ((config.mt5LlmOnlyTest && deskMode === "enforce") || deskMode === "veto") && !liveExecActive;
++      // DEMO sem travas (ver config.mt5DemoNoTraps): nunca em execucao real.
++      const demoNoTraps = config.mt5DemoNoTraps && !liveExecActive;
+       if (config.mt5LlmOnlyTest && !llmOnlyTest && deskMode !== "veto" && !llmOnlyTestRefusedLogged) {
+         llmOnlyTestRefusedLogged = true;
+         console.warn(
+@@ -1258,6 +1260,11 @@ export async function executeTool(name: string, input: Record<string, unknown>,
+       const gateResult = <T extends { error: string }>(gateId: string, blocked: T): T | null => {
+         // 🔴 2026-10-20 (UK100 LONG de 20/10: stop 0,46% x alvo 0,125%, R:R 0,27, -$4,25): R:R minimo
+         // protege o dinheiro, nao e trava de julgamento -- nunca sai, nem no teste so-LLM/veto nem na expansao.
++        if (demoNoTraps) {
++          bypassedGates.push(gateId);
++          console.log(`[DEMO-SEM-TRAVA] ${gateId} ${String(input.symbol ?? "?").toUpperCase()} ${String(input.side ?? "?")}: ${blocked.error.slice(0, 220)}`);
++          return null;
++        }
+         if (gateId === "RR_MINIMO") return blocked;
+         if (expansionReleaseActive && EXPANSION_RELEASED_GATES.has(gateId)) {
+           if (TARGET_SPACE_GATES.has(gateId)) expansionBypassedTargetBlocks.push({ gateId, blocked });
+@@ -1421,7 +1428,7 @@ export async function executeTool(name: string, input: Record<string, unknown>,
+       }
+       if (setupType === "PMI_REACAO") {
+         const sinceMin = pmiNow ? -pmiNow.minutesToRelease : NaN;
+-        if (!pmiNow || !(sinceMin >= 2 && sinceMin <= 90)) {
++        if (!demoNoTraps && (!pmiNow || !(sinceMin >= 2 && sinceMin <= 90))) {
+           return { error: `setupType="PMI_REACAO" so vale de 2 a 90 min DEPOIS da divulgacao de um PMI de hoje (${pmiNow ? `PMI ${sinceMin < 0 ? "ainda nao saiu" : `saiu ha ${sinceMin.toFixed(0)} min`}` : "sem PMI no calendario"}). Use outro setupType.` };
+         }
+       }
+@@ -1829,7 +1836,7 @@ export async function executeTool(name: string, input: Record<string, unknown>,
+       }
+       // 🔴 2026-08-30: teto de spread -- ver SPREAD_BLOCK_PCT acima pra
+       // medicao real da cesta que sustenta o numero.
+-      if (Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
++      if (!demoNoTraps && Number.isFinite(quote.spreadPct) && quote.spreadPct > SPREAD_BLOCK_PCT) {
+         return {
+           error:
+             `Spread de ${symbol} esta em ${quote.spreadPct.toFixed(2)}% (bid ${quote.bid} / ask ${quote.ask}), acima do teto de ${SPREAD_BLOCK_PCT}%. ` +
+@@ -2653,7 +2660,7 @@ export async function executeTool(name: string, input: Record<string, unknown>,
+       const minStopForSpread = spreadPctFrac * config.mt5SpreadStopSafetyMultiplier;
+       let widenedForSpread = false;
+       if (minStopForSpread > stopPct) {
+-        if (minStopForSpread > config.mt5StopMaxPct) {
++        if (!demoNoTraps && minStopForSpread > config.mt5StopMaxPct) {
+           return {
+             error:
+               `Spread de ${symbol} (${quote.spreadPct.toFixed(2)}%) e alto demais pro stop ficar com margem real ` +
+@@ -3019,7 +3026,7 @@ export async function executeTool(name: string, input: Record<string, unknown>,
+           const baseLevel = recent1h ? (side === "LONG" ? top1h : bottom1h) : (side === "LONG" ? corr.top : corr.bottom);
+           const targetPrice = side === "LONG" ? baseLevel + ext * range : baseLevel - ext * range;
+           const targetDistPct = (side === "LONG" ? targetPrice - fillPrice : fillPrice - targetPrice) / fillPrice;
+-          if (!(targetDistPct > 0)) {
++          if (!demoNoTraps && !(targetDistPct > 0)) {
+             return { error: `PMI_REACAO ${symbol} ${side}: o preco (${fillPrice}) ja passou da extensao ${ext} de Fibonacci do corredor (${targetPrice.toFixed(2)}) -- movimento esgotado, nao persiga.` };
+           }
+           const mid = (corr.top + corr.bottom) / 2;
+@@ -3260,7 +3267,7 @@ export async function executeTool(name: string, input: Record<string, unknown>,
+         return null;
+       };
+       const minValueRefusal = minValueCheck(amountUsd);
+-      if (minValueRefusal) {
++      if (minValueRefusal && !demoNoTraps) {
+         console.log(`[PISO-DE-VALOR] ${symbol} ${side} recusado antes da mesa: ${minValueRefusal.slice(0, 200)}`);
+         return { error: minValueRefusal };
+       }
+@@ -3402,7 +3409,7 @@ export async function executeTool(name: string, input: Record<string, unknown>,
+             actualRiskUsd = amountUsd * stopPct;
+             // Metade do tamanho = metade do ganho: o piso de valor vale de novo com o tamanho final.
+             const minValueAfterHalf = minValueCheck(amountUsd, desk.sizeFactor);
+-            if (minValueAfterHalf) {
++            if (minValueAfterHalf && !demoNoTraps) {
+               console.log(`[PISO-DE-VALOR] ${symbol} ${side} aprovado pela mesa com METADE, mas recusado depois do corte: ${minValueAfterHalf.slice(0, 200)}`);
+               return { error: `A mesa aprovou com METADE do tamanho, mas com a metade ${minValueAfterHalf}` };
+             }

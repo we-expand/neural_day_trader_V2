@@ -17,3 +17,5 @@ graphify-out/
 .env
 streaming-relay/.metaapi/
 llm-active-brain/reports/
+# Torneios do /arena (registro local, nao versionar)
+.arena/

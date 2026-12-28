@@ -370,7 +370,11 @@ async function resolveMetaApiRegionCandidates(token: string, accountId: string):
         });
         if (res.ok) {
             const account = await res.json();
-            const replicas: Array<{ region?: string; connectionStatus?: string }> = Array.isArray(account?.accountReplicas) ? account.accountReplicas : [];
+            // 2026-12-28: réplica UNDEPLOYED não entra como candidata. Chamar conta não implantada na região
+            // gera NotFoundError em série e a MetaAPI passa a devolver 429 pra conta inteira (diagnóstico do dia).
+            const replicas: Array<{ region?: string; connectionStatus?: string; state?: string }> = Array.isArray(account?.accountReplicas)
+                ? account.accountReplicas.filter((r: { state?: string }) => r?.state === 'DEPLOYED')
+                : [];
             const all = [
                 { region: account?.region as string | undefined, connectionStatus: account?.connectionStatus as string | undefined },
                 ...replicas,
@@ -4978,47 +4982,15 @@ app.post('/mt5-prices', async (c) => {
         
         // ✅ FALLBACK: Se não houver token VÁLIDO, retornar preços SIMULADOS
         if (isInvalidToken) {
-            console.warn('[MT5 PRICES] ⚠️ Token MetaAPI não configurado ou inválido, retornando preços SIMULADOS');
-            console.warn(`[MT5] 💡 Para usar dados reais, configure o token em Settings > MT5 Connection`);
-            console.warn(`[MT5] 💡 Obtenha o token em https://app.metaapi.cloud/token`);
-            console.warn(`[MT5] Tamanho do token: ${metaapiToken?.length || 0}`);
-            console.warn(`[MT5] Token recebido: ${metaapiToken?.substring(0, 10) || 'null'}...`);
-            
-            const simulatedPrices = symbols.map((symbol: string) => {
-                const basePrices: Record<string, number> = {
-                    'EURUSD': 1.0845,
-                    'GBPUSD': 1.2650,
-                    'USDJPY': 148.50,
-                    'AUDUSD': 0.6550,
-                    'BTCUSD': 96000,
-                    'ETHUSD': 3500,
-                    'XAUUSD': 2650,
-                    'SPX500': 6800,
-                    'NAS100': 21000,
-                    'US30': 43000
-                };
-                
-                const basePrice = basePrices[symbol] || 100;
-                const randomChange = (Math.random() - 0.5) * 2; // -1% a +1%
-                
-                return {
-                    symbol,
-                    price: basePrice,
-                    change: basePrice * (randomChange / 100),
-                    changePercent: randomChange,
-                    source: 'SIMULATED'
-                };
-            });
-            
+            // 2026-12-28: token inválido = erro explícito, nunca preço simulado (Math.random).
+            console.warn(`[MT5 PRICES] ⚠️ Token MetaAPI não configurado ou inválido (length ${metaapiToken?.length || 0}): preço real indisponível`);
             return c.json({
-                success: true,
-                count: simulatedPrices.length,
+                success: false,
+                source: 'UNAVAILABLE',
+                error: 'Token MetaAPI não configurado ou inválido: preço real indisponível',
                 total: symbols.length,
-                prices: simulatedPrices,
-                source: 'SIMULATED',
-                warning: 'Configure METAAPI_TOKEN válido no ambiente para dados reais do MT5',
                 timestamp: new Date().toISOString()
-            });
+            }, 503);
         }
         
         // 🔑 Token válido detectado! Buscar Account ID dinamicamente via API
@@ -5654,22 +5626,16 @@ app.post('/mt5-candles', async (c) => {
         
         // ✅ FALLBACK: Se não houver token VÁLIDO, retornar dados SIMULADOS
         if (isInvalidToken) {
-            console.warn('[MT5 CANDLES] ⚠️ Token MetaAPI inválido, retornando dados SIMULADOS');
-            console.warn(`[MT5 CANDLES] Token length: ${metaapiToken?.length || 0}`);
-            
-            // Gerar candles simulados realistas
-            const simulatedCandles = generateSimulatedCandles(symbol || 'EURUSD', timeframe || '1H', limit || 1000);
-            
+            // 2026-12-28: token inválido = erro explícito, nunca candle simulado.
+            console.warn(`[MT5 CANDLES] ⚠️ Token MetaAPI inválido (length ${metaapiToken?.length || 0}): candle real indisponivel`);
             return c.json({
-                success: true,
-                candles: simulatedCandles,
-                source: 'SIMULATED',
-                warning: 'Configure METAAPI_TOKEN válido no ambiente para dados reais do MT5',
-                symbol: symbol || 'EURUSD',
-                timeframe: timeframe || '1H',
-                count: simulatedCandles.length,
+                success: false,
+                source: 'UNAVAILABLE',
+                error: 'Token MetaAPI inválido: candle real indisponivel',
+                symbol: symbol || null,
+                timeframe: timeframe || null,
                 timestamp: new Date().toISOString()
-            });
+            }, 503);
         }
         
         if (!symbol || !timeframe) {
@@ -5710,18 +5676,16 @@ app.post('/mt5-candles', async (c) => {
         
         // Se ainda não temos Account ID válido, retornar dados simulados
         if (!metaapiAccountId || metaapiAccountId.length < 10) {
-            console.warn('[MT5 CANDLES] ⚠️ Nenhuma conta MT5 configurada, usando dados simulados');
-            const simulatedCandles = generateSimulatedCandles(symbol, timeframe, limit || 1000);
+            // 2026-12-28: sem conta MT5, erro explícito (nunca candle simulado).
+            console.warn('[MT5 CANDLES] ⚠️ Nenhuma conta MT5 configurada: candle real indisponivel');
             return c.json({
-                success: true,
-                candles: simulatedCandles,
-                source: 'SIMULATED',
-                warning: 'Configure suas credenciais MT5 no painel de configuração',
+                success: false,
+                source: 'UNAVAILABLE',
+                error: 'Nenhuma conta MT5 configurada: candle real indisponivel',
                 symbol,
                 timeframe,
-                count: simulatedCandles.length,
                 timestamp: new Date().toISOString()
-            });
+            }, 503);
         }
         
         // Mapear timeframe para formato MetaApi
@@ -5782,22 +5746,16 @@ app.post('/mt5-candles', async (c) => {
         if (!response.ok) {
             const errorText = await response.text();
             console.error(`[MT5 CANDLES] ❌ HTTP ${response.status}: ${errorText}`);
-            
-            // ✅ FALLBACK: Retornar dados simulados em caso de erro
-            console.warn('[MT5 CANDLES] 🔄 Retornando dados SIMULADOS devido a erro na API');
-            const simulatedCandles = generateSimulatedCandles(symbol, timeframe, limit || 1000);
-            
+            // 2026-12-28: NUNCA devolver candle simulado. Erro real vai como erro real (success:false, sem candles).
             return c.json({
-                success: true,
-                candles: simulatedCandles,
-                source: 'SIMULATED',
-                warning: `MetaApi error: HTTP ${response.status}. Usando dados simulados.`,
-                error: errorText,
+                success: false,
+                source: 'UNAVAILABLE',
+                error: `MetaApi HTTP ${response.status}: candle real indisponivel`,
+                detail: errorText,
                 symbol,
                 timeframe,
-                count: simulatedCandles.length,
                 timestamp: new Date().toISOString()
-            });
+            }, 503);
         }
         
         const candles = await response.json();
