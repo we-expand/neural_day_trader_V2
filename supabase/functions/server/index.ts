@@ -1503,10 +1503,18 @@ app.post('/broker/undeploy-inactive', async (c) => {
         const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
         const cutoff = new Date(Date.now() - BROKER_INACTIVITY_MINUTES * 60 * 1000).toISOString();
+        // Falha fechada: sem METAAPI_ACCOUNT_ID não se sabe qual conta é a do streaming de preço
+        // da plataforma; nada é desplantado. A conta do streaming nunca entra no undeploy.
+        const streamingAccountId = Deno.env.get('METAAPI_ACCOUNT_ID') ?? '';
+        if (!streamingAccountId) {
+            console.error('[BROKER-CRON] METAAPI_ACCOUNT_ID ausente: undeploy por inatividade suspenso.');
+            return c.json({ error: 'METAAPI_ACCOUNT_ID ausente; undeploy suspenso' }, 500);
+        }
         const { data: staleAccounts, error } = await supabaseAdmin
             .from('broker_credentials')
             .select('user_id, account_id, token_ciphertext, token_iv')
             .eq('deployed', true)
+            .neq('account_id', streamingAccountId)
             .lt('last_active_at', cutoff);
 
         if (error) {
