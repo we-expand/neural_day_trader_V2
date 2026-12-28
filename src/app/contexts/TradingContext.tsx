@@ -483,8 +483,9 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
     let inFlight = false;
     let lastPushAt = 0;
     let nextRestAt = 0;
-    const REST_BASE_MS = 15_000; // intervalo mínimo entre leituras REST na corretora (fallback sem push)
-    const REST_MAX_MS = 60_000; // teto do backoff quando a corretora não responde
+    // 2026-12-28 (cota da MetaAPI compartilhada): fallback REST por aba ficou mais espaçado (era 15s/60s).
+    const REST_BASE_MS = 30_000; // intervalo mínimo entre leituras REST na corretora (fallback sem push)
+    const REST_MAX_MS = 240_000; // teto do backoff quando a corretora não responde
     let restBackoffMs = REST_BASE_MS;
     const POLL_MS = 3_000; // checagem barata da linha do banco; a leitura REST respeita nextRestAt acima
     const PUSH_FRESH_MS = 8_000; // com push recente o polling vira só rede de segurança e fica quieto
