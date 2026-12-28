@@ -583,8 +583,8 @@ async function main() {
   startMarketBriefingRefresher(); // briefing renovado a cada 3 min, fora do ritmo do ciclo (marketBriefing.ts, 17/12)
   startSpreadCollector(); // spread real medido -> custo (research/COST_SOURCE_OF_TRUTH.md)
   // 🔴 2026-11-03 (Cleber, operando LIVE: "fechei no MetaTrader e nao fechou na plataforma"): a reconciliacao so
-  // era ligada junto com o kill-switch MT5_LIVE_EXECUTION_ENABLED -- que continua false de proposito (ele libera
-  // ordens REAIS do proprio motor). Resultado: ordem manual do usuario aberta pela boleta em LIVE, fechada no MT5,
+  // era ligada junto com o kill-switch MT5_LIVE_EXECUTION_ENABLED -- que esta true no .env (ele libera
+  // ordens REAIS do proprio motor, para qualquer usuario com broker conectado). Resultado: ordem manual do usuario aberta pela boleta em LIVE, fechada no MT5,
   // ficava OPEN no banco pra sempre. A reconciliacao so LE e sincroniza (nunca abre ordem), entao roda sempre;
   // com o kill-switch desligado ela so FECHA no banco o que sumiu da corretora (ver liveReconcileTick).
   startLiveReconcileWatchdog();
