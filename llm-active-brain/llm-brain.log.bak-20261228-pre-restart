@@ -1,0 +1,34 @@
+
+> autonomous-money-ai@0.1.0 start
+> tsx src/index.ts
+
+[tracing] OTEL_ENABLED != true -- OpenTelemetry desativado, nenhum trace será exportado.
+[live] ⚠️ MT5_LIVE_EXECUTION_ENABLED=true -- usuarios com broker conectado podem ter ordens REAIS enviadas com dinheiro de verdade na Infinox.
+Modo continuo ligado: ate 20000 ciclos, 40s de intervalo entre eles. Ctrl+C pra parar a qualquer momento.
+
+
+========== CICLO 1/20000 ==========
+[tuning] baseline com 135 parametros regulaveis.
+[streamingTicks] canal turbo-main-channel: SUBSCRIBED
+[tuning] perfil WEEKDAY aplicado: 0 ajuste(s)
+[DEBUG] MT5_TRADING_ENABLED=true
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[DEBUG] Session antes de runAgent: {"sessionId":"b98da0ff-842a-41ed-b821-551311670b54","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":8.69,"dailyLossLimitPct":100,"direction":"AUTO","activeAssets":["SOLUSD","XETUSD","BTCUSD","DOGUSD","ATMUSD","TRXUSD","XRPUSD","BNBUSD","UNIUSD"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"15m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[candles] SOLUSD 1m: Binance direto (SOLUSDT, 60 velas fechadas).
+[candles] BTCUSD 1m: Binance direto (BTCUSDT, 60 velas fechadas).
+[candles] BNBUSD 1m: Binance direto (BNBUSDT, 60 velas fechadas).
+[mt5Broker] ⚠️ UK100: tick REAL porem OBSOLETO (343699s de idade, horario do tick 2026-12-24T12:49:59.957Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (58.24) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (58.24) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ BNBUSD devolveu o MESMO preco (454.64) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (58.24) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ BTCUSD devolveu o MESMO preco (48115.68) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ BNBUSD devolveu o MESMO preco (454.64) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[spreadCollector] BTCUSD do broker indisponivel (segue sem amostra de BTC): tick BTCUSD invalido (HTTP 429)
+[mt5Broker] ⚠️ BTCUSD devolveu o MESMO preco (48115.68) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[neuralBridge/mt5] ⚠️ SEM PROTECAO MECANICA neste tick: SOLUSD (posicao 1aef45c5-bafc-48fd-9a09-d3394c3dad7f) sem cotacao real disponivel (feed indisponivel/rate-limited) -- stop/alvo NAO puderam ser checados agora. Tenta de novo no proximo tick do watchdog.
+[latencia] ciclo 1 iter 1: modelo 1.9 s | prompt 28700 tok | saida 25 tok | ferramentas: list_open_positions
+  -> chamando ferramenta: list_open_positions({"symbol":""})
+     resultado (185 ms): {"positions":[{"id":"1aef45c5-bafc-48fd-9a09-d3394c3dad7f","symbol":"SOLUSD","side":"SHORT","entry_price":58.29,"quantity":174.87,"entry_time":"2026-12-28T12:13:30.461+00:00","stop_loss":59.085,"take_profit":57.841983060000004,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":0.7950000000000017,"session_id":"b98da0ff-842a-41ed-b821-551311670b54","broker_position_id":null,"mfe_usd":0,"ai_reasoning":"1H BAIXA (MACD 1H BAIXA, define o lado). 5m neutro mas trend curto BAIXA e estocástico cruzou %D PARA BAIXO (gatilho de venda). MACD histograma virando para baixo. Perto do suporte (58,05) sem ter rompido ainda. Regime HMM: consolidação baixa vol — setup de reversão/contração mais adequado que rompimento. Notícias: pressão cripto geral (BTC slide por chip curvas China, dólar mais forte). Pré-mercado NY — volume costuma vir depois do movimento. Entrada vendida alinhada ao lado da 1H.","current_price":58.78,"pnl_percentage":-0.8406,"pnl_usd":-1.47},{"id":"f2b20090-1147-4404-a077-5c09f26bce9d","symbol":"BTCUSD","side":"SHORT","entry_price":48175.94,"quantity":1445.2782,"entry_time":"2026-12-28T12:13:53.171+00:00","stop_loss":48518.798425165885,"take_profit":47747.12595806,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":342.8584251658831,"session_id":"b98da0ff-842a-41ed-b821-551311670b54","broker_position_id":null,"mfe_usd":1.633500000000131,"ai_reasoning":"1H BAIXA (define o lado: só venda). Trend curto LATERAL, longo BAIXA. MACD histograma virando para baixo e label BAIXA. Estocástico cruzou para baixo (rawK 15,76, próximo de sobrevenda). Perto do suporte (47.676,3). Manchete direta: Bitcoin slides por chip curvas da China (risco-off). Regime HMM: consolidação baixa vol (confiança 100%) — não forçar continuação, entrar na direção da 1H com stop mecânico.","current_price":48147.44,"pnl_percentage":0.0592,"pnl_usd":0.855},{"id":"edd75582-d503-47f1-8220-bf4b9e9d5501","symbol":"BNBUSD","side":"SHORT","entry_price":454.54,"quantity":181.81600000000003,"entry_time":"2026-12-28T12:16:03.491+00:00","stop_loss":457.47609992010564,"take_profit":451.66003456000004,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":2.936099920105619,"session_id":"b98da0ff-842a-41ed-b821-551311670b54","broker_position_id":null,"mfe_usd":0,"ai_reasoning":"1H LATERAL (não impõe lado contrário), MACD 1H BAIXA virando para baixo apoia venda de curto prazo. Trend curto LATERAL (+0,02%), dia BAIXA (−3,44%). Estocástico cruzou PARA BAIXO nos dois prazos (5m rawK 41,8; 1H rawK 45,97) — gatilho de venda. Perto do suporte (451,6, distância 0,704%). Regime HMM: consolidação baixa vol — não forçar continuação, entrar na direção do viés diário com stop mecânico. Viés cripto geral levemente vendedor (BTC slide por chip curvas China, dólar mais forte).","current_price":455.45,"pnl_percentage":-0.2002,"pnl_usd":-0.364}]}

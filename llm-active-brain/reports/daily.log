@@ -38,3 +38,266 @@ ok: reports/pacote-2026-10-13.md (so o pacote de 07/10)
 ok: reports/erros-2026-10-14.md (tudo desde 22/09)
 (gravado em reports/pacote-2026-10-14.md)
 ok: reports/pacote-2026-10-14.md (so o pacote de 07/10)
+=== 2026-10-15 20:03:31 ===
+Erro: Falha ao consultar ai_trades: TypeError: fetch failed
+Erro: Falha ao consultar ai_trades: TypeError: fetch failed
+=== 2026-10-16 20:00:05 ===
+(gravado em reports/erros-2026-10-16.md)
+ok: reports/erros-2026-10-16.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-16.md)
+ok: reports/pacote-2026-10-16.md (so o pacote de 07/10)
+=== 2026-10-17 20:00:05 ===
+(gravado em reports/erros-2026-10-17.md)
+ok: reports/erros-2026-10-17.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-17.md)
+ok: reports/pacote-2026-10-17.md (so o pacote de 07/10)
+=== 2026-10-18 20:00:05 ===
+(gravado em reports/erros-2026-10-18.md)
+ok: reports/erros-2026-10-18.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-18.md)
+ok: reports/pacote-2026-10-18.md (so o pacote de 07/10)
+=== 2026-10-19 20:00:05 ===
+(gravado em reports/erros-2026-10-19.md)
+ok: reports/erros-2026-10-19.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-19.md)
+ok: reports/pacote-2026-10-19.md (so o pacote de 07/10)
+=== 2026-10-20 20:00:05 ===
+
+🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
+
+   - MT5_STOP_MIN_PCT=0.0008 (valor vigente esperado: 0.003 -- default de config.ts, acoplado ao stop 2.0x ATR)
+   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
+
+(gravado em reports/erros-2026-10-20.md)
+ok: reports/erros-2026-10-20.md (tudo desde 22/09)
+
+🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
+
+   - MT5_STOP_MIN_PCT=0.0008 (valor vigente esperado: 0.003 -- default de config.ts, acoplado ao stop 2.0x ATR)
+   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
+
+(gravado em reports/pacote-2026-10-20.md)
+ok: reports/pacote-2026-10-20.md (so o pacote de 07/10)
+=== 2026-10-21 20:00:05 ===
+(gravado em reports/erros-2026-10-21.md)
+ok: reports/erros-2026-10-21.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-21.md)
+ok: reports/pacote-2026-10-21.md (so o pacote de 07/10)
+=== 2026-10-22 20:00:05 ===
+(gravado em reports/erros-2026-10-22.md)
+ok: reports/erros-2026-10-22.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-22.md)
+ok: reports/pacote-2026-10-22.md (so o pacote de 07/10)
+=== 2026-10-23 20:00:05 ===
+(gravado em reports/erros-2026-10-23.md)
+ok: reports/erros-2026-10-23.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-23.md)
+ok: reports/pacote-2026-10-23.md (so o pacote de 07/10)
+=== 2026-10-24 20:00:05 ===
+(gravado em reports/erros-2026-10-24.md)
+ok: reports/erros-2026-10-24.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-24.md)
+ok: reports/pacote-2026-10-24.md (so o pacote de 07/10)
+=== 2026-10-25 20:00:05 ===
+(gravado em reports/erros-2026-10-25.md)
+ok: reports/erros-2026-10-25.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-25.md)
+ok: reports/pacote-2026-10-25.md (so o pacote de 07/10)
+=== 2026-10-26 20:00:05 ===
+(gravado em reports/erros-2026-10-26.md)
+ok: reports/erros-2026-10-26.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-26.md)
+ok: reports/pacote-2026-10-26.md (so o pacote de 07/10)
+=== 2026-10-27 20:00:05 ===
+(gravado em reports/erros-2026-10-27.md)
+ok: reports/erros-2026-10-27.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-27.md)
+ok: reports/pacote-2026-10-27.md (so o pacote de 07/10)
+=== 2026-10-28 20:11:45 ===
+(gravado em reports/erros-2026-10-28.md)
+ok: reports/erros-2026-10-28.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-28.md)
+ok: reports/pacote-2026-10-28.md (so o pacote de 07/10)
+=== 2026-10-29 20:08:05 ===
+(gravado em reports/erros-2026-10-29.md)
+ok: reports/erros-2026-10-29.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-29.md)
+ok: reports/pacote-2026-10-29.md (so o pacote de 07/10)
+=== 2026-10-30 20:05:10 ===
+(gravado em reports/erros-2026-10-30.md)
+ok: reports/erros-2026-10-30.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-30.md)
+ok: reports/pacote-2026-10-30.md (so o pacote de 07/10)
+=== 2026-10-31 20:01:46 ===
+(gravado em reports/erros-2026-10-31.md)
+ok: reports/erros-2026-10-31.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-10-31.md)
+ok: reports/pacote-2026-10-31.md (so o pacote de 07/10)
+=== 2026-11-01 20:00:05 ===
+(gravado em reports/erros-2026-11-01.md)
+ok: reports/erros-2026-11-01.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-01.md)
+ok: reports/pacote-2026-11-01.md (so o pacote de 07/10)
+=== 2026-11-02 20:00:05 ===
+(gravado em reports/erros-2026-11-02.md)
+ok: reports/erros-2026-11-02.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-02.md)
+ok: reports/pacote-2026-11-02.md (so o pacote de 07/10)
+=== 2026-11-03 20:00:05 ===
+(gravado em reports/erros-2026-11-03.md)
+ok: reports/erros-2026-11-03.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-03.md)
+ok: reports/pacote-2026-11-03.md (so o pacote de 07/10)
+=== 2026-11-04 20:00:05 ===
+(gravado em reports/erros-2026-11-04.md)
+ok: reports/erros-2026-11-04.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-04.md)
+ok: reports/pacote-2026-11-04.md (so o pacote de 07/10)
+=== 2026-11-05 20:00:05 ===
+(gravado em reports/erros-2026-11-05.md)
+ok: reports/erros-2026-11-05.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-05.md)
+ok: reports/pacote-2026-11-05.md (so o pacote de 07/10)
+=== 2026-11-06 20:00:05 ===
+(gravado em reports/erros-2026-11-06.md)
+ok: reports/erros-2026-11-06.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-06.md)
+ok: reports/pacote-2026-11-06.md (so o pacote de 07/10)
+=== 2026-11-07 20:00:05 ===
+(gravado em reports/erros-2026-11-07.md)
+ok: reports/erros-2026-11-07.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-07.md)
+ok: reports/pacote-2026-11-07.md (so o pacote de 07/10)
+=== 2026-11-08 20:00:04 ===
+(gravado em reports/erros-2026-11-08.md)
+ok: reports/erros-2026-11-08.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-08.md)
+ok: reports/pacote-2026-11-08.md (so o pacote de 07/10)
+=== 2026-11-09 20:00:05 ===
+(gravado em reports/erros-2026-11-09.md)
+ok: reports/erros-2026-11-09.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-09.md)
+ok: reports/pacote-2026-11-09.md (so o pacote de 07/10)
+=== 2026-11-10 20:00:05 ===
+(gravado em reports/erros-2026-11-10.md)
+ok: reports/erros-2026-11-10.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-10.md)
+ok: reports/pacote-2026-11-10.md (so o pacote de 07/10)
+=== 2026-11-11 20:00:05 ===
+
+🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
+
+   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
+   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
+
+(gravado em reports/erros-2026-11-11.md)
+ok: reports/erros-2026-11-11.md (tudo desde 22/09)
+
+🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
+
+   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
+   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
+
+(gravado em reports/pacote-2026-11-11.md)
+ok: reports/pacote-2026-11-11.md (so o pacote de 07/10)
+=== 2026-11-12 20:00:05 ===
+
+🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
+
+   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
+   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
+
+(gravado em reports/erros-2026-11-12.md)
+ok: reports/erros-2026-11-12.md (tudo desde 22/09)
+
+🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
+
+   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
+   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
+
+(gravado em reports/pacote-2026-11-12.md)
+ok: reports/pacote-2026-11-12.md (so o pacote de 07/10)
+=== 2026-11-13 20:08:16 ===
+(gravado em reports/erros-2026-11-13.md)
+ok: reports/erros-2026-11-13.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-13.md)
+ok: reports/pacote-2026-11-13.md (so o pacote de 07/10)
+=== 2026-11-14 20:00:13 ===
+(gravado em reports/erros-2026-11-14.md)
+ok: reports/erros-2026-11-14.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-14.md)
+ok: reports/pacote-2026-11-14.md (so o pacote de 07/10)
+=== 2026-11-15 20:00:05 ===
+(gravado em reports/erros-2026-11-15.md)
+ok: reports/erros-2026-11-15.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-15.md)
+ok: reports/pacote-2026-11-15.md (so o pacote de 07/10)
+=== 2026-11-16 20:00:05 ===
+(gravado em reports/erros-2026-11-16.md)
+ok: reports/erros-2026-11-16.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-16.md)
+ok: reports/pacote-2026-11-16.md (so o pacote de 07/10)
+=== 2026-11-17 20:00:05 ===
+(gravado em reports/erros-2026-11-17.md)
+ok: reports/erros-2026-11-17.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-17.md)
+ok: reports/pacote-2026-11-17.md (so o pacote de 07/10)
+=== 2026-11-18 20:00:05 ===
+Erro: Falha ao consultar ai_trades: TypeError: fetch failed
+Erro: Falha ao consultar ai_trades: TypeError: fetch failed
+=== 2026-11-19 20:00:05 ===
+(gravado em reports/erros-2026-11-19.md)
+ok: reports/erros-2026-11-19.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-19.md)
+ok: reports/pacote-2026-11-19.md (so o pacote de 07/10)
+=== 2026-11-20 20:06:11 ===
+(gravado em reports/erros-2026-11-20.md)
+ok: reports/erros-2026-11-20.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-20.md)
+ok: reports/pacote-2026-11-20.md (so o pacote de 07/10)
+=== 2026-11-21 20:15:02 ===
+(gravado em reports/erros-2026-11-21.md)
+ok: reports/erros-2026-11-21.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-21.md)
+ok: reports/pacote-2026-11-21.md (so o pacote de 07/10)
+=== 2026-11-22 20:06:47 ===
+(gravado em reports/erros-2026-11-22.md)
+ok: reports/erros-2026-11-22.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-22.md)
+ok: reports/pacote-2026-11-22.md (so o pacote de 07/10)
+=== 2026-11-23 20:02:38 ===
+(gravado em reports/erros-2026-11-23.md)
+ok: reports/erros-2026-11-23.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-23.md)
+ok: reports/pacote-2026-11-23.md (so o pacote de 07/10)
+=== 2026-11-24 20:05:36 ===
+Erro: Falha ao consultar ai_trades: TypeError: fetch failed
+Erro: Falha ao consultar ai_trades: TypeError: fetch failed
+=== 2026-11-25 20:00:05 ===
+Erro: Falha ao consultar ai_trades: TypeError: fetch failed
+Erro: Falha ao consultar ai_trades: TypeError: fetch failed
+=== 2026-11-26 20:00:05 ===
+(gravado em reports/erros-2026-11-26.md)
+ok: reports/erros-2026-11-26.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-26.md)
+ok: reports/pacote-2026-11-26.md (so o pacote de 07/10)
+=== 2026-11-27 20:00:05 ===
+(gravado em reports/erros-2026-11-27.md)
+ok: reports/erros-2026-11-27.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-27.md)
+ok: reports/pacote-2026-11-27.md (so o pacote de 07/10)
+=== 2026-11-28 20:00:08 ===
+(gravado em reports/erros-2026-11-28.md)
+ok: reports/erros-2026-11-28.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-28.md)
+ok: reports/pacote-2026-11-28.md (so o pacote de 07/10)
+=== 2026-11-29 20:00:16 ===
+(gravado em reports/erros-2026-11-29.md)
+ok: reports/erros-2026-11-29.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-29.md)
+ok: reports/pacote-2026-11-29.md (so o pacote de 07/10)
+=== 2026-11-30 20:00:05 ===
+(gravado em reports/erros-2026-11-30.md)
+ok: reports/erros-2026-11-30.md (tudo desde 22/09)
+(gravado em reports/pacote-2026-11-30.md)
+ok: reports/pacote-2026-11-30.md (so o pacote de 07/10)

@@ -1,0 +1,22 @@
+
+> autonomous-money-ai@0.1.0 start
+> tsx src/index.ts
+
+[tracing] OTEL_ENABLED != true -- OpenTelemetry desativado, nenhum trace será exportado.
+
+🔴🔴🔴 AVISO DE GOVERNANCA -- .env esta sobrepondo parametro(s) de risco/stop considerados decisao vigente do projeto. Isto e EXATAMENTE o padrao que ja causou colapso de acerto (80%->33% em 2026-09-04). Confirme que isto e um teste deliberado e documentado, NAO um residuo esquecido de sessao anterior:
+
+   - MT5_MAX_RISK_PCT_PER_TRADE=0.03 (valor vigente esperado: 0.10 -- decisao do Cleber 2026-10-14 (compensar alvo curto no contrato), antes 0.08)
+   Se isto NAO for intencional, remova a linha do .env e reinicie o processo.
+
+Modo continuo ligado: ate 20000 ciclos, 40s de intervalo entre eles. Ctrl+C pra parar a qualquer momento.
+
+
+========== CICLO 1/20000 ==========
+[tuning] baseline com 133 parametros regulaveis.
+[streamingTicks] canal turbo-main-channel: SUBSCRIBED
+[tuning] falha ao ler perfil; mantendo o ultimo aplicado: Cannot set property mt5LotMultiplier of #<Object> which has only a getter
+[DEBUG] MT5_TRADING_ENABLED=true
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
