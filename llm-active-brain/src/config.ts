@@ -277,6 +277,12 @@ export const config = {
   // (nao mais por ganho-alvo fixo), stop no topo/fundo das ultimas velas de 1H (nunca mais curto que o
   // calculado) e piso de valor trocado por limite de custo sobre o risco. O ALVO continua obedecendo o Setup
   // do usuario (targetPoints) e todos os caps existentes. Rollback: MT5_ASYMMETRY_MODE=false.
+  // 2026-12-20: candles de CRIPTO pela API publica da Binance (klines, dado real de mercado)
+  // quando a rota /mt5-candles da MetaAPI devolve SIMULATED (teto de requisicoes da conta
+  // compartilhada). Sem isto, todo indicador (MACD, estocastico, tendencia, 1H) vinha null
+  // e a IA nao tinha lado pelo 1H -- nunca entrava. Desligado por padrao: so liga com
+  // MT5_CANDLE_BINANCE_FALLBACK=true no .env + restart. Rollback: remover a flag.
+  mt5CandleBinanceFallback: (process.env.MT5_CANDLE_BINANCE_FALLBACK ?? "false") === "true",
   mt5AsymmetryMode: (process.env.MT5_ASYMMETRY_MODE ?? "false") === "true",
   mt5AsymRiskUsd: Number(process.env.MT5_ASYM_RISK_USD ?? 3),
   mt5AsymSwingCandles: Math.max(6, Math.floor(Number(process.env.MT5_ASYM_SWING_CANDLES ?? 12)) || 12),
@@ -1086,6 +1092,10 @@ export const config = {
   // gatesAsDemo). NAO muda: ordem real so com corretora conectada, teto de perda por operacao (MT5_HARD_RISK_USD),
   // R:R minimo, teto de posicoes/ativos do Setup, feed travado e a gestao das saidas. Rollback: MT5_LIVE_SAME_AS_DEMO=false.
   mt5LiveSameAsDemo: process.env.MT5_LIVE_SAME_AS_DEMO !== "false",
+  // 2026-12-20 (Cleber autorizou): a corretora aceitou ordens reais nesta conta (vendas de BTC pelo celular, 01:07 e 02:18 UTC)
+  // enquanto account-information dizia tradeAllowed=false. Por isso o campo deixou de bloquear a IA por padrão: vira aviso e
+  // quem decide é a própria resposta da corretora na ordem. Rollback: MT5_TRADE_ALLOWED_FLAG_BLOCKS=true.
+  mt5TradeAllowedFlagBlocks: process.env.MT5_TRADE_ALLOWED_FLAG_BLOCKS === "true",
   // 🔴 2026-09-11 (achado real, pedido do Cleber): ERA um teto de perda em
   // DOLAR ABSOLUTO fixo ($3 pra toda conta, calibrado só pra uma conta de
   // teste de ~$22-57) -- quebrava pra qualquer outro saldo: trava cedo

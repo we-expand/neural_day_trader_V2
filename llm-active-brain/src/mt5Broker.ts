@@ -112,6 +112,10 @@ const QUOTE_RETRY_ATTEMPTS = 3;
 const QUOTE_RETRY_DELAY_MS = 500;
 
 /** Tick do streaming quando fresco; so os simbolos sem tick fresco vao pro REST (ver streamingTicks.ts). */
+// 2026-12-28: recuo do REST depois de 429 da MetaAPI (ver fetchTicks e fetchTicksRest).
+const REST_RATE_LIMIT_BACKOFF_MS = 20_000;
+let restRateLimitedUntil = 0;
+
 async function fetchTicks(symbols: string[]): Promise<Map<string, Mt5PriceTick> | null> {
   const bySymbol = new Map<string, Mt5PriceTick>();
   const missing: string[] = [];
@@ -121,6 +125,9 @@ async function fetchTicks(symbols: string[]): Promise<Map<string, Mt5PriceTick> 
     else missing.push(symbol);
   }
   if (missing.length === 0) return bySymbol;
+  // 2026-12-28 (parte B aprovada pelo Cleber): quando a MetaAPI devolveu 429 na rota REST, não bater de novo
+  // por um tempo. Só o stream (já coletado acima) vale durante o recuo. Chamar em rajada piora o limite da conta.
+  if (Date.now() < restRateLimitedUntil) return bySymbol.size > 0 ? bySymbol : null;
   const rest = await fetchTicksRest(missing);
   if (rest) for (const [symbol, tick] of rest) bySymbol.set(symbol, tick);
   return bySymbol.size > 0 ? bySymbol : null;
@@ -163,8 +170,14 @@ async function fetchTicksRest(symbols: string[]): Promise<Map<string, Mt5PriceTi
     const result = await res.json();
     if (result.source === "SIMULATED" || !Array.isArray(result?.prices)) return null;
     const bySymbol = new Map<string, Mt5PriceTick>();
-    for (const tick of result.prices as (Mt5PriceTick & { symbol?: string })[]) {
+    let rateLimited = 0;
+    for (const tick of result.prices as (Mt5PriceTick & { symbol?: string; error?: string })[]) {
+      if (tick?.error && /429/.test(String(tick.error))) rateLimited++;
       if (tick?.symbol) bySymbol.set(tick.symbol, tick);
+    }
+    if (rateLimited > 0) {
+      restRateLimitedUntil = Date.now() + REST_RATE_LIMIT_BACKOFF_MS;
+      console.warn(`[mt5Broker] MetaAPI 429 em ${rateLimited} símbolo(s): REST pausado por ${REST_RATE_LIMIT_BACKOFF_MS / 1000}s, usando só o stream.`);
     }
     return bySymbol;
   } catch {

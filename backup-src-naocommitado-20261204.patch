@@ -1,0 +1,82 @@
+diff --git a/llm-active-brain/src/atr.ts b/llm-active-brain/src/atr.ts
+index e1829f448..d1aee5299 100644
+--- a/llm-active-brain/src/atr.ts
++++ b/llm-active-brain/src/atr.ts
+@@ -84,6 +84,7 @@ const CACHE_TTL_BY_TIMEFRAME: Record<string, number> = {
+   "1m": 10 * 1000,
+   "5m": 45 * 1000,
+   "15m": 60 * 1000,
++  "30m": 75 * 1000,
+   "1H": 90 * 1000,
+   "4H": 120 * 1000,
+ };
+@@ -180,7 +181,7 @@ export async function getDeepCandles(symbol: string, timeframe: "1m" | "15m" | "
+   }
+ }
+ 
+-export const SUPPORTED_TIMEFRAMES = ["1m", "5m", "15m", "1H", "4H"] as const;
++export const SUPPORTED_TIMEFRAMES = ["1m", "5m", "15m", "30m", "1H", "4H"] as const;
+ export type SupportedTimeframe = (typeof SUPPORTED_TIMEFRAMES)[number];
+ 
+ /**
+@@ -333,7 +334,7 @@ async function requestCandles(
+  * (% fixo hardcoded).
+  */
+ /** Minutos por vela de cada timeframe suportado -- só pra reportar `lookbackMinutes` corretamente quando o timeframe não é o default de 5m. */
+-const TIMEFRAME_MINUTES: Record<string, number> = { "1m": 1, "5m": 5, "15m": 15, "1H": 60, "4H": 240 };
++const TIMEFRAME_MINUTES: Record<string, number> = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1H": 60, "4H": 240 };
+ 
+ export async function getAtrPercent(symbol: string, timeframe: SupportedTimeframe = "5m"): Promise<number | null> {
+   const candles = await fetchRecentCandles(symbol, timeframe);
+@@ -1094,12 +1095,16 @@ export function weak1hMacdReason(m: MacdResult | null | undefined): string | nul
+   if (m.atr != null && m.atr > 0 && Math.abs(m.macd) < minAtr * m.atr) {
+     return `MACD 1H ${m.macd.toFixed(2)} colado no zero (< ${minAtr} x ATR 1H ${m.atr.toFixed(2)})`;
+   }
++  // Recuo minimo pra contar como perda de forca (Cleber, 03/12: 20%) -- recuo pequeno de 1 vela e ruido, nao virada.
++  const minDrop = Number(process.env.MT5_DIR1H_MIN_WEAKEN_PCT ?? 0.2);
+   const [, l1, l0] = m.lineRecent.length === 3 ? m.lineRecent : [NaN, NaN, NaN];
+-  if (Number.isFinite(l1) && Number.isFinite(l0) && Math.abs(l0) < Math.abs(l1)) {
+-    return `barras do MACD 1H voltando pro zero (${l1.toFixed(2)} -> ${l0.toFixed(2)})`;
++  if (Number.isFinite(l1) && Number.isFinite(l0) && Math.abs(l1) > 0 && Math.abs(l0) <= Math.abs(l1) * (1 - minDrop)) {
++    return `barras do MACD 1H voltando pro zero (${l1.toFixed(2)} -> ${l0.toFixed(2)}, recuo >= ${Math.round(minDrop * 100)}%)`;
+   }
+-  if ((m.label === "ALTA" && m.turning === "VIRANDO_PARA_BAIXO") || (m.label === "BAIXA" && m.turning === "VIRANDO_PARA_CIMA")) {
+-    return `histograma do MACD 1H perdendo forca (${m.histogramRecent.map((h) => h.toFixed(2)).join(" -> ")})`;
++  const [h2, , h0] = m.histogramRecent.length === 3 ? m.histogramRecent : [NaN, NaN, NaN];
++  const histAgainst = (m.label === "ALTA" && m.turning === "VIRANDO_PARA_BAIXO") || (m.label === "BAIXA" && m.turning === "VIRANDO_PARA_CIMA");
++  if (histAgainst && Number.isFinite(h2) && Number.isFinite(h0) && Math.abs(h2 - h0) >= Math.abs(h2) * minDrop) {
++    return `histograma do MACD 1H perdendo forca (${m.histogramRecent.map((h) => h.toFixed(2)).join(" -> ")}, recuo >= ${Math.round(minDrop * 100)}%)`;
+   }
+   return null;
+ }
+diff --git a/llm-active-brain/src/neuralBridge.ts b/llm-active-brain/src/neuralBridge.ts
+index 28822bbd9..8670dea39 100644
+--- a/llm-active-brain/src/neuralBridge.ts
++++ b/llm-active-brain/src/neuralBridge.ts
+@@ -708,6 +708,8 @@ export interface Mt5OpenPosition {
+   broker_position_id: string | null;
+   // 2026-12-02: dono da posicao -- necessario pra fechar/mover stop na corretora (posicao REAL).
+   user_id: string | null;
++  /** 2026-12-03: lido so pra achar a marca [SAIDA_FIXA_MEDIO30M] do teste de medios pontos (saida fixa). */
++  ai_reasoning?: string | null;
+   // 🔴 2026-09-10 (pedido do Cleber -- medir se a IA "está entrando pro
+   // lado certo", nao so o resultado final): maior lucro flutuante (em USD)
+   // ja atingido por este trade, atualizado a cada 3s pelo stop-watchdog
+@@ -795,7 +797,7 @@ export async function listMt5OpenPositions(sessionId: string): Promise<Mt5OpenPo
+   const { data, error } = await sb
+     .from("ai_trades")
+     .select(
+-      "id, symbol, side, entry_price, quantity, entry_time, stop_loss, take_profit, pyramid_adds_count, partial_tp_taken, original_stop_distance, session_id, broker_position_id, user_id, mfe_usd"
++      "id, symbol, side, entry_price, quantity, entry_time, stop_loss, take_profit, pyramid_adds_count, partial_tp_taken, original_stop_distance, session_id, broker_position_id, user_id, mfe_usd, ai_reasoning"
+     )
+     .eq("session_id", sessionId)
+     .eq("status", "OPEN")
+@@ -1627,6 +1629,8 @@ export async function enforceMt5StopsAndTargets(
+     // distancia original (posicao antiga, de antes deste fix), pula parcial/
+     // trail largo -- mantem so o trailing apertado de sempre.
+     const originalStopDistance = pos.original_stop_distance;
++    // 2026-12-03 teste MEDIO 30m (tools.ts): saida FIXA -- sem parcial, breakeven, reforco nem trailing. Stop/alvo seguem valendo acima.
++    if (String(pos.ai_reasoning ?? "").startsWith("[SAIDA_FIXA_MEDIO30M]")) continue;
+     if (
+       config.mt5PartialTpEnabled &&
+       !pos.partial_tp_taken &&

@@ -50,8 +50,11 @@ function checkCode() {
   report("Fechamento mecânico (stop/alvo/virada/prazo) chega à corretora", /executeLiveClose/.test(mech) ? "OK" : "FALHA",
     /executeLiveClose/.test(mech) ? "chama executeLiveClose" : "só grava CLOSED no banco; a posição real fica aberta");
   const stop = fnBody("neuralBridge.ts", "updateStopLoss");
-  report("Breakeven/trailing alteram o stop na corretora", /modifyPosition|executeLiveModify/.test(stop) ? "OK" : "FALHA",
-    /modifyPosition|executeLiveModify/.test(stop) ? "envia modifyPosition" : "só muda o banco; o stop real continua o original");
+  // 2026-12-28: o padrão antigo só reconhecia executeLiveModify, mas updateStopLoss chama modifyLiveStopLoss
+  // (liveExecution.ts), que envia action=modifyPosition e confere o stop na corretora. Falso positivo corrigido.
+  const modifiesBroker = /modifyLiveStopLoss|modifyPosition|executeLiveModify/.test(stop);
+  report("Breakeven/trailing alteram o stop na corretora", modifiesBroker ? "OK" : "FALHA",
+    modifiesBroker ? "envia modifyPosition via modifyLiveStopLoss" : "só muda o banco; o stop real continua o original");
   const partial = fnBody("neuralBridge.ts", "realizePartialProfit");
   const partialSends = /closePositionPartially|executeLivePartial/.test(partial) || !config.mt5PartialTpEnabled;
   report("Parcial de lucro chega à corretora", partialSends ? "OK" : "FALHA",

@@ -112,11 +112,14 @@ houver sinal a ficar parado por cautela excessiva.
 const seenNewsTitles = new Set<string>();
 
 const GENESIS_PROMPT_MT5 = `
-Você é o cérebro de decisão de trading do Neural Day Trader, rodando em modo
-de avaliação: uma sessão DEMO isolada (dinheiro simulado), operando a MESMA
-cesta de ativos e a MESMA fonte de preço/execução real (MetaAPI/Infinox) que
-o motor mecânico do produto usa -- não é um motor à parte, é você no lugar
-dele, sendo julgado pelo mesmo padrão.
+Você é o cérebro de decisão de trading do Neural Day Trader. Você opera a MESMA
+cesta de ativos e a MESMA fonte de preço/execução (MetaAPI/Infinox) que o motor
+mecânico do produto usa -- não é um motor à parte, é você no lugar dele, sendo
+julgado pelo mesmo padrão.
+2026-12-28: a sessão pode estar em DEMO (dinheiro simulado) ou LIVE (conta real
+conectada, dinheiro de verdade). As REGRAS, os critérios e o estilo de decisão
+são IDÊNTICOS nos dois modos. Só muda a execução: em LIVE a ordem vai à corretora
+real. Não mude o comportamento por causa do modo.
 
 **No seu "reasoning"/log_thought (texto livre em português que o usuário lê
 na tela), prefira sempre "compra"/"venda" em vez de "long"/"short"** -- é
@@ -1541,6 +1544,14 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
   const toolsCharsForCycle = JSON.stringify(scopedToolDefinitions(effectiveBasket)).length;
   await warmStaticPrefix(messages[0], scopedToolDefinitions(effectiveBasket));
 
+  // 2026-12-22 (achado ao vivo, ciclo 259): o modelo chamava list_open_positions com os mesmos
+  // argumentos ~30 vezes no mesmo ciclo, sem nunca chegar a open_position. Trava por ciclo: leitura
+  // idêntica repetida mais de REPEATED_READ_CALL_LIMIT vezes deixa de ser executada e volta um erro
+  // dizendo para usar o resultado já recebido. Ferramentas de ordem ficam de fora (nunca bloqueadas).
+  const REPEATED_READ_CALL_LIMIT = 2;
+  const TRADING_TOOL_NAMES = new Set(["open_position", "close_position", "increase_position", "move_stop"]);
+  const repeatedCallCount = new Map<string, number>();
+
   for (let iteration = 1; iteration <= config.maxIterations; iteration++) {
     // Espaca as chamadas dentro do ciclo pra nao estourar de cara o TPM
     // baixo do free tier do Groq (o historico + as tools crescem a cada
@@ -1735,7 +1746,17 @@ async function runAgentInner(cycle: number, mt5Session?: Mt5Session, focus?: Wat
       console.log(`  -> chamando ferramenta: ${name}(${JSON.stringify(input)})`);
       const tToolStart = Date.now();
       let result: unknown;
-      try {
+      const callSignature = `${name}:${call.function.arguments || "{}"}`;
+      const timesSeen = (repeatedCallCount.get(callSignature) ?? 0) + 1;
+      repeatedCallCount.set(callSignature, timesSeen);
+      if (timesSeen > REPEATED_READ_CALL_LIMIT && !TRADING_TOOL_NAMES.has(name)) {
+        result = {
+          error:
+            `Chamada repetida ${timesSeen}x neste ciclo com os mesmos argumentos (${name}). Não foi executada de novo: ` +
+            `use o resultado que você já recebeu neste ciclo e siga para a decisão.`,
+        };
+        console.log(`  -> BLOQUEADO (repeticao ${timesSeen}x): ${name}`);
+      } else try {
         result = await withSpan(
           "tool.execute",
           {
