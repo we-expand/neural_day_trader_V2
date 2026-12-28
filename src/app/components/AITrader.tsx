@@ -106,8 +106,12 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
   }, [recentLogs]);
 
   // 🔥 AUTO-SYNC: Quando MT5 conecta, buscar saldo real automaticamente
+  const lastBalanceSyncAtRef = useRef(0);
   useEffect(() => {
     const syncMT5Balance = async () => {
+      // 2026-12-28 (cota da MetaAPI): o TradingContext já lê saldo/posições; aqui no máximo 1 leitura por minuto.
+      if (Date.now() - lastBalanceSyncAtRef.current < 60_000) return;
+      lastBalanceSyncAtRef.current = Date.now();
       if (marketData.isConnected && metaApiAccountId) {
         try {
           console.log('[AITrader] 🔄 MT5 Conectado! Sincronizando saldo automaticamente...');
