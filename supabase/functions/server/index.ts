@@ -4849,7 +4849,11 @@ const EXTRA_DEBUG_SYMBOLS = new Set(['AUDJPY', 'UKOUSD', 'HKG33', 'BVSPX', 'VIX'
 // TTL curto o bastante pra não atrasar visivelmente o preço (mais rápido
 // que o polling mais agressivo do Dashboard hoje, 2s), longo o bastante pra
 // absorver rajadas concorrentes.
-const PRICE_CACHE_TTL_MS = 2500;
+// 🔴 2026-12-29: 2500 -> 8000 ms. A conta MetaAPI de plataforma estava em HTTP 429 em todos os
+// símbolos; cada miss de cache vira uma chamada real à conta. Com TTL maior, rajadas de vários
+// clientes/abas pedindo o mesmo símbolo viram menos chamadas. O preço ao vivo do gráfico vem do
+// relay (push), então este TTL só afeta o REST de fallback.
+const PRICE_CACHE_TTL_MS = 8000;
 type CachedPriceEntry = { data: Record<string, unknown>; expiresAt: number };
 const priceCache = new Map<string, CachedPriceEntry>();
 const inFlightPriceFetches = new Map<string, Promise<Record<string, unknown>>>();
@@ -5611,6 +5615,9 @@ function generateSimulatedCandles(symbol: string, timeframe: string, count: numb
 // ========================================
 // 📈 ROTA: MT5 CANDLES (METAAPI)
 // ========================================
+// Última gravação no cache ohlcv_data por "símbolo|timeframe" nesta instância (throttle de 5 min).
+const mt5CandlesCacheWriteAt = new Map<string, number>();
+
 app.post('/mt5-candles', async (c) => {
     try {
         const { symbol, timeframe, limit, token, accountId } = await c.req.json();
@@ -5776,6 +5783,48 @@ app.post('/mt5-candles', async (c) => {
         }));
         
         console.log(`[MT5 CANDLES] ✅ ${formattedCandles.length} candles obtidos`);
+
+        // 💾 2026-12-29: grava no cache (ohlcv_data) só as barras JÁ FECHADAS desta busca ao vivo.
+        // Antes só /mt5-candles-history gravava, e ela recebe pouco tráfego; o cache ficou parado
+        // de 16 a 20/12 enquanto o gráfico (que usa esta rota) lia candle ao vivo. Best-effort:
+        // falha no banco nunca afeta a resposta ao usuário.
+        try {
+            const cacheIntervalMs: Record<string, number> = {
+                '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000,
+                '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000, '1w': 604_800_000,
+            };
+            const intervalMs = cacheIntervalMs[mt5Timeframe];
+            const supabaseUrlCache = Deno.env.get('SUPABASE_URL');
+            const supabaseKeyCache = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+            // Throttle: no máximo 1 gravação a cada 5 min por ativo/timeframe (best-effort por instância).
+            const cacheWriteKey = `${symbol}|${mt5Timeframe}`;
+            const lastCacheWrite = mt5CandlesCacheWriteAt.get(cacheWriteKey) ?? 0;
+            const cacheWriteDue = Date.now() - lastCacheWrite >= 5 * 60_000;
+            if (cacheWriteDue && intervalMs && supabaseUrlCache && supabaseKeyCache && formattedCandles.length > 0) {
+                mt5CandlesCacheWriteAt.set(cacheWriteKey, Date.now());
+                const lastClosedStart = Math.floor(Date.now() / intervalMs) * intervalMs - intervalMs;
+                const toCache = formattedCandles
+                    .filter((cd: any) => Number.isFinite(cd.timestamp) && cd.timestamp <= lastClosedStart && cd.open > 0 && cd.high > 0 && cd.low > 0 && cd.close > 0)
+                    .map((cd: any) => ({
+                        asset_symbol: symbol,
+                        timeframe: mt5Timeframe,
+                        timestamp: new Date(cd.timestamp).toISOString(),
+                        open: cd.open,
+                        high: cd.high,
+                        low: cd.low,
+                        close: cd.close,
+                        volume: cd.volume,
+                    }));
+                if (toCache.length > 0) {
+                    const { error: cacheErr } = await createClient(supabaseUrlCache, supabaseKeyCache)
+                        .from('ohlcv_data')
+                        .upsert(toCache, { onConflict: 'asset_symbol,timeframe,timestamp' });
+                    if (cacheErr) console.warn('[MT5 CANDLES] ⚠️ Falha ao gravar cache ohlcv_data (não afeta a resposta):', cacheErr.message);
+                }
+            }
+        } catch (cacheWriteErr: any) {
+            console.warn('[MT5 CANDLES] ⚠️ Erro inesperado gravando cache ohlcv_data (não afeta a resposta):', cacheWriteErr?.message);
+        }
         
         if (formattedCandles.length > 0) {
             const first = formattedCandles[0];
