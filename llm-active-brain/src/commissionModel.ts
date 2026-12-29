@@ -39,7 +39,7 @@
 import { estimateCostPercent, estimateCostPercentMeasured, estimateRoundTripFractionExcludingSpread, publishedCommissionRoundTripPct, type AssetClass } from "../../research/CostModel.ts";
 import { getMeasuredSpread } from "../../research/MeasuredSpreads.ts";
 import { getPointValue } from "../../src/app/services/strategy/TradeSizing.ts";
-import { LOT_SIZE } from "./assetBasket.js";
+import { lotSizeOf } from "./lotSizeLive.js";
 
 // 2026-10-20 (Cleber: "US2000 e super barato, esquisito"): o custo de INDICE vinha de uma tabela calibrada no US30 (~44000): 1,5 ponto
 // de slippage por perna e comissao "US$2 por lote = 1 contrato" -- em pontos fixos, nao em % do preco. No US2000 (~2700) isso dava
@@ -125,7 +125,12 @@ export function estimateCommissionUsd(symbol: string, notionalUsd: number, price
   try {
     const assetClass = resolveAssetClass(symbol);
     const pointValue = PAIR_COST_OVERRIDE[symbol.toUpperCase()]?.pointValue ?? getPointValue(symbol);
-    const lotNotionalUsd = (LOT_SIZE[symbol.toUpperCase()] ?? 0) * priceLevel;
+    let lotNotionalUsd = 0;
+    try {
+      lotNotionalUsd = lotSizeOf(symbol.toUpperCase(), priceLevel) * priceLevel;
+    } catch (e) {
+      console.warn(`[commissionModel] ${symbol}: câmbio ao vivo indisponível para a comissão por lote -- ${(e as Error).message}`);
+    }
     // 🔴 2026-10-20 (Cleber: "o spread e um custo so, o da entrada; nao tem custo de saida"): o motor entra no
     // ask/bid e sai no bid/ask, entao o spread (e a derrapagem real) JA esta no preco do P&L. Aqui entra so a comissao.
     // Antes somava o spread medido por cima (cobranca em dobro no net_pnl, no piso de valor e na Mesa).

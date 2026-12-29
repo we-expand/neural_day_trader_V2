@@ -25,7 +25,8 @@
 import { config } from "./config.js";
 import { getDeepCandles } from "./atr.js";
 import { getQuote as getMt5Quote } from "./mt5Broker.js";
-import { LOT_SIZE, MIN_LOTS } from "./assetBasket.js";
+import { MIN_LOTS } from "./assetBasket.js";
+import { lotSizeOf, primeLotFx } from "./lotSizeLive.js";
 import {
   getSupabaseClient,
   getTrialAbortReason,
@@ -188,9 +189,12 @@ export async function nyOpenTick(sessions: Mt5Session[]): Promise<void> {
           finish(st, session, symbol, `faixa larga demais: stop a ${(stopPct * 100).toFixed(2)}% (limite ${(config.mt5AsymMaxStopPct * 100).toFixed(1)}%) -- sem entrada hoje`);
           continue;
         }
-        const pointUsd = LOT_SIZE[symbol];
-        if (!pointUsd) {
-          finish(st, session, symbol, `${symbol} sem LOT_SIZE conhecido -- sem entrada`);
+        let pointUsd: number;
+        try {
+          await primeLotFx();
+          pointUsd = lotSizeOf(symbol, fill);
+        } catch (e) {
+          finish(st, session, symbol, `${symbol} sem tamanho de lote (câmbio ao vivo): ${(e as Error).message} -- sem entrada`);
           continue;
         }
         const riskUsd = config.mt5NyOpenRiskUsd;

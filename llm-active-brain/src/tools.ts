@@ -9,7 +9,8 @@ import { getQuote as getMt5Quote } from "./mt5Broker.js";
 import { getPmiStatus, getPmiBreakout, getPmiCorridor, getDeepCandles, getAtrPercent, getTrendInfo, getLongTermTrendInfo, getVolumeConfirmation, getSupportResistance, getMacd, getSlowStochastic, getLongTermSlowStochastic, getCandlePatterns, getMarketRegime, getMovingAverageDistance, getSmcZonesSummary, getHmmMarketRegime, getImmediateMomentum, computeMarketDirection, getHigherTimeframeChain, getActiveHighImpactNewsWindow, getVixContext, getDailyHighLow } from "./atr.js";
 import { HMM_STATE_CONSOLIDATION, HMM_STATE_TREND, type HmmRegimeLabel } from "./hmmRegime.js";
 import { getPriceExtension, getLastKnownPrice } from "./tickHistory.js";
-import { MT5_ASSET_BASKET, LOT_SIZE, MIN_LOTS, isSymbolTradable, getCorrelatedGroup, isWeekendMode } from "./assetBasket.js";
+import { lotSizeOf, primeLotFx } from "./lotSizeLive.js";
+import { MT5_ASSET_BASKET, MIN_LOTS, isSymbolTradable, getCorrelatedGroup, isWeekendMode } from "./assetBasket.js";
 import { checkReasoningConsistency } from "./reasoningValidator.js";
 import { runTradingDesk, getRecentDeskRejection, rememberDeskRejection, type DeskRiskFacts } from "./desk.js";
 import { linkDeskDecisionToTrade } from "./deskStore.js";
@@ -3222,7 +3223,8 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const targetRewardUsd = asymActive
         ? config.mt5AsymRiskUsd * riskScale.scale * (takeProfitPct / stopPct) * config.mt5LotMultiplier
         : config.mt5TargetRewardUsd * (balance / config.mt5ReferenceCapitalUsd) * (sizeInput === "forte" ? config.mt5HeavyMultiplier : 1) * riskScale.scale * config.mt5LotMultiplier;
-      const rawLotsPreCap = takeProfitPct > 0 ? targetRewardUsd / (takeProfitPct * LOT_SIZE[symbol] * quote.price) : 0;
+      await primeLotFx();
+      const rawLotsPreCap = takeProfitPct > 0 ? targetRewardUsd / (takeProfitPct * lotSizeOf(symbol, quote.price) * quote.price) : 0;
       // 🔴 2026-09-16 (pedido direto do Cleber): jogada FOMC_BTC_PLAY usa
       // sizing por EXPOSIÇÃO NOTIONAL (10% do patrimônio), não por retorno-
       // alvo em dólar como o resto do motor -- pedido explícito, mesmo sendo
@@ -3231,7 +3233,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // absolutos de segurança (mt5SafetyMaxLots/mt5MaxNotionalUsd) como
       // última rede de proteção.
       let lots = isFomcBtcPlay
-        ? (balance * config.fomcBtcPlayExposurePct) / (LOT_SIZE[symbol] * quote.price)
+        ? (balance * config.fomcBtcPlayExposurePct) / (lotSizeOf(symbol, quote.price) * quote.price)
         : rawLotsPreCap;
       lots = Math.min(lots, config.mt5SafetyMaxLots * config.mt5LotMultiplier);
       // 🔴 2026-08-31 (Setup do AI Trader reconectado -- "Lotes Maximos por
@@ -3242,7 +3244,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       lots = Math.round(lots / MIN_LOTS) * MIN_LOTS; // arredonda pro incremento minimo real da plataforma
       if (lots < MIN_LOTS) lots = MIN_LOTS; // nao da pra abrir posicao com lote zero -- MIN_LOTS e o menor lote executavel
-      let amountUsd = lots * LOT_SIZE[symbol] * quote.price;
+      let amountUsd = lots * lotSizeOf(symbol, quote.price) * quote.price;
       // 🔴 2026-09-11 (diagnostico temporario, pedido do Cleber -- LNKUSD
       // abriu 1 lote/$11,69 quando a formula deveria mirar ~$4 de retorno,
       // ~20 lotes; nenhum dos gates conhecidos (risco/seguranca/grupo)
@@ -3252,7 +3254,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // estatica de codigo. Remover depois de confirmar a causa.
       console.log(
         `[SIZING DEBUG] ${symbol}: targetRewardUsd=${targetRewardUsd} takeProfitPct=${takeProfitPct} ` +
-          `LOT_SIZE=${LOT_SIZE[symbol]} quote.price=${quote.price} rawLotsPreCap=${rawLotsPreCap} ` +
+          `LOT_SIZE=${lotSizeOf(symbol, quote.price)} quote.price=${quote.price} rawLotsPreCap=${rawLotsPreCap} ` +
           `lotsAfterSafetyMax=${Math.min(rawLotsPreCap, config.mt5SafetyMaxLots)} ` +
           `maxLotsPerTrade=${session.userConfig?.maxLotsPerTrade ?? "null"} lotsFinal=${lots} amountUsd=${amountUsd}`
       );
@@ -3272,7 +3274,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // risco por trade (mt5MaxRiskPctPerTrade). Continua sob os tetos
       // absolutos de segurança logo abaixo (mt5MaxNotionalUsd).
       if (!isFomcBtcPlay && actualRiskUsd > maxRiskUsd) {
-        let riskCappedLots = maxRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price);
+        let riskCappedLots = maxRiskUsd / stopPct / (lotSizeOf(symbol, quote.price) * quote.price);
         riskCappedLots = Math.round(riskCappedLots / MIN_LOTS) * MIN_LOTS;
         if (riskCappedLots < MIN_LOTS && gatesAsDemo) riskCappedLots = MIN_LOTS;
         if (riskCappedLots < MIN_LOTS) {
@@ -3285,7 +3287,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           };
         }
         lots = riskCappedLots;
-        amountUsd = lots * LOT_SIZE[symbol] * quote.price;
+        amountUsd = lots * lotSizeOf(symbol, quote.price) * quote.price;
         actualRiskUsd = amountUsd * stopPct;
         rewardCappedByRisk = true;
       }
@@ -3293,19 +3295,19 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // degenerado (preco anormal fazendo o lote explodir), o gate de risco
       // acima ja e o limite normal de operacao.
       if (amountUsd > config.mt5MaxNotionalUsd * config.mt5LotMultiplier) {
-        lots = Math.floor((config.mt5MaxNotionalUsd * config.mt5LotMultiplier) / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS;
+        lots = Math.floor((config.mt5MaxNotionalUsd * config.mt5LotMultiplier) / (lotSizeOf(symbol, quote.price) * quote.price) / MIN_LOTS) * MIN_LOTS;
         if (lots < MIN_LOTS && gatesAsDemo) lots = MIN_LOTS;
         if (lots < MIN_LOTS) {
           return {
             error: `Exposicao minima possivel para ${symbol} neste preco excede o teto absoluto de seguranca ($${config.mt5MaxNotionalUsd}). Posicao NAO aberta.`,
           };
         }
-        amountUsd = lots * LOT_SIZE[symbol] * quote.price;
+        amountUsd = lots * lotSizeOf(symbol, quote.price) * quote.price;
       }
       // 🔴 2026-11-11 (Cleber, teste de replica de 02/09): PISO de tamanho = MIN_LOTS x multiplicador em todo ativo (BTC = 0,02 com 2x).
       if (config.mt5LotMultiplier > 1 && lots < MIN_LOTS * config.mt5LotMultiplier) {
         lots = Math.round((MIN_LOTS * config.mt5LotMultiplier) / MIN_LOTS) * MIN_LOTS;
-        amountUsd = lots * LOT_SIZE[symbol] * quote.price;
+        amountUsd = lots * lotSizeOf(symbol, quote.price) * quote.price;
         actualRiskUsd = amountUsd * stopPct;
       }
       // 🔴 2026-11-11 (Cleber: "perder pouco, ganhar muito"): TETO DURO de perda no stop, em US$, DEPOIS do piso (o piso de
@@ -3313,7 +3315,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       if (config.mt5HardRiskUsd > 0 && actualRiskUsd > config.mt5HardRiskUsd) {
         // 2026-12-18 (Cleber, vale no DEMO e no real): teto de perda por operação. Se nem o lote mínimo cabe, não entra
         // (antes o lote mínimo passava por cima do teto: XAGUSD de 18/12 abriu arriscando US$ 15).
-        const minLotRiskUsd = MIN_LOTS * LOT_SIZE[symbol] * quote.price * stopPct;
+        const minLotRiskUsd = MIN_LOTS * lotSizeOf(symbol, quote.price) * quote.price * stopPct;
         if (minLotRiskUsd > config.mt5HardRiskUsd) {
           console.log(`[TETO-PERDA] ${symbol} ${side} recusado: lote minimo arrisca US$ ${minLotRiskUsd.toFixed(2)} > teto US$ ${config.mt5HardRiskUsd}`);
           return {
@@ -3322,10 +3324,10 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
               `acima do teto de perda por operacao (US$ ${config.mt5HardRiskUsd}). Posicao NAO aberta. Procure stop mais curto ou outro ativo.`,
           };
         }
-        const cappedLots = Math.max(MIN_LOTS, Math.floor(config.mt5HardRiskUsd / stopPct / (LOT_SIZE[symbol] * quote.price) / MIN_LOTS) * MIN_LOTS);
+        const cappedLots = Math.max(MIN_LOTS, Math.floor(config.mt5HardRiskUsd / stopPct / (lotSizeOf(symbol, quote.price) * quote.price) / MIN_LOTS) * MIN_LOTS);
         if (cappedLots < lots) {
           lots = Math.round(cappedLots / MIN_LOTS) * MIN_LOTS;
-          amountUsd = lots * LOT_SIZE[symbol] * quote.price;
+          amountUsd = lots * lotSizeOf(symbol, quote.price) * quote.price;
           actualRiskUsd = amountUsd * stopPct;
         }
       }
@@ -3511,7 +3513,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           }
           if (desk.sizeFactor < 1) {
             lots = Math.max(MIN_LOTS, Math.round((lots * desk.sizeFactor) / MIN_LOTS) * MIN_LOTS);
-            amountUsd = lots * LOT_SIZE[symbol] * quote.price;
+            amountUsd = lots * lotSizeOf(symbol, quote.price) * quote.price;
             actualRiskUsd = amountUsd * stopPct;
             // Metade do tamanho = metade do ganho: o piso de valor vale de novo com o tamanho final.
             const minValueAfterHalf = minValueCheck(amountUsd, desk.sizeFactor);
@@ -3555,7 +3557,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
             // O GANHO em $ por entrada fica (alvo curto = mais contratos): lote = ganho-alvo / (alvo% x contrato x preco),
             // mantendo o corte de tamanho da mesa. So SOBE o lote; todos os tetos continuam por cima (lotes de seguranca,
             // lotes do Setup, risco por trade, notional e exposicao correlacionada). Se um teto segurar, o piso de valor decide.
-            const oneLotUsd = LOT_SIZE[symbol] * quote.price;
+            const oneLotUsd = lotSizeOf(symbol, quote.price) * quote.price;
             const wantedLots = Math.round((targetRewardUsd * desk.sizeFactor) / (takeProfitPct * oneLotUsd) / MIN_LOTS) * MIN_LOTS;
             // 2026-10-19 (conselho): so sobe o lote quando o stop encurtou junto. Com o stop cheio, subir o lote so multiplica
             // o risco de uma entrada de R:R ja pior (BTCUSD 19/10: lote dobrado, -US$4,45 em 6 min).
@@ -4197,12 +4199,13 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       const pyramidRiskScale = (await getRiskScale()).scale;
       const stopDistancePct = Math.abs(fillPrice - position.stop_loss) / fillPrice;
       const riskUsd = balance * weekendCompensatedRiskPct * pyramidRiskScale;
-      let lots = stopDistancePct > 0 ? riskUsd / stopDistancePct / (LOT_SIZE[position.symbol] * fillPrice) : 0;
+      await primeLotFx();
+      let lots = stopDistancePct > 0 ? riskUsd / stopDistancePct / (lotSizeOf(position.symbol, fillPrice) * fillPrice) : 0;
       lots = Math.min(lots, config.mt5SafetyMaxLots);
       if (session.userConfig?.maxLotsPerTrade != null) lots = Math.min(lots, session.userConfig.maxLotsPerTrade);
       lots = Math.round(lots / MIN_LOTS) * MIN_LOTS;
       if (lots < MIN_LOTS) lots = MIN_LOTS;
-      let addAmountUsd = lots * LOT_SIZE[position.symbol] * fillPrice;
+      let addAmountUsd = lots * lotSizeOf(position.symbol, fillPrice) * fillPrice;
       // Teto extra de seguranca, independente do calculo de risco acima:
       // o reforco nunca pode ser MAIOR que o lote original -- pyramiding
       // aumenta exposicao gradualmente, nunca dobra ou mais de uma vez so.

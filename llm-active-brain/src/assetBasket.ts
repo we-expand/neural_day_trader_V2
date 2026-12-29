@@ -292,19 +292,15 @@ export const LOT_SIZE: Record<string, number> = {
   // Antes: SPX500 1 (10x MENOR que o real), UKOUSD 1000 (10x MAIOR), AUS200 7,2 (10x maior), JPN225 0,033
   // (20x menor), CHINA50 1,49, GER40/FRA40/UK100 sem cambio. Cambio real 19/10 20:08Z: EURUSD 1,1212,
   // GBPUSD 1,3304, AUDUSD 0,698, USDJPY 158,53, USDHKD 7,848. Estatico: revisitar se o cambio andar muito.
-  EURUSD: 100000,
   XAUUSD: 100,
   // 🔴 2026-09-28: contractSize real de infinoxContractSpecs.ts (METAL_SILVER).
   XAGUSD: 5000,
   UKOUSD: 100,
-  GER40: 1.1212,
   SPX500: 10,
   NAS100: 1,
-  UK100: 1.3304,
   // 🔴 2026-09-07: mesmo grupo EU_INDICES do GER40 (CFD retail $1/ponto,
   // confirmado real contra o broker antes de adicionar -- ver comentário em
   // MT5_ASSET_BASKET acima).
-  FRA40: 1.1212,
   US2000: 1,
   // 🔴 2026-12-29: conferido na spec MetaAPI do US30 (contractSize 1, profitCurrency USD) -> $1/ponto.
   US30: 1,
@@ -315,9 +311,6 @@ export const LOT_SIZE: Record<string, number> = {
   //   JPN225:   5 JPY/ponto / 153.583 (USDJPY)       = 0.03256
   //   HKG33:   10 HKD/ponto / 7.83921 (USDHKD)       = 1.2756
   //   CHINA50: 10 CNY/ponto / 6.709 (USDCNH)         = 1.4905
-  AUS200: 0.698,
-  JPN225: 0.6308,
-  HKG33: 1.2742,
   CHINA50: 1,
   // 🔴 2026-09-22: LOT_SIZE aqui e "notional em USD por lote / preco", pra
   // que amountUsd = lots * LOT_SIZE * preco seja o notional REAL em USD e o
@@ -333,21 +326,9 @@ export const LOT_SIZE: Record<string, number> = {
   //   XAUJPY: 100 oz / USDJPY = 0.6351
   // Aproximacao estatica (erro proporcional ao drift da moeda de cotacao vs
   // USD) -- revisitar se USDJPY/USDCNH/USDSGD/USDTWD andarem muito.
-  USDJPY: 630.78,
-  AUDUSD: 100000,
-  NZDUSD: 100000,
-  AUDJPY: 630.78,
-  NZDJPY: 630.78,
-  EURJPY: 630.78,
-  GBPJPY: 630.78,
-  USDCNH: 14964.6,
-  USDSGD: 78121,
-  USDTWD: 3073.9,
-  XAUJPY: 0.6308,
   // 🔴 2026-09-24: AUDNZD = 100000 AUD por lote; notional USD = 100000 * AUDUSD
   // (0.70334, cotacao real 2026-09-24) = 70334 -> / preco AUDNZD (1.23876) = 56776.
   // Aproximacao estatica, revisitar se AUDUSD andar muito.
-  AUDNZD: 56617.5,
 };
 
 export const MIN_LOTS = 0.01;
