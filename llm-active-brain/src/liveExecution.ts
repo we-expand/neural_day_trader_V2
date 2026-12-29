@@ -134,6 +134,7 @@ async function alignRunningSessionToLive(userId: string): Promise<void> {
 
 /** Execução real está ligada PRA ESTE USUARIO: kill-switch mestre + breaker + broker conectado no banco. */
 export async function isLiveExecutionActive(userId: string): Promise<boolean> {
+  if (config.mt5DemoOnly) return false;
   if (!config.mt5LiveExecutionEnabled || circuitBreakerTripped) return false;
   const connected = await isUserBrokerConnected(userId);
   if (connected) await alignRunningSessionToLive(userId);

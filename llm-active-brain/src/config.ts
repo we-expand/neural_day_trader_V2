@@ -1087,6 +1087,10 @@ export const config = {
   // depois do Cleber revisar o código e decidir explicitamente (não é
   // decisão que o código deva tomar sozinho).
   mt5LiveExecutionEnabled: process.env.MT5_LIVE_EXECUTION_ENABLED === "true",
+  // 2026-12-29 (Cleber: "ela estava em modo demo, ligada e configurada"): com true, o motor NUNCA manda ordem à corretora,
+  // mesmo que exista broker_credentials para o usuário. Entradas viram simuladas (DEMO) e a sessão não é promovida a LIVE.
+  // Desligado (false) mantém o comportamento anterior: broker conectado = execução real.
+  mt5DemoOnly: process.env.MT5_DEMO_ONLY === "true",
   // 2026-12-18 (Cleber: "enquanto estivermos treinando a LLM, desative todas as travas; ela opera no real da mesma
   // forma que no demo"): com true, as travas de julgamento e de entrada do real seguem a regra do DEMO (tools.ts,
   // gatesAsDemo). NAO muda: ordem real so com corretora conectada, teto de perda por operacao (MT5_HARD_RISK_USD),

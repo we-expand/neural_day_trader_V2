@@ -3635,7 +3635,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // broker_position_id NULL). Conta real conectada + execucao real inativa
       // (breaker/kill-switch) = RECUSA. Sem conexao = DEMO, segue simulado.
       const liveActive = await isLiveExecutionActive(session.userId);
-      if (!liveActive && (await isUserBrokerConnected(session.userId))) {
+      if (!config.mt5DemoOnly && !liveActive && (await isUserBrokerConnected(session.userId))) {
         return { error: "Execucao real indisponivel (circuit breaker ou kill-switch) com conta real conectada -- posicao NAO aberta, nenhum trade gravado." };
       }
       if (liveActive) {

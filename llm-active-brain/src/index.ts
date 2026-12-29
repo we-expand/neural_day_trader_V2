@@ -437,7 +437,13 @@ async function runContinuous() {
   for (let cycle = 1; cycle <= config.maxCycles; cycle++) {
     console.log(`\n========== CICLO ${cycle}/${config.maxCycles} ==========`);
     if (config.neuralBridgeEnabled) await refreshTuning();
-    if (cycle === 1) console.log(`[DEBUG] MT5_TRADING_ENABLED=${config.mt5TradingEnabled}`);
+    if (cycle === 1) {
+      console.log(`[DEBUG] MT5_TRADING_ENABLED=${config.mt5TradingEnabled}`);
+      console.log(
+        `[MODO-EFETIVO] MT5_LIVE_EXECUTION_ENABLED=${config.mt5LiveExecutionEnabled} MT5_DEMO_ONLY=${config.mt5DemoOnly} ` +
+          `(DEMO_ONLY=true => nenhuma ordem vai à corretora, mesmo com broker conectado)`,
+      );
+    }
 
     let calledStop = false;
     if (config.mt5TradingEnabled) {
