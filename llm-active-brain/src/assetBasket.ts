@@ -213,7 +213,8 @@ export const MT5_ASSET_BASKET = [
   // 🔴 2026-12-29 (pedido do Cleber: "US30 é super importante, tem que participar da cesta de qualquer jeito").
   // Estava no Setup e na cesta do app desde 07/12, mas faltava aqui -- o motor descartava em silêncio
   // desde 15/12. Símbolo real da corretora (DJI no app -> US30 via DISPLAY_TO_BROKER_SYMBOL).
-  // ⚠️ LOT_SIZE/contractSize deste símbolo ainda NÃO conferido contra a spec MetaAPI (auditoria de 19/10).
+  // Spec real MetaAPI (london, 2026-12-29): contractSize 1, profitCurrency USD, minVolume 0.01,
+  // volumeStep 0.01, tradeMode FULL -> $1/ponto, LOT_SIZE 1 (mesmo modelo do US2000).
   "US30",
   // 🔴 2026-09-22 (pedido direto do Cleber -- "mais indices asiaticos"):
   // lista oficial de simbolos da conta (MetaAPI /symbols, 364 simbolos)
@@ -305,8 +306,7 @@ export const LOT_SIZE: Record<string, number> = {
   // MT5_ASSET_BASKET acima).
   FRA40: 1.1212,
   US2000: 1,
-  // 🔴 2026-12-29: placeholder igual ao US2000 (CFD $1/ponto). NÃO conferido contra a spec
-  // MetaAPI do US30 -- conferir antes de operar real (contractSize/profitCurrency/minVolume).
+  // 🔴 2026-12-29: conferido na spec MetaAPI do US30 (contractSize 1, profitCurrency USD) -> $1/ponto.
   US30: 1,
   // 🔴 2026-09-08: pointValue real (infinoxContractSpecs.ts) convertido pra
   // USD com a cotação REAL AUDUSD/USDJPY/USDHKD/USDCNH desta corretora,
