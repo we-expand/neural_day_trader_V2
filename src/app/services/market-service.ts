@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { isMarketOpen } from '@/app/utils/marketHours';
 import { isCustomTimeframe, timeframeMs } from '@/app/utils/customTimeframe';
 import { projectId, publicAnonKey } from '/utils/supabase/info';
+import { cryptoBrokerSymbol, cryptoUsesBroker } from './brokerPriceMode';
 import { ensureSecondSampling, aggregateSecondSamples } from './secondCandleSampler';
 
 const MT5_CANDLES_HISTORY_URL = `https://${projectId}.supabase.co/functions/v1/server/mt5-candles-history`;
@@ -83,7 +84,10 @@ export async function fetchCandles(symbol: string, timeframe: string, limit: num
   console.log(`[MarketService] 📊 Asset type detected: ${assetType} for ${symbol}`);
 
   // 🔀 ROTEAR PARA FONTE CORRETA
-  if (assetType === 'crypto') {
+  if (assetType === 'crypto' && cryptoUsesBroker(symbol)) {
+    // Sem cair pra Binance em falha: trocar de fonte no meio mistura duas séries ~US$ 25 distantes. O gráfico já tenta de novo.
+    return fetchCandlesFromMetaAPI(symbol, timeframe, limit, maxCandlesOverride);
+  } else if (assetType === 'crypto') {
     return fetchCandlesFromBinance(symbol, timeframe, limit, maxCandlesOverride);
   } else if (assetType === 'forex' || assetType === 'index' || assetType === 'commodity') {
     // Tentar MetaAPI primeiro, depois fallback
@@ -156,7 +160,10 @@ async function fetchCustomTimeframeCandles(symbol: string, timeframe: string, li
   const assetType = mapping?.type || detectAssetType(symbol);
 
   let baseCandles: CandleData[] = [];
-  if (assetType === 'crypto') {
+  if (assetType === 'crypto' && !isSeconds && cryptoUsesBroker(symbol)) {
+    baseCandles = await fetchCandlesFromMetaAPI(symbol, '1m', baseLimit, baseLimit);
+  } else if (assetType === 'crypto') {
+    // Segundos: a corretora não tem esse histórico, segue Binance (diferença de preço conhecida).
     baseCandles = await fetchCandlesFromBinance(symbol, baseTf, baseLimit, baseLimit);
   } else if (isSeconds) {
     // Corretora sem histórico de segundos: monta a partir das cotações reais da plataforma (amostra de 2s).
@@ -342,9 +349,10 @@ export async function fetchCandlesCacheOnly(symbol: string, timeframe: string, m
   try {
     const mapping = symbolMappingService.findMapping(symbol);
     const assetType = mapping?.type || detectAssetType(symbol);
-    if (assetType !== 'forex' && assetType !== 'index' && assetType !== 'commodity') return [];
+    const brokerCrypto = assetType === 'crypto' && cryptoUsesBroker(symbol);
+    if (!brokerCrypto && assetType !== 'forex' && assetType !== 'index' && assetType !== 'commodity') return [];
 
-    const mt5Symbol = mapping?.infinox || symbol;
+    const mt5Symbol = brokerCrypto ? cryptoBrokerSymbol(symbol) : (mapping?.infinox || symbol);
     const mt5Timeframe = MT5_TIMEFRAME_MAP[timeframe] || '1H';
     const intervalMs = MS_PER_CANDLE[mt5Timeframe] || 3_600_000;
 
@@ -426,7 +434,7 @@ async function fetchCandlesFromMetaAPI(symbol: string, timeframe: string, limit:
 
     // Obter símbolo mapeado para MetaAPI (Infinox)
     const mapping = symbolMappingService.findMapping(symbol);
-    const mt5Symbol = mapping?.infinox || symbol;
+    const mt5Symbol = cryptoUsesBroker(symbol) ? cryptoBrokerSymbol(symbol) : (mapping?.infinox || symbol);
 
     // 🎯 Pede uma janela de no mínimo 5 anos (teto de MAX_CANDLES pra
     // timeframes finos) -- o backend (/mt5-candles-history) já pagina sozinho

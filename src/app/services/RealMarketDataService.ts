@@ -17,6 +17,7 @@ import { fetchDirectBinance, isBinanceSymbol } from './DirectBinanceService.ts';
 import { getAssetBySymbol } from '@/app/config/assetDatabase.ts';
 import { getBrokerSymbol, isAvailableOnBroker, isCryptoCfdAvailable } from '@/app/config/brokerRegistry';
 import { supabase } from '@/lib/supabaseClient';
+import { setBrokerPriceMode } from './brokerPriceMode';
 
 const MT5_PRICES_URL = `https://${projectId}.supabase.co/functions/v1/server/mt5-prices`;
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/server`;
@@ -321,6 +322,7 @@ let preferBrokerPrices = false;
 let brokerAccountId: string | null = null;
 export function setPreferBrokerPrices(value: boolean): void {
   preferBrokerPrices = value;
+  setBrokerPriceMode(value); // velas acompanham a fonte do preço
   if (value && !brokerAccountId) {
     supabase
       .from('broker_credentials')

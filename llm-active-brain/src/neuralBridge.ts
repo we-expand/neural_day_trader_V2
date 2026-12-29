@@ -688,6 +688,14 @@ export async function openMt5Position(params: OpenMt5PositionParams): Promise<st
   }
 }
 
+/** Quais destes ids da corretora ja tem linha em ai_trades, em QUALQUER status. Lanca em falha (nunca devolve "nenhum" por erro). */
+export async function listKnownBrokerPositionIds(brokerIds: string[]): Promise<Set<string>> {
+  if (brokerIds.length === 0) return new Set();
+  const { data, error } = await getClient().from("ai_trades").select("broker_position_id").in("broker_position_id", brokerIds);
+  if (error) throw error;
+  return new Set((data ?? []).map((r) => String(r.broker_position_id)));
+}
+
 export interface Mt5OpenPosition {
   id: string;
   symbol: string;

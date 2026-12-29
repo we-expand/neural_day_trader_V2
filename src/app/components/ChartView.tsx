@@ -483,6 +483,7 @@ import { type MarketAsset } from '@/app/data/market-assets';
 import { fetchCandles, fetchCandlesCacheOnly, type CandleData } from '@/app/services/market-service';
 import { lastCompletedSessionPivots, type SessionPivotsResult } from '@/app/services/analysis/sessionPivots';
 import { getPrecisionForSymbol, padIntegerPart } from '@/app/utils/priceFormatter';
+import { cryptoUsesBroker } from '@/app/services/brokerPriceMode';
 import { getRealMarketData, subscribeToSymbol, subscribeToRealtimePrice, requestRealtimeWatch, getLastKnownRealPrice, getBatchedMT5Data, type RealMarketData } from '@/app/services/RealMarketDataService';
 import { isMarketOpen } from '@/app/utils/marketHours';
 
@@ -1864,6 +1865,8 @@ export function ChartView({
   const [selectedSymbol, setSelectedSymbol] = useState(paneMode ? (paneInitialSymbol || 'BTCUSD') : (selectedAsset || 'BTCUSD')); // 🔥 Inicializar com ativo global (pane: o próprio)
   const [assetCategoryFilter, setAssetCategoryFilter] = useState<string>('Todos'); // 🆕 Filtro de categoria
   const [activeTool, setActiveTool] = useState<DrawingTool>('crosshair');
+  // BTCUSD com conta real: muda pra true quando a conexão é confirmada e recarrega o gráfico com velas da corretora.
+  const brokerCandles = cryptoUsesBroker(selectedSymbol, isLiveConnected);
   // Lupa também ao arrastar o ponto de um desenho já feito (Fibonacci etc.), não só com a ferramenta ativa.
   const [loupeDragActive, setLoupeDragActive] = useState(false);
   // Candle real sob o cursor para a lupa: abertura (início do candle), máxima, mínima, fechamento e o preço do cursor,
@@ -7170,7 +7173,7 @@ export function ChartView({
           const lastCandle = candles[candles.length - 1];
           // Variação exatamente 0/0 = a rota não trouxe o fechamento anterior: usa o das velas.
           const resolveDailyChange = (price: number, change: number, changePercent: number) => {
-            if (change !== 0 || changePercent !== 0) return { change, changePercent };
+            if (!brokerCandles && (change !== 0 || changePercent !== 0)) return { change, changePercent };
             const prevClose = getPreviousSessionClose(candles);
             if (!prevClose) return { change, changePercent };
             return { change: price - prevClose, changePercent: ((price - prevClose) / prevClose) * 100 };
@@ -8004,7 +8007,7 @@ export function ChartView({
         stack: error instanceof Error ? error.stack : undefined
       });
     }
-  }, [timeframe, selectedSymbol]); // Removed currentPrice and openPrice to avoid circular dependency
+  }, [timeframe, selectedSymbol, brokerCandles]); // Removed currentPrice and openPrice to avoid circular dependency
 
   // 🧹 MONITOR E LIMPAR OVERLAYS INDESEJADOS (Remove bolinha preta periodicamente)
   useEffect(() => {
@@ -8095,7 +8098,8 @@ export function ChartView({
       // do pregão anterior nas próprias velas em vez de exibir +0,00%.
       let change = marketData.change || 0;
       let changePercent = marketData.changePercent || 0;
-      if (change === 0 && changePercent === 0 && historyLoaded) {
+      // Velas da corretora: a variação também sai delas (a do servidor pode ter vindo da Binance).
+      if ((brokerCandles || (change === 0 && changePercent === 0)) && historyLoaded) {
         const prevClose = getPreviousSessionClose(chartDataRef.current);
         if (prevClose) {
           change = newPrice - prevClose;
@@ -8253,7 +8257,7 @@ export function ChartView({
     // de 4H -- exatamente o tipo de OHLC impossível (low > high) visto no
     // print do Cleber. Agora o efeito também reinicia quando o timeframe
     // muda, recalculando `intervalMs` do zero.
-  }, [selectedSymbol, timeframe]);
+  }, [selectedSymbol, timeframe, brokerCandles]);
 
   // 🆕 Watchdog de "preço desatualizado" -- o polling de 2s acima nunca para de rodar
   // mesmo quando toda tentativa falha (getRealMarketData cai pro último valor real em

@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./config.js";
 import { withSpan } from "./otelHelpers.js";
+import { findPositionWithRetry } from "./liveOrderRecovery.js";
 
 /**
  * Execução REAL de ordens na Infinox via MetaAPI, chamando a MESMA Edge
@@ -198,7 +199,7 @@ interface BrokerExecuteResult {
 // 2026-12-19 (aprovado pelo Cleber): um unico timeout de 15s numa LEITURA desarmou a execucao real por ~22h (184 entradas
 // recusadas). Leitura (saldo, posicoes) que demora nao deixa ordem em estado desconhecido: tenta de novo e so falha.
 // ORDEM (abrir, fechar, mover stop) e a CONFERENCIA logo depois dela continuam desarmando o breaker.
-type BrokerCallKind = "ordem" | "leitura";
+type BrokerCallKind = "ordem" | "leitura" | "abertura";
 
 async function callBrokerExecute(
   userId: string,
@@ -222,7 +223,8 @@ async function callBrokerExecute(
       // Se o proprio token expirou no meio do caminho, forca gerar um novo
       // na proxima tentativa -- nao insiste com o mesmo JWT ruim.
       if (res.status === 401) jwtCacheByUser.delete(userId);
-      return { success: false, error: reason };
+      // 5xx = a corretora pode ter executado e a resposta se perdeu. 4xx = recusa clara.
+      return { success: false, error: reason, ambiguous: res.status >= 500 };
     }
     return { success: true, ...json };
   } catch (err) {
@@ -231,6 +233,7 @@ async function callBrokerExecute(
       console.warn(`[liveExecution] leitura ${String(body.action)} falhou (${reason}) -- breaker NAO acionado.`);
       return { success: false, error: reason, transportError: true };
     }
+    if (kind === "abertura") return { success: false, error: reason, ambiguous: true }; // quem abriu confere na conta
     tripLiveCircuitBreaker(`Erro/timeout chamando /broker/execute (${String(body.action)}): ${reason}`);
     return { success: false, error: reason };
   }
@@ -249,6 +252,22 @@ export interface LiveOrderResult {
   error?: string;
   fillPrice?: number;
   brokerPositionId?: string;
+  /** Stop e alvo que a corretora DE FATO tem (0 = nenhum). O banco grava estes, nao um recalculo. */
+  brokerStopLoss?: number;
+  brokerTakeProfit?: number;
+}
+
+// 2026-12-29: depois de uma ordem sem resposta clara, segura ordem nova por 2 min (evita dobrar a posicao) e pede ao
+// vigia (index.ts) que procure posicao da IA sem registro por 10 min.
+const UNRESOLVED_HOLD_MS = 120_000;
+const ORPHAN_WATCH_MS = 10 * 60_000;
+const unresolvedUntil = new Map<string, number>();
+const orphanWatchUntil = new Map<string, number>();
+export function requestOrphanWatch(userId: string, now = Date.now()): void {
+  orphanWatchUntil.set(userId, now + ORPHAN_WATCH_MS);
+}
+export function isOrphanWatchActive(userId: string, now = Date.now()): boolean {
+  return (orphanWatchUntil.get(userId) ?? 0) > now;
 }
 
 /** Envia ordem de mercado REAL pro usuario dono da sessao. FAIL-CLOSED: qualquer falha devolve success:false, nunca assume execução. */
@@ -270,6 +289,11 @@ export async function executeLiveMarketOrder(
         return { success: false, error: "Lista de posicoes reais nao pode ser lida agora -- ordem nova aguardando a proxima leitura boa (libera sozinho)." };
       }
 
+      if ((unresolvedUntil.get(userId) ?? 0) > Date.now()) {
+        span.setAttribute("order.rejected_reason", "ordem_anterior_sem_resposta");
+        return { success: false, error: "Ordem anterior ficou sem resposta da corretora; conferindo a conta antes de enviar outra (ate 2 min)." };
+      }
+
       const result = await callBrokerExecute(userId, {
         action: params.side === "LONG" ? "createMarketBuyOrder" : "createMarketSellOrder",
         symbol: params.symbol,
@@ -277,7 +301,22 @@ export async function executeLiveMarketOrder(
         stopLoss: params.stopLoss,
         takeProfit: params.takeProfit,
         comment: params.comment,
-      });
+      }, "abertura");
+      if (!result.success && result.ambiguous) {
+        requestOrphanWatch(userId);
+        const lookup = await findPositionWithRetry(() => getLivePositions(userId), (p) => p.comment === params.comment, [2_000, 4_000, 6_000]);
+        if (lookup.status === "found") {
+          const p = lookup.position;
+          console.warn(`[liveExecution] resposta perdida (${result.error}), mas a ordem EXECUTOU: posicao ${p.id} ${p.symbol} recuperada.`);
+          return { success: true, fillPrice: p.openPrice, brokerPositionId: p.id, brokerStopLoss: p.stopLoss, brokerTakeProfit: p.takeProfit };
+        }
+        unresolvedUntil.set(userId, Date.now() + UNRESOLVED_HOLD_MS);
+        if (lookup.status === "unknown") {
+          tripLiveCircuitBreaker(`Ordem ${params.symbol} sem resposta (${result.error}) e a conta nao pode ser conferida -- estado real incerto.`);
+        }
+        span.setAttribute("order.rejected_reason", "sem_resposta");
+        return { success: false, error: `Corretora nao respondeu (${result.error}) e a posicao nao apareceu na conta. O vigia segue conferindo.` };
+      }
       if (!result.success) {
         span.setAttribute("order.rejected_reason", result.error ?? "erro_desconhecido");
         return { success: false, error: result.error };
@@ -286,6 +325,7 @@ export async function executeLiveMarketOrder(
       const brokerPositionId = String(result.positionId ?? "");
       span.setAttribute("order.broker_position_id", brokerPositionId);
       if (!brokerPositionId) {
+        requestOrphanWatch(userId);
         tripLiveCircuitBreaker("Ordem real aceita pela corretora mas sem positionId na resposta -- estado real desconhecido.");
         span.setAttribute("order.rejected_reason", "sem_position_id");
         return { success: false, error: "Ordem enviada mas resposta sem positionId -- circuit breaker acionado por seguranca." };
@@ -297,9 +337,11 @@ export async function executeLiveMarketOrder(
       // pra pegar o preco real que a corretora de fato preencheu. Este é o
       // ponto de "confirmação de execução" do trace end-to-end: só aqui o
       // preenchimento real vira certo, não a resposta síncrona do envio.
-      const positions = await withSpan("order.confirm", { "order.broker_position_id": brokerPositionId }, () => getLivePositions(userId, true));
-      const opened = positions.find((p) => String(p.id) === brokerPositionId);
-      if (!opened || !Number.isFinite(opened.openPrice)) {
+      const lookup = await withSpan("order.confirm", { "order.broker_position_id": brokerPositionId }, () =>
+        findPositionWithRetry(() => getLivePositions(userId), (p) => p.id === brokerPositionId && Number.isFinite(p.openPrice), [0, 2_000, 4_000]));
+      const opened = lookup.status === "found" ? lookup.position : null;
+      if (!opened) {
+        requestOrphanWatch(userId);
         tripLiveCircuitBreaker(
           `Ordem real ${brokerPositionId} aceita mas nao encontrada/sem preco em getPositions logo em seguida -- estado real incerto.`
         );
@@ -308,7 +350,7 @@ export async function executeLiveMarketOrder(
       }
 
       span.setAttribute("order.fill_price", opened.openPrice);
-      return { success: true, fillPrice: opened.openPrice, brokerPositionId };
+      return { success: true, fillPrice: opened.openPrice, brokerPositionId, brokerStopLoss: opened.stopLoss, brokerTakeProfit: opened.takeProfit };
     }
   );
 }
@@ -437,6 +479,7 @@ export interface LivePosition {
   currentPrice: number;
   stopLoss: number; // 0 = sem stop na corretora
   takeProfit: number; // 0 = sem alvo na corretora
+  comment: string;
 }
 
 export interface LiveStopModifyResult {
@@ -495,5 +538,6 @@ export async function getLivePositions(userId: string, afterOrder = false): Prom
     currentPrice: Number(p.currentPrice),
     stopLoss: Number(p.stopLoss) || 0,
     takeProfit: Number(p.takeProfit) || 0,
+    comment: String(p.comment ?? ""),
   }));
 }

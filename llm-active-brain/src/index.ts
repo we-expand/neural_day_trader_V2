@@ -10,7 +10,7 @@ import { runAgent, type Mt5Session } from "./agent.js";
 import { nyOpenTick } from "./nyOpenTrade.js";
 import { config } from "./config.js";
 import { getBalanceUsd } from "./economy.js";
-import { getOrCreateMt5Session, listEligibleMt5Sessions, getUserTradingConfig, enforceMt5StopsAndTargets, listMt5OpenPositions, closeMt5Position, openMt5Position, type Mt5OpenPosition } from "./neuralBridge.js";
+import { getOrCreateMt5Session, listEligibleMt5Sessions, getUserTradingConfig, enforceMt5StopsAndTargets, listKnownBrokerPositionIds, listMt5OpenPositions, closeMt5Position, openMt5Position, type Mt5OpenPosition } from "./neuralBridge.js";
 import { MT5_ASSET_BASKET, LOT_SIZE } from "./assetBasket.js";
 import { primeQuotes, getQuote as getMt5Quote, getQuoteSingleAttempt } from "./mt5Broker.js";
 import { startStreamingTicks } from "./streamingTicks.js";
@@ -21,7 +21,9 @@ import { startMarketWatcher } from "./watcher.js";
 import { startDeskOutcomeJob } from "./deskStore.js";
 import { hasPendingTrigger, runExclusive, takeTrigger } from "./llmQueue.js";
 import { initTuning, refreshTuning } from "./tuning.js";
-import { isLiveExecutionActive, getLivePositions, setLivePositionsUnreadable } from "./liveExecution.js";
+import { getLivePositions, isLiveExecutionActive, isOrphanWatchActive, requestOrphanWatch, setLivePositionsUnreadable } from "./liveExecution.js";
+import { isAiOrderComment, selectOrphans } from "./liveOrderRecovery.js";
+import { lotSizeOf } from "./lotSizeLive.js";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -191,6 +193,31 @@ let liveReconcileSessions: Mt5Session[] = [];
 // esperada sumiu da corretora (fechada por Stop Out, ou manualmente no
 // proprio MT5, fora da nossa plataforma), fecha ela de verdade no banco
 // usando o ultimo preco real conhecido (cache de tick, nunca fabricado).
+// 2026-12-29: posicao aberta PELA IA (comentario proprio) que ficou sem registro no banco. Manual nunca entra aqui.
+const orphanFirstSeen = new Map<string, number>();
+const orphanBootRequested = new Set<string>();
+let lastOrphanReadMs = 0;
+async function adoptOrphans(session: Mt5Session, real: Awaited<ReturnType<typeof getLivePositions>>): Promise<void> {
+  const ours = real.filter((p) => isAiOrderComment(p.comment));
+  if (ours.length === 0) return;
+  const known = await listKnownBrokerPositionIds(ours.map((p) => p.id));
+  for (const p of selectOrphans(ours, known, orphanFirstSeen)) {
+    const tradeId = await openMt5Position({
+      sessionId: session.sessionId,
+      userId: session.userId,
+      symbol: p.symbol,
+      side: p.type.includes("SELL") ? "SHORT" : "LONG",
+      entryPrice: p.openPrice,
+      amountUsd: p.volume * lotSizeOf(p.symbol, p.openPrice) * p.openPrice,
+      stopLoss: p.stopLoss > 0 ? p.stopLoss : null,
+      takeProfit: p.takeProfit > 0 ? p.takeProfit : null,
+      reasoning: `Posicao real da IA recuperada pelo vigia (${p.comment}): a corretora executou, mas o registro tinha falhado.`,
+      brokerPositionId: p.id,
+    });
+    console.warn(`[vigia-orfas] posicao real ${p.id} ${p.symbol} ${tradeId ? "registrada no banco" : "NAO registrada, tenta de novo"}.`);
+  }
+}
+
 async function liveReconcileTick(): Promise<void> {
   if (liveReconcileBusy || liveReconcileSessions.length === 0) return;
   liveReconcileBusy = true;
@@ -210,8 +237,21 @@ async function liveReconcileTick(): Promise<void> {
       // martelar a conta MetaAPI compartilhada.
       // 2026-12-17 (decisão do Cleber): posição aberta direto no MT5 NÃO é adotada nem gerenciada pela IA.
       // Sem posição da IA no banco, não há o que reconciliar -- nenhuma leitura da corretora nesse caso.
+      if (!orphanBootRequested.has(session.userId)) {
+        orphanBootRequested.add(session.userId);
+        requestOrphanWatch(session.userId); // uma conferencia no arranque: a falha pode ter sido antes do reinicio
+      }
       if (expectedLive.length === 0) {
         setLivePositionsUnreadable(session.userId, false);
+        // So le a corretora quando ha motivo (ordem sem resposta, banco falhou, arranque), 1 vez por minuto.
+        if (isOrphanWatchActive(session.userId) && Date.now() - lastOrphanReadMs >= 60_000 && (await isLiveExecutionActive(session.userId))) {
+          lastOrphanReadMs = Date.now();
+          try {
+            await adoptOrphans(session, await getLivePositions(session.userId));
+          } catch (err) {
+            console.warn(`[vigia-orfas] leitura falhou, tenta de novo: ${err instanceof Error ? err.message : err}`);
+          }
+        }
         continue;
       }
 
@@ -234,6 +274,12 @@ async function liveReconcileTick(): Promise<void> {
           `[live-reconcile] Ordem nova em espera. Falha ao buscar posicoes reais pra reconciliacao (sessao ${session.sessionId}): ${err instanceof Error ? err.message : err}`
         );
         continue;
+      }
+
+      try {
+        await adoptOrphans(session, real);
+      } catch (err) {
+        console.warn(`[vigia-orfas] conferencia no banco falhou, tenta de novo: ${err instanceof Error ? err.message : err}`);
       }
 
       const realIds = new Set(real.map((p) => p.id));

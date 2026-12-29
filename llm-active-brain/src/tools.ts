@@ -20,7 +20,8 @@ import { getRiskScale } from "./riskScaler.js";
 import { planExpansion } from "./expansionPlan.js";
 import { checkExpansionEntry } from "./expansionReentry.js";
 import type { FibCorridor } from "./fibCorridor.js";
-import { isLiveExecutionActive, isUserBrokerConnected, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { isLiveExecutionActive, isUserBrokerConnected, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, requestOrphanWatch, tripLiveCircuitBreaker } from "./liveExecution.js";
+import { buildOrderTag } from "./liveOrderRecovery.js";
 import {
   autotradingBlockedRemainingMs,
   isAutotradingBlockedError,
@@ -563,9 +564,8 @@ const mt5ToolDefinitions: OpenAI.Chat.ChatCompletionTool[] = [
             description:
               `Sua confianca de 0 a 100 nesta entrada especifica, dado o que get_mt5_quote mostrou (trend/volume/MACD/` +
               `estocastico/spread/padroes de candle) e o reasoning acima -- e o seu julgamento de o quanto os fatores reais ` +
-              `convergem a favor desta tese. IMPORTANTE: abaixo de ${config.mt5MinConfidenceForOpenPosition} em dia util (ou ` +
-              `${config.mt5MinConfidenceForOpenPositionWeekend} em fim de semana, "isWeekend" em get_mt5_quote) a entrada e ` +
-              `RECUSADA pelo codigo (gate obrigatorio) -- nao infle este numero so pra passar, declare a confianca real.`,
+              `convergem a favor desta tese. E registro para conferir depois, declare o numero real.` +
+              (config.mt5MinConfidenceForOpenPosition > 0 ? ` Abaixo de ${config.mt5MinConfidenceForOpenPosition} a entrada e recusada.` : ""),
           },
           setupType: {
             type: "string",
@@ -3694,7 +3694,7 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           volume: lots,
           stopLoss,
           takeProfit,
-          comment: `NDT LLM Brain ${side}`,
+          comment: buildOrderTag(side as "LONG" | "SHORT"),
         });
         if (!liveResult.success || !liveResult.fillPrice || !liveResult.brokerPositionId) {
           if (isAutotradingBlockedError(liveResult.error)) {
@@ -3711,6 +3711,9 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
         realFillPrice = liveResult.fillPrice;
         stopLoss = side === "LONG" ? realFillPrice * (1 - stopPct) : realFillPrice * (1 + stopPct);
         takeProfit = side === "LONG" ? realFillPrice * (1 + takeProfitPct) : realFillPrice * (1 - takeProfitPct);
+        // 2026-12-29: o banco grava o stop/alvo que a corretora tem de fato; o recalculo so vale se ela nao informar.
+        if (liveResult.brokerStopLoss) stopLoss = liveResult.brokerStopLoss;
+        if (liveResult.brokerTakeProfit) takeProfit = liveResult.brokerTakeProfit;
         brokerPositionId = liveResult.brokerPositionId;
       }
       const regimeAtEntry = lastQuoteSnapshotBySymbol.get(symbol);
@@ -3770,6 +3773,11 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           ...deskSnapshot,
         },
       });
+      if (!tradeId && brokerPositionId) {
+        requestOrphanWatch(session.userId);
+        console.error(`[tools] ordem real ${brokerPositionId} (${symbol}) executada mas o banco falhou; o vigia vai registrar.`);
+        return { error: `ORDEM REAL EXECUTADA em ${symbol} (stop na corretora), mas o registro falhou. O motor registra sozinho em ate 2 min. NAO abra de novo.` };
+      }
       if (!tradeId) return { error: "Falha ao gravar a posicao (ver log do processo)." };
       // Aprendizado continuo: liga a decisao da mesa ao trade que ela abriu (sem esperar o banco).
       if (deskDecisionId) void linkDeskDecisionToTrade(deskDecisionId, tradeId);

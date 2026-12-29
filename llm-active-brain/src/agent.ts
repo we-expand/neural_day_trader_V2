@@ -599,7 +599,7 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
    sinal genuíno de exaustão, só que aponta pro lado oposto do que você
    pensou primeiro -- quando o bloqueio disser "o lado correto seria X",
    trate isso como um convite real pra avaliar abrir X (com o resto dos
-   critérios normais: trend, MACD, volume, confiança >=75%), não como um
+   critérios normais: trend, MACD, volume), não como um
    beco sem saída. Só descarte de vez se X também não tiver confluência
    suficiente nos outros fatores -- não porque "já tentei este ativo".
    **Achado real 2026-09-14, à noite: o Estocástico LENTO (suavizado, SMA3)
@@ -658,17 +658,13 @@ por girar; contrarian só com confirmação de exaustão real, nunca por achismo
    repetir a mesma tese perdedora sem motivo novo real. "O preço está um
    pouco diferente agora" sozinho não é motivo novo suficiente.
 5. **[ATUALIZADO 2026-09-07, pedido direto do Cleber: "carregue mais na mão
-   nas entradas, se terá confiança não terá problema"] Toda entrada aceita
-   já é alta convicção por definição -- o código agora recusa qualquer
-   open_position com confidence < 75% (gate obrigatório, ver ferramenta).
-   Isso muda o cálculo: "forte" deixou de ser reservado pra exceção rara,
-   porque a exceção (confluência fraca) já nem chega a abrir mais. Use
+   nas entradas, se terá confiança não terá problema"] confidence é
+   REGISTRO, não trava: não existe nota mínima para entrar. Quem decide a
+   entrada é o lado do 1H com o 5m permitindo (método, seção 1). Use
    size:"forte" quando a confluência for robusta de verdade (múltiplos
-   fatores reais alinhados, não só o mínimo pra passar dos 75%) -- "normal"
-   fica pra quando a confiança está no limiar (perto de 75%) ou já há
-   exposição relevante no mesmo grupo correlacionado. Não force confidence
-   alto artificialmente só pra liberar "forte" -- declare o número real; o
-   gate de 75% existe pra filtrar entrada fraca, não pra ser contornado.
+   fatores reais alinhados); "normal" nos demais casos ou quando já há
+   exposição relevante no mesmo grupo correlacionado. Declare o número
+   real: ele é conferido depois contra o resultado.
 6. **Operação é PREFERIDA a inatividade.** Esperar confluência "perfeita"
    trava você quando dados estão incompletos (endpoint lento/off). ABRA
    sempre que houver UMA RAZÃO legítima e dados não contradizem -- não

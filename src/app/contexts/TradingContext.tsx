@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
-import React, { createContext, useContext, ReactNode, useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { createContext, useContext, ReactNode, useState, useCallback, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { useApexLogic, TradeVisual, PendingOrderVisual, PortfolioState, AIConfig, HouseStats, EquityPoint } from '../hooks/useApexLogic';
 import { useStrategies } from '../hooks/useStrategies';
@@ -435,7 +435,8 @@ export const ApexTradingProvider = ({ children }: { children: ReactNode }) => {
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [isLiveStatusKnown, setIsLiveStatusKnown] = useState(false);
   // 2026-12-17: com a conta real conectada, o BTCUSD vem do broker (mesmo preço do MetaTrader).
-  useEffect(() => { setPreferBrokerPrices(isLiveConnected); }, [isLiveConnected]);
+  // useLayoutEffect: precisa valer ANTES do efeito do gráfico, que recarrega as velas quando a conta real conecta.
+  useLayoutEffect(() => { setPreferBrokerPrices(isLiveConnected); }, [isLiveConnected]);
   const [liveAccountEquity, setLiveAccountEquity] = useState<number | null>(null);
   const [liveAccountBalance, setLiveAccountBalance] = useState<number | null>(null);
   const [livePendingOrders, setLivePendingOrders] = useState<any[]>([]);
