@@ -3317,19 +3317,25 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       }
       // 🔴 2026-11-11 (Cleber: "perder pouco, ganhar muito"): TETO DURO de perda no stop, em US$, DEPOIS do piso (o piso de
       // lote tinha empurrado BTC p/ 0,03 e o stop foi a US$ 15,88). Reduz o lote p/ caber (minimo 0,01). 0 = desligado.
-      if (config.mt5HardRiskUsd > 0 && actualRiskUsd > config.mt5HardRiskUsd) {
+      // 2026-12-29 (Cleber: conforme a conta cresce, a IA tem que ganhar condição de operar mais ativos sozinha):
+      // teto = MAIOR entre o piso em US$ (MT5_HARD_RISK_USD) e a fração do capital-base (MT5_HARD_RISK_PCT).
+      // Sem MT5_HARD_RISK_PCT, vale só o piso em US$, como antes.
+      const riskCapUsd = config.mt5HardRiskPct > 0
+        ? Math.max(config.mt5HardRiskUsd, config.mt5HardRiskPct * accountBalance)
+        : config.mt5HardRiskUsd;
+      if (riskCapUsd > 0 && actualRiskUsd > riskCapUsd) {
         // 2026-12-18 (Cleber, vale no DEMO e no real): teto de perda por operação. Se nem o lote mínimo cabe, não entra
         // (antes o lote mínimo passava por cima do teto: XAGUSD de 18/12 abriu arriscando US$ 15).
         const minLotRiskUsd = MIN_LOTS * lotSizeOf(symbol, quote.price) * quote.price * stopPct;
-        if (minLotRiskUsd > config.mt5HardRiskUsd) {
-          console.log(`[TETO-PERDA] ${symbol} ${side} recusado: lote minimo arrisca US$ ${minLotRiskUsd.toFixed(2)} > teto US$ ${config.mt5HardRiskUsd}`);
+        if (minLotRiskUsd > riskCapUsd) {
+          console.log(`[TETO-PERDA] ${symbol} ${side} recusado: lote minimo arrisca US$ ${minLotRiskUsd.toFixed(2)} > teto US$ ${riskCapUsd.toFixed(2)}`);
           return {
             error:
               `${symbol} ${side}: com este stop (${(stopPct * 100).toFixed(3)}%) ate o lote minimo arrisca US$ ${minLotRiskUsd.toFixed(2)}, ` +
-              `acima do teto de perda por operacao (US$ ${config.mt5HardRiskUsd}). Posicao NAO aberta. Procure stop mais curto ou outro ativo.`,
+              `acima do teto de perda por operacao (US$ ${riskCapUsd.toFixed(2)}). Posicao NAO aberta. Procure stop mais curto ou outro ativo.`,
           };
         }
-        const cappedLots = Math.max(MIN_LOTS, Math.floor(config.mt5HardRiskUsd / stopPct / (lotSizeOf(symbol, quote.price) * quote.price) / MIN_LOTS) * MIN_LOTS);
+        const cappedLots = Math.max(MIN_LOTS, Math.floor(riskCapUsd / stopPct / (lotSizeOf(symbol, quote.price) * quote.price) / MIN_LOTS) * MIN_LOTS);
         if (cappedLots < lots) {
           lots = Math.round(cappedLots / MIN_LOTS) * MIN_LOTS;
           amountUsd = lots * lotSizeOf(symbol, quote.price) * quote.price;
