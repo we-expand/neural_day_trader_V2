@@ -3159,7 +3159,12 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
       // capital alocado no Setup continua limitando por cima (linha abaixo). Sem leitura do saldo real: recusa.
       if (liveExecActive) {
         const liveAcc = await getLiveAccountInfo(session.userId);
-        const liveBase = liveAcc ? Math.min(Number(liveAcc.equity) || 0, Number(liveAcc.balance) || 0) : 0;
+        // 2026-12-29 (Cleber: posições manuais correm em paralelo, a IA não pode sentir o P&L delas): a base usa o
+        // SALDO realizado da corretora, nunca o patrimônio (equity), porque o equity inclui o flutuante das posições
+        // abertas à mão. Se o Setup tiver "Capital para IA" definido, a base é esse valor, limitado ao saldo.
+        const liveBalance = liveAcc ? Number(liveAcc.balance) || 0 : 0;
+        const allocatedLive = session.userConfig?.allocatedCapitalUsd;
+        const liveBase = allocatedLive != null ? Math.min(Number(allocatedLive) || 0, liveBalance) : liveBalance;
         if (!(liveBase > 0)) {
           return { error: "Execucao real ativa mas o saldo real da corretora nao foi lido -- tamanho da posicao nao calculado, posicao NAO aberta." };
         }
