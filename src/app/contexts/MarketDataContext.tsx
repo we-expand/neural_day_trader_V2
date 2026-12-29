@@ -381,7 +381,7 @@ export const MarketDataProvider = ({ children }: { children: ReactNode }) => {
       if (isMounted) {
         refreshPrices();
       }
-    }, 5000); // A cada 5 segundos
+    }, 20000); // 🔴 2026-12-29: 5s -> 20s (reduzir polling da cota MetaAPI dedicada, HTTP 429)
 
     // 🧹 CLEANUP: Prevenir memory leaks e IframeMessageAbortError
     return () => {

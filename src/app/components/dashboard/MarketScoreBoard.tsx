@@ -614,7 +614,9 @@ export const MarketScoreBoard = ({ onNavigate }: { onNavigate?: (view: string) =
     // é só um MÁXIMO de espera — na prática atualiza assim que a resposta
     // anterior chega, nunca mais rápido que a rede real permite, nunca dois
     // fetches do mesmo símbolo em voo ao mesmo tempo.
-    const updateInterval = 2000;
+    // 🔴 2026-12-29 (Cleber: "reduzir o polling"): 2s -> 10s. A cota da conta MetaAPI dedicada
+    // estourou (HTTP 429 em todos os símbolos); este timer era um dos maiores consumidores.
+    const updateInterval = 10000;
 
     console.log(`[MarketScoreBoard] ⚡ Intervalo de atualização: ${updateInterval}ms (máximo — adapta à latência real)`);
 

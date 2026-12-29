@@ -101,7 +101,7 @@ export function useMT5Prices(symbols: string[], enabled = true) {
   // 🔥 symbolsKey garante que reiniciamos o interval quando os símbolos realmente mudam
   useEffect(() => {
     fetchPrices();
-    const interval = setInterval(fetchPrices, 10000); // 10s
+    const interval = setInterval(fetchPrices, 30000); // 🔴 2026-12-29: 10s -> 30s (cota MetaAPI dedicada, HTTP 429)
     return () => clearInterval(interval);
   }, [fetchPrices, symbolsKey]);
 

@@ -220,7 +220,7 @@ export function VIXWidgetEnhanced() {
 
     tick(); // Primeira busca imediata
 
-    const refreshInterval = setInterval(tick, 5000);
+    const refreshInterval = setInterval(tick, 30000); // 🔴 2026-12-29: 5s -> 30s (cota MetaAPI dedicada, HTTP 429)
 
     return () => clearInterval(refreshInterval);
   }, []);
