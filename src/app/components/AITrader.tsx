@@ -461,7 +461,7 @@ export function AITrader({ compact = false, onNavigate, onCreateCustomStrategy }
         <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-fuchsia-600 flex items-center justify-center shrink-0 shadow-lg shadow-purple-500/20">
           <Brain className="w-6 h-6 text-white" />
         </div>
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-[280px]">
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white uppercase flex items-center gap-3">
             AI Trader
           </h1>
