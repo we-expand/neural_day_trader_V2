@@ -21,7 +21,14 @@ import { planExpansion } from "./expansionPlan.js";
 import { checkExpansionEntry } from "./expansionReentry.js";
 import type { FibCorridor } from "./fibCorridor.js";
 import { isLiveExecutionActive, isUserBrokerConnected, executeLiveMarketOrder, executeLiveClose, getLiveAccountInfo, tripLiveCircuitBreaker } from "./liveExecution.js";
-import { isTradeDisabledError, markSymbolTradeDisabled, symbolTradeDisabledRemainingMs } from "./symbolTradeCooldown.js";
+import {
+  autotradingBlockedRemainingMs,
+  isAutotradingBlockedError,
+  isTradeDisabledError,
+  markAutotradingBlocked,
+  markSymbolTradeDisabled,
+  symbolTradeDisabledRemainingMs,
+} from "./symbolTradeCooldown.js";
 import { playPositionOpenSound } from "./positionSound.js";
 import { ensureFreshNews, lastNewsReadAgeMs } from "./news.js";
 import { isExternalManualPosition } from "./neuralBridge.js";
@@ -1180,6 +1187,15 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
     }
 
     case "open_position": {
+      // 2026-12-29: conta bloqueada para ordem automatica pela corretora (10026) -- nenhum ativo passa.
+      // Responde antes de buscar noticias/cotacao, para nao gastar ~90 s por tentativa.
+      const blockedLeftMs = autotradingBlockedRemainingMs(session.userId);
+      if (blockedLeftMs > 0 && (await isLiveExecutionActive(session.userId))) {
+        return {
+          error: `A CORRETORA bloqueou ordens automaticas nesta conta (TRADE_RETCODE_SERVER_DISABLES_AT). Vale para TODOS os ativos: nao tente outro. ` +
+            `Novo teste em ${Math.ceil(blockedLeftMs / 60_000)} min. Posicao NAO aberta. Encerre o ciclo com stop().`,
+        };
+      }
       // 2026-12-17 (noite): se a leitura passou de 15 min (ciclo longo), busca AGORA antes de recusar.
       // Continua recusando só se nenhuma fonte real responder (nunca fabrica manchete nem briefing).
       const newsOk = await ensureFreshNews(NEWS_REQUIRED_MAX_AGE_MS);
@@ -3681,7 +3697,10 @@ export async function executeTool(name: string, input: Record<string, unknown>, 
           comment: `NDT LLM Brain ${side}`,
         });
         if (!liveResult.success || !liveResult.fillPrice || !liveResult.brokerPositionId) {
-          if (isTradeDisabledError(liveResult.error)) {
+          if (isAutotradingBlockedError(liveResult.error)) {
+            markAutotradingBlocked(session.userId);
+            console.error(`[CORRETORA-BLOQUEOU] ordem automatica recusada pelo servidor (10026) em ${symbol} ${side}. Conta em pausa; testa de novo sozinho.`);
+          } else if (isTradeDisabledError(liveResult.error)) {
             markSymbolTradeDisabled(symbol);
           }
           return { error: `Execucao real falhou: ${liveResult.error ?? "erro desconhecido"}. Posicao NAO aberta.` };

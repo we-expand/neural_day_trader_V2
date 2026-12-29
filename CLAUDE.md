@@ -15,6 +15,8 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-29] IA não abre no real porque a INFINOX bloqueia ordem automática na conta (10026, provado 12:44 BRT); não é trava nossa. Falta a corretora liberar e autorizar por escrito. Motor no real com NVIDIA, método resumido e pausa de 60 min no bloqueio; commit pendente.** Detalhe: [SESSAO_2026-12-29_BLOQUEIO_10026_INFINOX_E_NVIDIA_NO_REAL.md](SESSAO_2026-12-29_BLOQUEIO_10026_INFINOX_E_NVIDIA_NO_REAL.md).
+
 **[2026-12-19] IA ~22h sem entradas: um timeout de 15s numa leitura desarmava a execução real até reiniciar; leituras não desarmam mais, ordens continuam desarmando (`61de5f5b3`, motor reiniciado 19:03). Testado só com corretora simulada; falta observar no real.** Detalhe: [SESSAO_2026-12-19_DISJUNTOR_DA_CONTA_REAL_E_IA_SEM_ENTRADAS.md](SESSAO_2026-12-19_DISJUNTOR_DA_CONTA_REAL_E_IA_SEM_ENTRADAS.md).
 
 **[2026-12-19] Régua do dia anterior (máxima/meio/mínima de ontem) agora é orientação no método (seção 14) e veto de `open_position` só no fim de semana, para testar (`MT5_WEEKEND_DAY_RANGE_VETO=false` desliga). Motor reiniciado pelo Cleber no fim da tarde de 19/12, primeiro ciclo recusado pelo R:R, veto ainda não disparou. Commit pendente; dia UTC ou Brasília e faixa de 20% de "colado" a definir.** Detalhe: [SESSAO_2026-12-19_REGUA_DIA_ANTERIOR_VETO_FIM_DE_SEMANA.md](SESSAO_2026-12-19_REGUA_DIA_ANTERIOR_VETO_FIM_DE_SEMANA.md).
