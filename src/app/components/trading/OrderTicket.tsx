@@ -890,7 +890,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
   if (!expanded) {
     return (
       <div
-        className="inline-flex flex-col bg-black/90 backdrop-blur-sm border border-white/10 rounded-lg overflow-hidden shadow-2xl select-none"
+        className="flex w-[264px] flex-col bg-black/90 backdrop-blur-sm border border-white/10 rounded-lg overflow-hidden shadow-2xl select-none"
         data-testid="order-ticket-compact"
       >
         {openSummary}
@@ -942,7 +942,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             type="button"
             disabled={submitting !== null}
             onClick={() => executeOrder('SELL')}
-            className="flex flex-col items-center justify-center gap-0.5 px-4 py-2.5 bg-red-600/90 hover:bg-red-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed border-r border-black/30"
+            className="flex flex-col items-center justify-center gap-0.5 px-2 py-2.5 bg-red-600/90 hover:bg-red-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed border-r border-black/30"
           >
             <span className="text-[9px] font-bold text-red-100 tracking-widest">SELL</span>
             {submitting === 'SELL' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className={dock ? "text-sm font-medium font-mono text-white leading-none" : "text-lg font-black font-mono text-white leading-none"}>{sidePrice('SELL')}</span>}
@@ -951,7 +951,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
             type="button"
             disabled={submitting !== null}
             onClick={() => executeOrder('BUY')}
-            className="flex flex-col items-center justify-center gap-0.5 px-4 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex flex-col items-center justify-center gap-0.5 px-2 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <span className="text-[9px] font-bold text-emerald-100 tracking-widest">BUY</span>
             {submitting === 'BUY' ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <span className={dock ? "text-sm font-medium font-mono text-white leading-none" : "text-lg font-black font-mono text-white leading-none"}>{sidePrice('BUY')}</span>}
@@ -973,8 +973,8 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
           // (amountUsd = volume * lotSize * preço).
           const lots = asset ? pos.amount / (asset.lotSize * pos.price) : null;
           return (
-            <div key={pos.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t border-white/5 bg-white/[0.02]">
-              <div className="flex items-center gap-1.5">
+            <div key={pos.id} className="flex flex-col gap-1 px-2.5 py-1.5 border-t border-white/5 bg-white/[0.02]">
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className={`text-[9px] font-bold ${pos.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {pos.side === 'LONG' ? 'COMPRA' : 'VENDA'}
                 </span>
@@ -982,9 +982,9 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
                 {lots != null && (
                   <span className="text-[9px] text-slate-500 font-mono">· {lots.toFixed(2)} lote(s)</span>
                 )}
-                <AnimatedPnl value={pnl} className={`text-[10px] font-mono font-bold ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} />
+                <AnimatedPnl value={pnl} className={`text-[10px] ml-auto font-mono font-bold ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`} />
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center justify-end gap-1">
                 {renderStopControl(pos)}
                 {renderTargetControl(pos)}
                 <button
