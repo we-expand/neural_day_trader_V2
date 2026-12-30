@@ -15,6 +15,8 @@
 
 ## ▶ COMECE AQUI
 
+**[2026-12-29] Boleta ampliada do gráfico mais estreita no desktop (472→388 px), mesmas informações (`c7587d6aa`, no `dev`); falta conferir na tela.** Detalhe: [SESSAO_2026-12-29_BOLETA_AMPLIADA_MAIS_ESTREITA.md](SESSAO_2026-12-29_BOLETA_AMPLIADA_MAIS_ESTREITA.md).
+
 **[2026-12-29] IA não abre no real porque a INFINOX bloqueia ordem automática na conta (10026, provado 12:44 BRT); não é trava nossa. Falta a corretora liberar e autorizar por escrito. Motor no real com NVIDIA, método resumido e pausa de 60 min no bloqueio. Velas e preço do BTCUSD agora da mesma corretora (`aa386ef8c`), falta conferir na tela; não mexer na conta MetaAPI com posição aberta (caiu 13:19).** Detalhe: [SESSAO_2026-12-29_BLOQUEIO_10026_INFINOX_E_NVIDIA_NO_REAL.md](SESSAO_2026-12-29_BLOQUEIO_10026_INFINOX_E_NVIDIA_NO_REAL.md).
 
 **[2026-12-19] IA ~22h sem entradas: um timeout de 15s numa leitura desarmava a execução real até reiniciar; leituras não desarmam mais, ordens continuam desarmando (`61de5f5b3`, motor reiniciado 19:03). Testado só com corretora simulada; falta observar no real.** Detalhe: [SESSAO_2026-12-19_DISJUNTOR_DA_CONTA_REAL_E_IA_SEM_ENTRADAS.md](SESSAO_2026-12-19_DISJUNTOR_DA_CONTA_REAL_E_IA_SEM_ENTRADAS.md).
