@@ -1012,33 +1012,43 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
     STOP_LIMIT: { sell: 'Vender Stop Limit', buy: 'Comprar Stop Limit' },
   };
 
+  // Desktop mais estreito e leve; o celular (dock) mantém as medidas de toque.
+  const gap = dock ? 'mb-3' : 'mb-2';
+  const fieldLabel = `${dock ? 'text-[10px] tracking-widest font-bold' : 'text-[9px] tracking-wider font-semibold'} text-slate-400 uppercase`;
+  const fieldInput = `w-full ${dock ? 'h-8' : 'h-7'} rounded-md border border-white/10 bg-black/40 px-2 text-xs text-white outline-none placeholder:text-slate-600 focus:ring-2 focus:ring-white/20`;
+  const stepperButton = `${dock ? 'w-9 h-9' : 'w-7 h-7'} flex items-center justify-center rounded-md bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10`;
+  const box = `bg-black/30 rounded-lg ${dock ? 'p-3' : 'px-2.5 py-2'} border border-white/5 ${gap} relative z-10`;
+  const infoLabel = `text-[10px] text-slate-400 ${dock ? 'font-mono' : ''}`;
+  const infoValue = `${dock ? 'text-xs font-bold' : 'text-[11px] font-semibold'} font-mono`;
+  const sendButton = `${dock ? 'h-11 font-black tracking-wide text-xs shadow-lg' : 'h-9 font-bold text-[11px] leading-tight'} rounded-lg flex items-center justify-center gap-2 text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none transition-all px-1`;
+
   return (
-    <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : 'rounded-xl overflow-hidden shadow-2xl border-2 border-white/10'} data-testid="order-ticket-expanded">
+    <div ref={ticketRef} className={dock ? 'fixed inset-x-0 bottom-0 z-[230] max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-black shadow-2xl' : 'rounded-xl overflow-hidden shadow-2xl border border-white/10'} data-testid="order-ticket-expanded">
       {openSummary}
       {executionMode === 'LIVE' && <BrokerLinkBadge />}
       <div className={`flex bg-gradient-to-br from-neutral-950 to-black ${dock ? 'flex-col' : ''}`}>
       {/* Navegação de tipo de ordem — mesmo padrão da lista lateral do MT5 */}
-      <div className={dock ? 'grid grid-cols-2 border-b border-white/10 bg-black/40' : 'w-[168px] border-r border-white/10 bg-black/40 py-2 shrink-0'}>
+      <div className={dock ? 'grid grid-cols-2 border-b border-white/10 bg-black/40' : 'w-[146px] border-r border-white/10 bg-black/40 py-1.5 shrink-0'}>
         {ORDER_TYPE_TABS.map(({ type, label, icon: Icon }) => (
           <button
             key={type}
             type="button"
             onClick={() => setOrderType(type)}
-            className={`w-full flex items-center gap-2 px-3 py-2 text-left text-[11px] font-semibold transition-colors ${
+            className={`w-full flex items-center text-left transition-colors ${dock ? 'gap-2 px-3 py-2 text-[11px] font-semibold' : 'gap-1.5 px-2 py-1.5 text-[10px] font-medium whitespace-nowrap'} ${
               orderType === type ? 'bg-white/10 text-white border-l-2 border-emerald-500' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200 border-l-2 border-transparent'
             }`}
           >
-            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <Icon className={`${dock ? 'w-3.5 h-3.5' : 'w-3 h-3'} shrink-0`} />
             {label}
           </button>
         ))}
       </div>
 
       {/* Ficha */}
-      <div className={`${dock ? 'p-2.5' : 'p-4'} relative ${dock ? 'w-full pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'w-[300px]'}`}>
-        <div className="flex items-center justify-between mb-3 relative z-10">
+      <div className={`${dock ? 'p-2.5' : 'p-3'} relative ${dock ? 'w-full pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'w-[240px]'}`}>
+        <div className={`flex items-center justify-between ${gap} relative z-10`}>
           <div>
-            <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">{ORDER_TYPE_TABS.find(t => t.type === orderType)?.label}</p>
+            <p className={fieldLabel}>{ORDER_TYPE_TABS.find(t => t.type === orderType)?.label}</p>
             <p className="text-sm font-black text-white tracking-tight">{symbol}</p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -1051,21 +1061,21 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
           </div>
         </div>
 
-        <div className="bg-black/30 rounded-lg p-3 border border-white/5 mb-3 relative z-10 flex items-center justify-between">
-          <span className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">Referência</span>
+        <div className={`${box} flex items-center justify-between`}>
+          <span className={fieldLabel}>Referência</span>
           <div className="flex items-center gap-1.5">
             <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-lg font-black font-mono tracking-tight text-white">{priceLabel}</span>
+            <span className={`${dock ? 'text-lg font-black' : 'text-sm font-semibold'} font-mono tracking-tight text-white`}>{priceLabel}</span>
           </div>
         </div>
 
-        <div className="mb-3 relative z-10">
+        <div className={`${gap} relative z-10`}>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">Volume</label>
+            <label className={fieldLabel}>Volume</label>
             {asset && <span className="text-[10px] text-slate-500 font-mono">mín. {asset.minLot} · máx. {asset.maxLot}</span>}
           </div>
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => adjustVolume(-step)} className="w-9 h-9 flex items-center justify-center rounded-md bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10">
+            <button type="button" onClick={() => adjustVolume(-step)} className={stepperButton}>
               <ChevronDown className="w-4 h-4" />
             </button>
             <input
@@ -1073,83 +1083,83 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
               inputMode="decimal"
               value={volume}
               onChange={(e) => setVolume(Number(e.target.value.replace(',', '.')) || 0)}
-              className={`flex-1 h-9 rounded-md border bg-black/40 px-3 text-sm font-mono text-white text-center outline-none focus:ring-2 ${volumeValid ? 'border-white/10 focus:ring-white/20' : 'border-red-500/60 focus:ring-red-500/30'}`}
+              className={`flex-1 min-w-0 ${dock ? 'h-9 px-3 text-sm' : 'h-7 px-2 text-xs'} rounded-md border bg-black/40 font-mono text-white text-center outline-none focus:ring-2 ${volumeValid ? 'border-white/10 focus:ring-white/20' : 'border-red-500/60 focus:ring-red-500/30'}`}
             />
-            <button type="button" onClick={() => adjustVolume(step)} className="w-9 h-9 flex items-center justify-center rounded-md bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10">
+            <button type="button" onClick={() => adjustVolume(step)} className={stepperButton}>
               <ChevronUp className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {(isPending || isStopLimit) && (
-          <div className="grid grid-cols-2 gap-2 mb-3 relative z-10">
+          <div className={`grid grid-cols-2 gap-2 ${gap} relative z-10`}>
             <div>
-              <label className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-1 block">Preço {isPending ? `(${orderType === 'LIMIT' ? 'limit' : 'stop'})` : '(stop)'}</label>
+              <label className={`${fieldLabel} mb-1 block`}>Preço {isPending ? `(${orderType === 'LIMIT' ? 'limit' : 'stop'})` : '(stop)'}</label>
               <input
                 type="text"
                 inputMode="decimal"
                 value={triggerPrice}
                 onChange={(e) => setTriggerPrice(e.target.value)}
                 placeholder={priceLabel}
-                className="w-full h-8 rounded-md border border-white/10 bg-black/40 px-2 text-xs font-mono text-white outline-none placeholder:text-slate-600 focus:ring-2 focus:ring-white/20"
+                className={`${fieldInput} font-mono`}
               />
             </div>
             {isStopLimit && (
               <div>
-                <label className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-1 block">Preço limite</label>
+                <label className={`${fieldLabel} mb-1 block`}>Preço limite</label>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={stopLimitPrice}
                   onChange={(e) => setStopLimitPrice(e.target.value)}
                   placeholder={priceLabel}
-                  className="w-full h-8 rounded-md border border-white/10 bg-black/40 px-2 text-xs font-mono text-white outline-none placeholder:text-slate-600 focus:ring-2 focus:ring-white/20"
+                  className={`${fieldInput} font-mono`}
                 />
               </div>
             )}
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2 mb-3 relative z-10">
+        <div className={`grid grid-cols-2 gap-2 ${gap} relative z-10`}>
           <div>
-            <label className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-1 block">Perda máxima</label>
-            <input type="text" inputMode="decimal" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} className="w-full h-8 rounded-md border border-white/10 bg-black/40 px-2 text-xs font-mono text-white outline-none focus:ring-2 focus:ring-white/20" />
+            <label className={`${fieldLabel} mb-1 block`}>Perda máxima</label>
+            <input type="text" inputMode="decimal" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} className={`${fieldInput} font-mono`} />
           </div>
           <div>
-            <label className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-1 block">Lucro máximo</label>
-            <input type="text" inputMode="decimal" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} className="w-full h-8 rounded-md border border-white/10 bg-black/40 px-2 text-xs font-mono text-white outline-none focus:ring-2 focus:ring-white/20" />
+            <label className={`${fieldLabel} mb-1 block`}>Lucro máximo</label>
+            <input type="text" inputMode="decimal" value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} className={`${fieldInput} font-mono`} />
           </div>
         </div>
 
-        <div className="mb-3 relative z-10">
-          <label className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-1 block">Comentário</label>
-          <input type="text" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="opcional" className="w-full h-8 rounded-md border border-white/10 bg-black/40 px-2 text-xs text-white outline-none placeholder:text-slate-600 focus:ring-2 focus:ring-white/20" />
+        <div className={`${gap} relative z-10`}>
+          <label className={`${fieldLabel} mb-1 block`}>Comentário</label>
+          <input type="text" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="opcional" className={fieldInput} />
         </div>
 
-        <div className="bg-black/30 rounded-lg p-3 border border-white/5 mb-3 relative z-10 space-y-1.5">
+        <div className={`${box} ${dock ? 'space-y-1.5' : 'space-y-1'}`}>
           <div className="flex justify-between items-center">
-            <span className="text-[10px] text-slate-400 font-mono">Risco (perda máx.)</span>
-            <span className={`text-xs font-bold font-mono ${riskUsd != null ? 'text-red-400' : 'text-slate-600'}`}>{riskUsd != null ? `$${riskUsd.toFixed(2)} (${riskPercent?.toFixed(1)}%)` : '—'}</span>
+            <span className={infoLabel}>Risco (perda máx.)</span>
+            <span className={`${infoValue} ${riskUsd != null ? 'text-red-400' : 'text-slate-600'}`}>{riskUsd != null ? `$${riskUsd.toFixed(2)} (${riskPercent?.toFixed(1)}%)` : '—'}</span>
           </div>
           <div className="flex justify-between items-center">
-            <span className="text-[10px] text-slate-400 font-mono">Retorno (lucro máx.)</span>
-            <span className={`text-xs font-bold font-mono ${rewardUsd != null ? 'text-emerald-400' : 'text-slate-600'}`}>{rewardUsd != null ? `$${rewardUsd.toFixed(2)}` : '—'}</span>
+            <span className={infoLabel}>Retorno (lucro máx.)</span>
+            <span className={`${infoValue} ${rewardUsd != null ? 'text-emerald-400' : 'text-slate-600'}`}>{rewardUsd != null ? `$${rewardUsd.toFixed(2)}` : '—'}</span>
           </div>
           <div className="h-px bg-white/5 my-1" />
           <div className="flex justify-between items-center">
-            <span className="text-[10px] text-slate-400 font-mono">Margem estimada</span>
-            <span className="text-xs font-bold font-mono text-slate-300">{marginEstimate != null ? `$${marginEstimate.toFixed(2)}` : '—'}</span>
+            <span className={infoLabel}>Margem estimada</span>
+            <span className={`${infoValue} text-slate-300`}>{marginEstimate != null ? `$${marginEstimate.toFixed(2)}` : '—'}</span>
           </div>
         </div>
 
         {symbolPositions.length > 0 && (
-          <div className="mb-3 space-y-1.5 relative z-10">
+          <div className={`${gap} space-y-1.5 relative z-10`}>
             {symbolPositions.map((pos) => {
               const pnl = pos.currentProfit ?? 0;
               const lots = asset ? pos.amount / (asset.lotSize * pos.price) : null;
               return (
-                <div key={pos.id} className="flex items-center justify-between gap-2 bg-black/30 rounded-lg p-2.5 border border-white/5">
-                  <div className="flex items-center gap-2">
+                <div key={pos.id} className={`flex flex-wrap items-center justify-between gap-2 bg-black/30 rounded-lg ${dock ? 'p-2.5' : 'p-2'} border border-white/5`}>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${pos.side === 'LONG' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
                       {pos.side === 'LONG' ? 'COMPRA' : 'VENDA'}
                     </span>
@@ -1163,7 +1173,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
                     type="button"
                     onClick={() => handleClosePosition(pos.id, pos.brokerPositionId)}
                     disabled={(currentPrice == null && !pos.brokerPositionId) || closingTradeId === pos.id}
-                    className="text-[10px] font-bold px-2.5 py-1.5 rounded-md bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className={`text-[10px] ${dock ? 'font-bold px-2.5 py-1.5' : 'font-semibold px-2 py-1'} rounded-md bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors`}
                   >
                     {closingTradeId === pos.id ? 'Fechando...' : 'Fechar posição'}
                   </button>
@@ -1174,7 +1184,7 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
         )}
 
         {symbolPendingOrders.length > 0 && (
-          <div className="mb-3 space-y-1.5 relative z-10">
+          <div className={`${gap} space-y-1.5 relative z-10`}>
             {symbolPendingOrders.map((order) => {
               const isEditing = editingPendingId === order.id;
               if (isEditing) {
@@ -1204,16 +1214,16 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
                         <input type="text" inputMode="decimal" value={editTakeProfit} onChange={(e) => setEditTakeProfit(e.target.value)} placeholder="—" className="w-full h-7 rounded border border-white/10 bg-black/40 px-2 text-[11px] font-mono text-white outline-none placeholder:text-slate-600 focus:ring-2 focus:ring-white/20" />
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button type="button" onClick={() => saveEditPendingOrder(order.id)} className="flex-1 h-7 rounded-md bg-emerald-600 hover:bg-emerald-500 text-[10px] font-bold text-white transition-colors">Salvar</button>
-                      <button type="button" onClick={cancelEditPendingOrder} className="flex-1 h-7 rounded-md bg-white/5 border border-white/10 hover:bg-white/10 text-[10px] font-bold text-slate-300 transition-colors">Cancelar edição</button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button type="button" onClick={() => saveEditPendingOrder(order.id)} className="flex-auto whitespace-nowrap px-2 h-7 rounded-md bg-emerald-600 hover:bg-emerald-500 text-[10px] font-bold text-white transition-colors">Salvar</button>
+                      <button type="button" onClick={cancelEditPendingOrder} className="flex-auto whitespace-nowrap px-2 h-7 rounded-md bg-white/5 border border-white/10 hover:bg-white/10 text-[10px] font-bold text-slate-300 transition-colors">Cancelar edição</button>
                       <button type="button" onClick={() => handleCancelPendingOrder(order.id)} className="h-7 px-2 rounded-md bg-rose-600/20 border border-rose-500/30 hover:bg-rose-600/30 text-[10px] font-bold text-rose-300 transition-colors">Fechar ordem</button>
                     </div>
                   </div>
                 );
               }
               return (
-                <div key={order.id} className="flex items-center justify-between gap-2 bg-black/30 rounded-lg p-2.5 border border-white/5">
+                <div key={order.id} className={`flex flex-wrap items-center justify-between gap-2 bg-black/30 rounded-lg ${dock ? 'p-2.5' : 'p-2'} border border-white/5`}>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${order.side === 'LONG' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
                       {order.orderType} {order.side === 'LONG' ? 'COMPRA' : 'VENDA'}
@@ -1232,14 +1242,14 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
                     <button
                       type="button"
                       onClick={() => startEditPendingOrder(order)}
-                      className="text-[10px] font-bold px-2.5 py-1.5 rounded-md bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+                      className={`text-[10px] ${dock ? 'font-bold px-2.5 py-1.5' : 'font-semibold px-2 py-1'} rounded-md bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white transition-colors`}
                     >
                       Editar
                     </button>
                     <button
                       type="button"
                       onClick={() => handleCancelPendingOrder(order.id)}
-                      className="text-[10px] font-bold px-2.5 py-1.5 rounded-md bg-rose-600/20 border border-rose-500/30 text-rose-300 hover:bg-rose-600/30 transition-colors"
+                      className={`text-[10px] ${dock ? 'font-bold px-2.5 py-1.5' : 'font-semibold px-2 py-1'} rounded-md bg-rose-600/20 border border-rose-500/30 text-rose-300 hover:bg-rose-600/30 transition-colors`}
                     >
                       Fechar ordem
                     </button>
@@ -1251,35 +1261,35 @@ export function OrderTicket({ symbol, currentPrice, variant = 'floating', onColl
         )}
 
         {!volumeValid && (
-          <div className="mb-3 flex items-start gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 relative z-10">
+          <div className={`${gap} flex items-start gap-2 ${dock ? 'text-xs p-2.5' : 'text-[11px] p-2'} text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg relative z-10`}>
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{blockedReason}</span>
           </div>
         )}
         {demoStopLimitUnsupported && (
-          <div className="mb-3 flex items-start gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 relative z-10">
+          <div className={`${gap} flex items-start gap-2 ${dock ? 'text-xs p-2.5' : 'text-[11px] p-2'} text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg relative z-10`}>
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>Stop Limit não existe em modo DEMO (exigiria simular preço de execução sem dado real de profundidade). Disponível só em LIVE, onde a corretora resolve de verdade.</span>
           </div>
         )}
         {brokerBlocked && (
-          <div className="mb-3 flex items-start gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 relative z-10">
+          <div className={`${gap} flex items-start gap-2 ${dock ? 'text-xs p-2.5' : 'text-[11px] p-2'} text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg relative z-10`}>
             <Link2Off className="w-4 h-4 shrink-0 mt-0.5" />
             <span>Verificando conexão com a corretora… a ordem libera assim que soubermos se é LIVE ou DEMO.</span>
           </div>
         )}
         {executionMode === 'LIVE' && (
-          <div className="mb-3 flex items-start gap-2 relative z-10">
+          <div className={`${gap} flex items-start gap-2 relative z-10`}>
             <ShieldAlert className="w-3.5 h-3.5 text-red-400/90 shrink-0 mt-0.5" />
-            <p className="text-xs font-semibold text-red-400/90">{LIVE_ALERT_DISCLAIMER}</p>
+            <p className={`${dock ? 'text-xs font-semibold' : 'text-[11px] font-medium leading-snug'} text-red-400/90`}>{LIVE_ALERT_DISCLAIMER}</p>
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-2 relative z-10">
-          <button type="button" disabled={submitting !== null} onClick={() => executeOrder('SELL')} className="h-11 rounded-lg font-black tracking-wide text-xs flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 shadow-lg shadow-red-500/30 text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none transition-all px-1">
+          <button type="button" disabled={submitting !== null} onClick={() => executeOrder('SELL')} className={`${sendButton} bg-red-600 hover:bg-red-500 ${dock ? 'shadow-red-500/30' : ''}`}>
             {submitting === 'SELL' ? <Loader2 className="w-4 h-4 animate-spin" /> : sideLabels[orderType].sell}
           </button>
-          <button type="button" disabled={submitting !== null} onClick={() => executeOrder('BUY')} className="h-11 rounded-lg font-black tracking-wide text-xs flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-500/30 text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none transition-all px-1">
+          <button type="button" disabled={submitting !== null} onClick={() => executeOrder('BUY')} className={`${sendButton} bg-emerald-600 hover:bg-emerald-500 ${dock ? 'shadow-emerald-500/30' : ''}`}>
             {submitting === 'BUY' ? <Loader2 className="w-4 h-4 animate-spin" /> : sideLabels[orderType].buy}
           </button>
         </div>
