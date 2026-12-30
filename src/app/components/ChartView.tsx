@@ -1389,6 +1389,14 @@ const capturePointsForSnapshot = (points: any, list: any[]): any => {
     return { timestamp: p?.timestamp, value: p?.value };
   });
 };
+// 2026-12-30 (Cleber: "risco azul no gráfico"): canal com todos os pontos no MESMO horário tem largura zero e a klinecharts
+// o desenha como um risco vertical de 1px. Não é recriado nem aceito no fim do desenho.
+const isCollapsedChannel = (name: string, points: any): boolean => {
+  if (name !== 'parallelStraightLine' && name !== 'priceChannelLine') return false;
+  if (!Array.isArray(points) || points.length < 3) return false;
+  const times = points.map((p: any) => p?.timestamp ?? p?.dataIndex);
+  return times.every((t: unknown) => typeof t === 'number' && t === times[0]);
+};
 const restorePointsFromSnapshot = (points: any, list: any[]): any => {
   if (!Array.isArray(points)) return points;
   const ms = candleSpacingMs(list);
@@ -4051,6 +4059,7 @@ export function ChartView({
     serverDrawingsAppliedRef.current.add(selectedSymbol);
     const restored: string[] = [];
     saved.forEach((d: any) => {
+      if (isCollapsedChannel(d.name, d.points)) return;
       try {
         const newId = chart.createOverlay({
           name: d.name, groupId: USER_DRAWINGS_GROUP, points: restorePointsFromSnapshot(d.points, candles),
@@ -4597,6 +4606,15 @@ export function ChartView({
         ...buildStraightenHandlers(overlayType),
         onDrawEnd: (ev: any) => {
           drawingBusyUntilRef.current = Date.now() + 800;
+          if (isCollapsedChannel(overlayType, ev?.overlay?.points)) {
+            const id = ev.overlay.id;
+            setTimeout(() => {
+              chartInstanceRef.current?.removeOverlay(id);
+              userDrawingOverlayIdsRef.current = userDrawingOverlayIdsRef.current.filter((x) => x !== id);
+            }, 0);
+            toast.error('Canal sem largura: marque os pontos em velas diferentes.');
+            return false;
+          }
           return (buildStraightenHandlers(overlayType) as any).onDrawEnd?.(ev) ?? false;
         },
       });
@@ -7086,6 +7104,7 @@ export function ChartView({
           if (userDrawingsSnapshotRef.current.length > 0 && candles.length > 0) {
             let earliestDrawingTs = Infinity;
             userDrawingsSnapshotRef.current.forEach(saved => {
+              if (isCollapsedChannel(saved.name, saved.points)) return;
               if (!Array.isArray(saved.points)) return;
               saved.points.forEach((p: any) => {
                 if (typeof p?.timestamp === 'number' && p.timestamp < earliestDrawingTs) {
@@ -7586,6 +7605,7 @@ export function ChartView({
           if (userDrawingsSnapshotRef.current.length > 0) {
             const restored: string[] = [];
             userDrawingsSnapshotRef.current.forEach(saved => {
+              if (isCollapsedChannel(saved.name, saved.points)) return;
               try {
                 const remappedPoints = restorePointsFromSnapshot(saved.points, candles);
                 const newId = chart.createOverlay({
