@@ -482,6 +482,7 @@ import { SmartScrollContainer } from '@/app/components/SmartScrollContainer';
 import { type MarketAsset } from '@/app/data/market-assets';
 import { fetchCandles, fetchCandlesCacheOnly, type CandleData } from '@/app/services/market-service';
 import { lastCompletedSessionPivots, type SessionPivotsResult } from '@/app/services/analysis/sessionPivots';
+import { startFreezeRecorder, setFreezeContext, noteFreezeStep, traceChartMethods } from '@/app/services/freezeRecorder';
 import { getPrecisionForSymbol, padIntegerPart } from '@/app/utils/priceFormatter';
 import { cryptoUsesBroker } from '@/app/services/brokerPriceMode';
 import { getRealMarketData, subscribeToSymbol, subscribeToRealtimePrice, requestRealtimeWatch, getLastKnownRealPrice, getBatchedMT5Data, type RealMarketData } from '@/app/services/RealMarketDataService';
@@ -1869,6 +1870,9 @@ export function ChartView({
   const brokerCandles = cryptoUsesBroker(selectedSymbol, isLiveConnected);
   // Lupa também ao arrastar o ponto de um desenho já feito (Fibonacci etc.), não só com a ferramenta ativa.
   const [loupeDragActive, setLoupeDragActive] = useState(false);
+  // Registrador de travas ("Página sem resposta"): só observa, ver services/freezeRecorder.ts.
+  useEffect(() => startFreezeRecorder(), []);
+  useEffect(() => { setFreezeContext({ symbol: selectedSymbol, timeframe }); }, [selectedSymbol, timeframe]);
   // Candle real sob o cursor para a lupa: abertura (início do candle), máxima, mínima, fechamento e o preço do cursor,
   // com a posição de cada nível na tela. Só leitura do dado do gráfico; null fora da área de candles.
   const inspectCandleForLoupe = useCallback((clientX: number, clientY: number): LoupeInspect | null => {
@@ -6547,6 +6551,7 @@ export function ChartView({
       
       // ✅ CORREÇÃO: Garantir que estamos passando o ID correto
       const chart = init(chartId);
+      if (chart) traceChartMethods(chart);
 
       if (!chart) {
         console.error('[ChartView] ❌ init() returned null or undefined');
@@ -6960,6 +6965,7 @@ export function ChartView({
       // Fetch real data
       const fetchData = async (retryAttempt = 0) => {
         console.log('[ChartView] 🔄 Fetching candles for', selectedSymbol, 'timeframe:', timeframe, 'attempt', retryAttempt);
+        noteFreezeStep(`busca de velas ${selectedSymbol} ${timeframe} tentativa ${retryAttempt}`);
         fetchInProgress = true;
         // 🐛 FIX 2026-09-02 (3ª causa do "gráfico dando refresh sozinho"):
         // `setCandlesLoading(true)` aqui rodava em TODA chamada de fetchData
