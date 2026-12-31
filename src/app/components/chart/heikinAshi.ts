@@ -1,5 +1,5 @@
 import { registerIndicator } from 'klinecharts';
-import { atrBoxSize, renkoSteps, type RenkoStep } from './renko';
+import { atrBoxSize, renkoForming, renkoSteps, type RenkoStep } from './renko';
 
 // Tipos de gráfico são só DESENHO: os dados do gráfico continuam sendo os candles reais
 // (preço, indicadores, ordens, stop/alvo e desenhos não mudam; boleta e menus seguem iguais).
@@ -11,7 +11,7 @@ export interface ChartTypePrefs {
   downColor: string;
   hollowUp: boolean;
   wicks: boolean;
-  /** Renko: tamanho fixo do bloco; 0 = automático (ATR dos candles fechados). */
+  /** Renko: tamanho fixo do bloco; 0 = automático (ATR dos candles fechados, travado ao abrir o gráfico). */
   renkoBox: number;
   /** Renko: período do ATR usado no tamanho automático. */
   renkoPeriod: number;
@@ -110,6 +110,19 @@ const registerHeikinAshi = () => {
   });
 };
 
+// Caixa automática travada por instância do indicador: se o ATR fosse recalculado a cada candle,
+// todos os tijolos antigos mudariam. Trocar de ativo ou tempo recria o gráfico (e a trava).
+const lockedBoxes = new WeakMap<object, { period: number; box: number }>();
+const autoBox = (indicator: object, data: any[], period: number): number => {
+  const locked = lockedBoxes.get(indicator);
+  if (locked && locked.period === period) return locked.box;
+  // só os candles FECHADOS (sem o último, que ainda está em formação)
+  const box = atrBoxSize(data.slice(0, -1) as any, period);
+  // com histórico curto ainda não trava: o valor ainda vai mudar quando o resto carregar
+  if (box > 0 && data.length > period + 1) lockedBoxes.set(indicator, { period, box });
+  return box;
+};
+
 let renkoRegistered = false;
 const registerRenko = () => {
   if (renkoRegistered) return;
@@ -120,9 +133,7 @@ const registerRenko = () => {
     figures: [],
     calc: (data, indicator) => {
       const prefs = indicator.extendData as ChartTypePrefs;
-      // automático: ATR dos candles FECHADOS (sem o último, que ainda está em formação)
-      const auto = atrBoxSize(data.slice(0, -1) as any, prefs.renkoPeriod || 14);
-      const box = prefs.renkoBox > 0 ? prefs.renkoBox : auto;
+      const box = prefs.renkoBox > 0 ? prefs.renkoBox : autoBox(indicator, data, prefs.renkoPeriod || 14);
       const steps = renkoSteps(data.map((k: any, i: number) => ({ timestamp: i, high: k.high, low: k.low, close: k.close })), box);
       // um slot por candle: os blocos formados naquele candle, em ordem
       const perIndex: RenkoStep[][] = data.map(() => []);
@@ -130,18 +141,23 @@ const registerRenko = () => {
       return perIndex;
     },
     createTooltipDataSource: () => ({ name: '', calcParamsText: '', values: [], icons: [] }),
-    draw: ({ ctx, indicator, visibleRange, barSpace, xAxis, yAxis }) => {
+    draw: ({ ctx, kLineDataList, indicator, barSpace, xAxis, yAxis }) => {
       const prefs = indicator.extendData as ChartTypePrefs;
       const width = Math.max(1, Math.floor(barSpace.gapBar));
       ctx.save();
       ctx.lineWidth = 1;
       ctx.setLineDash([]);
-      // Renko clássico: tijolos em sequência, um por "slot", alinhados à direita no último
-      // candle, com espaçamento uniforme (não mais na coluna do candle que os formou).
+      // Renko clássico: tijolos em sequência, um por "slot", alinhados à direita, com o slot do
+      // último candle reservado ao tijolo em formação, espaçamento uniforme (não mais na coluna do candle que os formou).
       // Só desenho: os dados, ordens, stop/alvo (linhas de preço) continuam nos candles reais.
       const flat: RenkoStep[] = [];
-      for (const cell of indicator.result as RenkoStep[][]) {
+      // Tijolos do candle ainda aberto são provisórios (somem se o preço voltar): vão vazados.
+      let closed = 0;
+      const results = indicator.result as RenkoStep[][];
+      for (let i = 0; i < results.length; i++) {
+        const cell = results[i];
         if (cell && cell.length) for (const s of cell) flat.push(s);
+        if (i === results.length - 2) closed = flat.length;
       }
       const n = flat.length;
       if (n) {
@@ -149,14 +165,22 @@ const registerRenko = () => {
         const lastX = xAxis.convertToPixel(indicator.result.length - 1);
         const maxX = ctx.canvas.width + slot;
         for (let k = 0; k < n; k++) {
-          const x = Math.round(lastX - (n - 1 - k) * slot);
+          const x = Math.round(lastX - (n - k) * slot);
           if (x < -slot || x > maxX) continue;
           const s = flat[k];
           const up = s.to > s.from;
           const color = up ? prefs.upColor : prefs.downColor;
           const yTop = yAxis.convertToPixel(Math.max(s.from, s.to));
           const yBottom = yAxis.convertToPixel(Math.min(s.from, s.to));
-          drawBox(ctx, x, width, yTop, yBottom, color, false);
+          drawBox(ctx, x, width, yTop, yBottom, color, k >= closed);
+        }
+        const price = kLineDataList[kLineDataList.length - 1]?.close;
+        const forming = price ? renkoForming(flat[n - 1], price) : null;
+        if (forming) {
+          const yFrom = yAxis.convertToPixel(forming.from);
+          const yTo = yAxis.convertToPixel(forming.to);
+          const color = forming.to > forming.from ? prefs.upColor : prefs.downColor;
+          drawBox(ctx, Math.round(lastX), width, Math.min(yFrom, yTo), Math.max(yFrom, yTo), color, true);
         }
         // Médias calculadas sobre o fechamento de cada tijolo (não sobre os candles reais).
         const closes = flat.map((s) => s.to);
@@ -182,7 +206,7 @@ const registerRenko = () => {
           let started = false;
           for (let k = 0; k < vals.length; k++) {
             if (Number.isNaN(vals[k])) continue;
-            const x = Math.round(lastX - (n - 1 - k) * slot);
+            const x = Math.round(lastX - (n - k) * slot);
             if (x < -slot || x > maxX) continue;
             const y = yAxis.convertToPixel(vals[k]);
             if (started) ctx.lineTo(x, y); else { ctx.moveTo(x, y); started = true; }

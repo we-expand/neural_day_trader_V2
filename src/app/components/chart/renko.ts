@@ -47,3 +47,19 @@ export const renkoSteps = (data: RenkoSource[], box: number): RenkoStep[] => {
   }
   return steps.map((s) => ({ ...s, from: s.from * box, to: s.to * box }));
 };
+
+/**
+ * Tijolo em formação: do último tijolo completo até o preço atual. null enquanto o preço
+ * está dentro do último tijolo. Para o lado contrário só aparece depois de passar da base
+ * (ou do topo) dele, porque a reversão conta a partir dali.
+ */
+export const renkoForming = (
+  last: { from: number; to: number },
+  price: number,
+): { from: number; to: number } | null => {
+  const high = Math.max(last.from, last.to);
+  const low = Math.min(last.from, last.to);
+  if (price > high) return { from: high, to: price };
+  if (price < low) return { from: low, to: price };
+  return null;
+};
