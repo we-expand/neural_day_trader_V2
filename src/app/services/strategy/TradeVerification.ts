@@ -32,7 +32,7 @@ export async function verifyTrade(
   try {
     const lookbackCandles = 250; // margem suficiente pra qualquer indicador (EMA200 etc.) estabilizar
     const msPerCandle: Record<DataTimeframe, number> = {
-      '1m': 60_000, '5m': 5 * 60_000, '15m': 15 * 60_000, '1h': 3_600_000, '4h': 4 * 3_600_000, '1d': 86_400_000,
+      '1m': 60_000, '5m': 5 * 60_000, '15m': 15 * 60_000, '30m': 30 * 60_000, '1h': 3_600_000, '4h': 4 * 3_600_000, '1d': 86_400_000,
     };
     const start = new Date(trade.timestamp - lookbackCandles * msPerCandle[timeframe]);
     const end = new Date(trade.timestamp + msPerCandle[timeframe]);

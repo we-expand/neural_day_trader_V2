@@ -1,0 +1,322 @@
+
+> autonomous-money-ai@0.1.0 start
+> tsx src/index.ts
+
+Modo continuo ligado: ate 8000 ciclos, 30s de intervalo entre eles. Ctrl+C pra parar a qualquer momento.
+
+
+========== CICLO 1/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"5d1d56ff-95ae-40c4-bee4-c4d58d285619","symbol":"USDJPY","side":"LONG","entry_price":160.091,"quantity":10,"entry_time":"2026-08-29T00:56:49.059+00:00"},{"id":"56b7fd78-e7ad-4b59-bdfe-023d4f098820","symbol":"XAUUSD","side":"SHORT","entry_price":4454.01,"quantity":10,"entry_time":"2026-08-29T00:56:59.741+00:00"},{"id":"01716b21-02a9-41a7-82d5-b4e39939c846","symbol":"BTCUSD","side":"SHORT","entry_price":77733.82,"quantity":10,"entry_time":"2026-08-29T00:57:11.574+00:00"}]}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"USDJPY"})
+     resultado: {"symbol":"USDJPY","price":160.091,"changePercent":0.4309804019974479}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"XAUUSD"})
+     resultado: {"symbol":"XAUUSD","price":4454.01,"changePercent":-3.1848504411448144}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"BTCUSD"})
+     resultado: {"symbol":"BTCUSD","price":77614.8,"changePercent":-3.620149034938606}
+  -> chamando ferramenta: log_thought({})
+     resultado: {"logged":true}
+
+[ciclo 1 / iteracao 6] Modelo: {
+  "action": "stop",
+  "reason": "Nenhuma posição abriu lucro suficiente nem invalidou a tese; todas permanecem válidas. Decisão: manter as três posições abertas e aguardar novos sinais."
+}
+Nenhuma ferramenta chamada. Encerrando o ciclo.
+
+[resumo ciclo 1] ETH testnet: 0.000096175779631479 | USD ficticio: $20.36
+
+========== CICLO 2/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"5d1d56ff-95ae-40c4-bee4-c4d58d285619","symbol":"USDJPY","side":"LONG","entry_price":160.091,"quantity":10,"entry_time":"2026-08-29T00:56:49.059+00:00"},{"id":"56b7fd78-e7ad-4b59-bdfe-023d4f098820","symbol":"XAUUSD","side":"SHORT","entry_price":4454.01,"quantity":10,"entry_time":"2026-08-29T00:56:59.741+00:00"},{"id":"01716b21-02a9-41a7-82d5-b4e39939c846","symbol":"BTCUSD","side":"SHORT","entry_price":77733.82,"quantity":10,"entry_time":"2026-08-29T00:57:11.574+00:00"}]}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"USDJPY"})
+     resultado: {"symbol":"USDJPY","price":160.091,"changePercent":0.4309804019974479}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"XAUUSD"})
+     resultado: {"symbol":"XAUUSD","price":4454.01,"changePercent":-3.1848504411448144}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"BTCUSD"})
+     resultado: {"symbol":"BTCUSD","price":77618.42,"changePercent":-3.615653821905871}
+
+Erro no ciclo 2: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 3/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"5d1d56ff-95ae-40c4-bee4-c4d58d285619","symbol":"USDJPY","side":"LONG","entry_price":160.091,"quantity":10,"entry_time":"2026-08-29T00:56:49.059+00:00"},{"id":"56b7fd78-e7ad-4b59-bdfe-023d4f098820","symbol":"XAUUSD","side":"SHORT","entry_price":4454.01,"quantity":10,"entry_time":"2026-08-29T00:56:59.741+00:00"},{"id":"01716b21-02a9-41a7-82d5-b4e39939c846","symbol":"BTCUSD","side":"SHORT","entry_price":77733.82,"quantity":10,"entry_time":"2026-08-29T00:57:11.574+00:00"}]}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"USDJPY"})
+     resultado: {"symbol":"USDJPY","price":160.091,"changePercent":0.4309804019974479}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"XAUUSD"})
+     resultado: {"symbol":"XAUUSD","price":4454.01,"changePercent":-3.1848504411448144}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"BTCUSD"})
+     resultado: {"symbol":"BTCUSD","price":77677,"changePercent":-3.542910844155063}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"EURUSD"})
+     resultado: {"symbol":"EURUSD","price":1.15815,"changePercent":-0.5939557279820129}
+
+Erro no ciclo 3: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 4/8000 ==========
+
+Erro no ciclo 4: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 5/8000 ==========
+
+Erro no ciclo 5: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 6/8000 ==========
+
+Erro no ciclo 6: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 7/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[]}
+
+Erro no ciclo 7: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 8/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[]}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"EURUSD"})
+     resultado: {"symbol":"EURUSD","price":1.15815,"changePercent":-0.5939557279820129}
+
+Erro no ciclo 8: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 9/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[]}
+
+Erro no ciclo 9: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 10/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[]}
+
+Erro no ciclo 10: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 11/8000 ==========
+
+Erro no ciclo 11: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 12/8000 ==========
+
+Erro no ciclo 12: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 13/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[]}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"EURUSD"})
+     resultado: {"symbol":"EURUSD","price":1.15815,"changePercent":-0.5939557279820129}
+
+Erro no ciclo 13: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 14/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"a55d017d-291a-417e-9ba1-71b6f5f18bfe","symbol":"BTCUSD","side":"SHORT","entry_price":77773.2,"quantity":1555.464,"entry_time":"2026-08-29T01:50:32.022+00:00"},{"id":"eebb070a-f2bb-47a9-9b8c-77b755d7a5d7","symbol":"SOLUSD","side":"SHORT","entry_price":103.83,"quantity":2.0766,"entry_time":"2026-08-29T01:51:00.344+00:00"}]}
+
+Erro no ciclo 14: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 15/8000 ==========
+
+Erro no ciclo 15: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 16/8000 ==========
+
+Erro no ciclo 16: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 17/8000 ==========
+
+Erro no ciclo 17: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 18/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"a55d017d-291a-417e-9ba1-71b6f5f18bfe","symbol":"BTCUSD","side":"SHORT","entry_price":77773.2,"quantity":1555.464,"entry_time":"2026-08-29T01:50:32.022+00:00"},{"id":"e6448247-e2dd-404b-9e6e-e75533e65ab4","symbol":"XETUSD","side":"SHORT","entry_price":2440.12,"quantity":48.8024,"entry_time":"2026-08-29T02:04:18.904+00:00"},{"id":"e13a0c72-06b4-47e1-9b3a-c9ac8b52d054","symbol":"SOLUSD","side":"SHORT","entry_price":103.88,"quantity":2.0776,"entry_time":"2026-08-29T02:04:42.103+00:00"}]}
+
+Erro no ciclo 18: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 19/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"4398ddc7-5f82-432b-9c3b-4d3da1e077e5","symbol":"BTCUSD","side":"LONG","entry_price":77752.24,"quantity":1555.0448000000001,"entry_time":"2026-08-29T02:10:24.21+00:00"}]}
+
+Erro no ciclo 19: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 20/8000 ==========
+
+Erro no ciclo 20: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 21/8000 ==========
+
+Erro no ciclo 21: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 22/8000 ==========
+
+Erro no ciclo 22: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 23/8000 ==========
+
+Erro no ciclo 23: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 24/8000 ==========
+
+Erro no ciclo 24: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 25/8000 ==========
+
+Erro no ciclo 25: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 26/8000 ==========
+
+Erro no ciclo 26: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 27/8000 ==========
+
+Erro no ciclo 27: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 28/8000 ==========
+
+Erro no ciclo 28: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 29/8000 ==========
+
+Erro no ciclo 29: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 30/8000 ==========
+
+Erro no ciclo 30: Cannot read properties of undefined (reading '0')
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 31/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"350229a4-5a3e-4e3a-8f01-166e70f95714","symbol":"BTCUSD","side":"SHORT","entry_price":77705.7,"quantity":1554.114,"entry_time":"2026-08-29T02:14:50.642+00:00"},{"id":"acc34827-6545-45a1-810b-8b58120760a7","symbol":"XETUSD","side":"SHORT","entry_price":2439.51,"quantity":48.790200000000006,"entry_time":"2026-08-29T02:15:00.544+00:00"},{"id":"2301adcb-3d9f-4608-be65-c689d2fead60","symbol":"SOLUSD","side":"SHORT","entry_price":103.92,"quantity":2.0784000000000002,"entry_time":"2026-08-29T02:15:12.834+00:00"},{"id":"e0215629-874d-4c38-8a8d-a706fefa7ff9","symbol":"EURUSD","side":"SHORT","entry_price":1.15815,"quantity":1158.15,"entry_time":"2026-08-29T02:23:46.63+00:00"},{"id":"79f6cc0e-b60e-4086-98a4-a7a9bd45b82f","symbol":"GBPUSD","side":"SHORT","entry_price":1.35333,"quantity":1353.33,"entry_time":"2026-08-29T02:24:13.024+00:00"},{"id":"df6ed50c-50e7-419b-9e82-8e32c70c8289","symbol":"USDJPY","side":"LONG","entry_price":160.091,"quantity":160091,"entry_time":"2026-08-29T02:24:20.892+00:00"}]}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"BTCUSD"})
+     resultado: {"symbol":"BTCUSD","price":77626.1,"changePercent":-2.8242959227091995}
+
+Erro no ciclo 31: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 32/8000 ==========
+
+Erro no ciclo 32: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 33/8000 ==========
+
+Erro no ciclo 33: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 34/8000 ==========
+
+Erro no ciclo 34: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 35/8000 ==========
+
+Erro no ciclo 35: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 36/8000 ==========
+
+Erro no ciclo 36: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 37/8000 ==========
+
+Erro no ciclo 37: Cannot read properties of undefined (reading '0')
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 38/8000 ==========
+
+Erro no ciclo 38: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 39/8000 ==========
+
+Erro no ciclo 39: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 40/8000 ==========
+
+Erro no ciclo 40: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 41/8000 ==========
+
+Erro no ciclo 41: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 42/8000 ==========
+
+Erro no ciclo 42: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 43/8000 ==========
+
+Erro no ciclo 43: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 44/8000 ==========
+
+Erro no ciclo 44: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 45/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[]}
+
+Erro no ciclo 45: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 46/8000 ==========
+
+Erro no ciclo 46: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 47/8000 ==========
+
+Erro no ciclo 47: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 48/8000 ==========
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[]}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"BTCUSD"})
+     resultado: {"symbol":"BTCUSD","price":77681.52,"changePercent":0}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"EURUSD"})
+     resultado: {"symbol":"EURUSD","price":1.15815,"changePercent":-0.5939557279820129}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"GBPUSD"})
+     resultado: {"symbol":"GBPUSD","price":1.35332,"changePercent":0}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"USDJPY"})
+     resultado: {"symbol":"USDJPY","price":160.091,"changePercent":0.4309804019974479}
+
+Erro no ciclo 48: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 49/8000 ==========
+
+Erro no ciclo 49: Connection error.
+Aguardando 30s antes de tentar o proximo ciclo...
+
+========== CICLO 50/8000 ==========

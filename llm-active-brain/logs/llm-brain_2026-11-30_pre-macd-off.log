@@ -1,0 +1,18 @@
+
+> autonomous-money-ai@0.1.0 start
+> tsx src/index.ts
+
+[tracing] OTEL_ENABLED != true -- OpenTelemetry desativado, nenhum trace será exportado.
+Modo continuo ligado: ate 20000 ciclos, 40s de intervalo entre eles. Ctrl+C pra parar a qualquer momento.
+
+
+========== CICLO 1/20000 ==========
+[tuning] baseline com 136 parametros regulaveis.
+[streamingTicks] canal turbo-main-channel: SUBSCRIBED
+[tuning] perfil WEEKDAY aplicado: 0 ajuste(s)
+[DEBUG] MT5_TRADING_ENABLED=true
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[DEBUG] Session antes de runAgent: {"sessionId":"6dd86e32-8b10-4b93-9ebe-299ab0a7157d","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":10,"direction":"AUTO","activeAssets":["BTCUSD","EURUSD","NAS100","SPX500","XETUSD","US2000"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"15m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[spreadCollector] falha ao amostrar (segue com o spread ja medido): The operation was aborted due to timeout

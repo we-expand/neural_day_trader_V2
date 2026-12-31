@@ -14,7 +14,10 @@ type TransactionType = 'deposit' | 'withdrawal';
 
 export function Funds() {
   const { user } = useAuth();
-  const { portfolio, activeOrders, applyCommission, resetPortfolio, config } = useTradingContext(); // Use Global Trading State
+  const { portfolio, activeOrders, applyCommission, resetPortfolio, config, isLiveConnected } = useTradingContext(); // Use Global Trading State
+  // 2026-12-02: modo vem da conexão real (broker_credentials via TradingContext), não do campo legado
+  // `config.executionMode`, que nada mais seta pra LIVE -- a Carteira ficava presa em DEMO com conta real conectada.
+  const executionMode: "DEMO" | "LIVE" = isLiveConnected ? "LIVE" : "DEMO";
   const [transactionType, setTransactionType] = useState<TransactionType>('deposit');
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,7 +33,7 @@ export function Funds() {
 
   // Handle Demo Reset
   const handleDemoReset = () => {
-      if (config.executionMode !== 'DEMO') {
+      if (executionMode !== 'DEMO') {
           toast.error("Disponível apenas em modo DEMO");
           return;
       }
@@ -52,7 +55,7 @@ export function Funds() {
   // Sync with Trading Context
   useEffect(() => {
      // DEMO MODE: Fully trust the internal simulation state
-     if (config.executionMode === 'DEMO') {
+     if (executionMode === 'DEMO') {
          console.log('[Funds] 🔄 Sincronizando DEMO - Portfolio:', {
            balance: portfolio.balance,
            equity: portfolio.equity,
@@ -70,7 +73,7 @@ export function Funds() {
          setBalance(newBalance);
      } 
      // 🔴 MODO REAL (LIVE): Usar dados REAIS do MT5 via portfolio
-     else if (config.executionMode === 'LIVE') {
+     else if (executionMode === 'LIVE') {
          console.log('[Funds] 🔴 MODO LIVE - Usando dados REAIS do MT5:', {
            balance: portfolio.balance,
            equity: portfolio.equity,
@@ -90,14 +93,14 @@ export function Funds() {
          console.log('[Funds] ✅ Balance ATUALIZADO (LIVE/REAL):', newBalance);
          setBalance(newBalance);
      }
-  }, [portfolio, config.executionMode]);
+  }, [portfolio, executionMode]);
 
   // Fetch Data (Optional Overlay for Real Backend)
   const fetchData = async () => {
     if (!user) return; 
     
     // 🔥 MODO DEMO: NÃO buscar do backend, confiar no portfolio local
-    if (config.executionMode === 'DEMO') {
+    if (executionMode === 'DEMO') {
       console.log('[Funds] ℹ️ Modo DEMO - Usando valores do portfolio local, ignorando backend');
       return;
     }
@@ -110,14 +113,9 @@ export function Funds() {
       });
       const walletData = await walletRes.json();
       
-      // Always update if we have valid data, allowing 0 balance
-      if (walletData && walletData.balance !== undefined && !isNaN(Number(walletData.balance))) {
-          // REAL BALANCE OVERRIDE
-          setBalance(prev => ({
-              ...prev,
-              available: Number(walletData.balance),
-          }));
-      }
+      // 2026-12-02: em LIVE o saldo é o do MT5 (portfolio, sincronizado pelo TradingContext).
+      // O saldo da carteira interna (KV) NÃO sobrescreve mais o saldo real da corretora.
+      void walletData;
 
       // 2. Get Transactions from KV Store via Server
       const txRes = await fetch(`https://${projectId}.supabase.co/functions/v1/server/transactions?userId=${user.id}`, {
@@ -135,7 +133,7 @@ export function Funds() {
   };
 
   useEffect(() => {
-    console.log('[Funds] 📥 Montando componente - fetchData inicial (Modo:', config.executionMode, ')');
+    console.log('[Funds] 📥 Montando componente - fetchData inicial (Modo:', executionMode, ')');
     fetchData();
     
     // Auto-refresh on window focus (helpful after returning from payment gateway)
@@ -160,10 +158,10 @@ export function Funds() {
 
   // Refresh data when switching to LIVE mode
   useEffect(() => {
-      if (config.executionMode === 'LIVE') {
+      if (executionMode === 'LIVE') {
           fetchData();
       }
-  }, [config.executionMode]);
+  }, [executionMode]);
 
   const handleTransaction = async () => {
     if (!user) return toast.error("Sessão inválida. Tente recarregar.");
@@ -396,7 +394,7 @@ export function Funds() {
             <span className="text-xs font-bold uppercase tracking-widest shadow-black drop-shadow-md">Patrimônio Total</span>
           </div>
           <p className="text-4xl font-bold text-white tracking-tight relative z-10 font-mono">
-            {formatCurrency(config.executionMode === 'LIVE' ? (balance.available + balance.profit) : portfolio.equity)}
+            {formatCurrency(executionMode === 'LIVE' ? (balance.available + balance.profit) : portfolio.equity)}
           </p>
           <div className="mt-4 h-1 w-full bg-zinc-800 rounded-full overflow-hidden">
                <div className="h-full bg-purple-500 w-[100%] shadow-[0_0_10px_#a855f7]"></div>
@@ -535,7 +533,7 @@ export function Funds() {
               </div>
             )}
             {/* Unlimited Paper Trading Toggle */}
-            {config.executionMode === 'DEMO' && (
+            {executionMode === 'DEMO' && (
                 <div className="mt-6 flex justify-center">
                     <button 
                         onClick={handleDemoReset}

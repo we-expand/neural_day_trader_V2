@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { 
   Settings as SettingsIcon, 
   Bell, 
@@ -32,17 +33,30 @@ import { projectId, publicAnonKey } from '/utils/supabase/info';
 import { supabase } from '@/lib/supabaseClient';
 import { VoiceSettings } from '@/app/components/settings/VoiceSettings';
 import { BrokerConnections } from '@/app/components/settings/BrokerConnections';
+import { PasskeySettings } from '@/app/components/settings/PasskeySettings';
 import { AssetHealthMonitor } from '@/app/components/system/AssetHealthMonitor';
 import { MassAssetDiagnostics } from '@/app/components/system/MassAssetDiagnostics';
 import { DataSourceHealthDashboard } from '@/app/components/system/DataSourceHealthDashboard';
 import { AlertSystemPanel } from '@/app/components/system/AlertSystemPanel';
+import { DecisionBrainShadowPanel } from '@/app/components/system/DecisionBrainShadowPanel';
 import { useAuth } from '@/app/contexts/AuthContext';
+import { getAccountMode, setAccountMode, type AccountMode } from '@/app/lib/accountMode';
+import { isShiftStraightenEnabled, setShiftStraightenEnabled } from '@/app/lib/drawingPrefs';
+import { isPositionOpenSoundEnabled, setPositionOpenSoundEnabled, playPositionOpenSound, requestPositionOpenNotificationPermission } from '@/app/lib/positionOpenSound';
+import { PushPositionAlerts } from '@/app/components/settings/PushPositionAlerts';
 
 export function Settings() {
   const { user } = useAuth();
-  
+
   // Estados para todas as configurações
   const [tradingNotifications, setTradingNotifications] = useState(true);
+  // Persistido em localStorage (não é preferência efêmera de tela) -- ver
+  // src/app/lib/positionOpenSound.ts, mesmo padrão dos toggles de TradingContext.
+  const [positionOpenSound, setPositionOpenSoundState] = useState(() => isPositionOpenSoundEnabled());
+  // Modo de posição da conta DEMO (ver src/app/lib/accountMode.ts): NETTING (padrão) ou HEDGING.
+  const [accountMode, setAccountModeState] = useState<AccountMode>(() => getAccountMode());
+  // Shift ao traçar uma reta no Gráfico deixa a linha 100% horizontal (ver src/app/lib/drawingPrefs.ts).
+  const [shiftStraighten, setShiftStraightenState] = useState(() => isShiftStraightenEnabled());
   const [emailNotifications, setEmailNotifications] = useState(false);
   const [performanceAlerts, setPerformanceAlerts] = useState(true);
   const [riskAlerts, setRiskAlerts] = useState(true);
@@ -55,8 +69,17 @@ export function Settings() {
   const [maxPositionSize, setMaxPositionSize] = useState('10');
   const [leverage, setLeverage] = useState('1');
   
-  const [metaApiKey, setMetaApiKey] = useState('');
-  const [metaApiAccountId, setMetaApiAccountId] = useState('');
+  // 🔐 Chave MetaAPI da plataforma: o servidor guarda e NUNCA devolve o token.
+  // Aqui só entram o status (há chave? de onde vem? quando foi salva?) e um
+  // rascunho local que existe apenas durante a edição.
+  type MetaApiKeyStatus = { configured: boolean; source: 'env' | 'cache' | null; updatedAt: string | null };
+  const [metaApiKeyStatus, setMetaApiKeyStatus] = useState<MetaApiKeyStatus | null>(null);
+  const [metaApiKeyStatusError, setMetaApiKeyStatusError] = useState(false);
+  const [isEditingMetaApiKey, setIsEditingMetaApiKey] = useState(false);
+  const [metaApiKeyDraft, setMetaApiKeyDraft] = useState('');
+  const [showMetaApiKeyDraft, setShowMetaApiKeyDraft] = useState(false);
+  const [metaApiKeyMessage, setMetaApiKeyMessage] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [isSavingMetaApiKey, setIsSavingMetaApiKey] = useState(false);
   const [tradingEconomicsKey, setTradingEconomicsKey] = useState('');
   const [spGlobalKey, setSpGlobalKey] = useState('');
   
@@ -69,61 +92,54 @@ export function Settings() {
   
   const [activeTab, setActiveTab] = useState<'general' | 'trading' | 'risk' | 'api' | 'display' | 'brokers' | 'system'>('general');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
-  const [isLoadingToken, setIsLoadingToken] = useState(false);
 
-  // 🔥 NOVO: Carregar token do backend ao montar o componente
+  // 🔎 Lê só o status da chave (sem token). A rota exige o JWT da sessão.
+  const refreshMetaApiKeyStatus = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/server/metaapi-token/status`,
+        { headers: { 'Authorization': `Bearer ${session?.access_token || publicAnonKey}` } }
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      setMetaApiKeyStatus({
+        configured: !!data.configured,
+        source: data.source ?? null,
+        updatedAt: data.updatedAt ?? null,
+      });
+      setMetaApiKeyStatusError(false);
+    } catch (error) {
+      console.error('[Settings] ❌ Erro ao ler status da chave MetaAPI:', error);
+      setMetaApiKeyStatus(null);
+      setMetaApiKeyStatusError(true);
+    }
+  };
+
   useEffect(() => {
-    const loadTokenFromBackend = async () => {
-      if (!user?.id) {
-        console.log('[Settings] ⏭️ Usuário não logado, pulando carregamento do token');
-        return;
-      }
-
-      setIsLoadingToken(true);
-      
-      try {
-        console.log('[Settings] 🔄 Carregando token do backend...');
-
-        // 🔒 A rota exige o JWT da sessão do usuário (não a anon key) desde que
-        // ganhou a checagem de autenticação — sem isso, dava 401 e a tela ficava
-        // sempre vazia.
-        const { data: { session } } = await supabase.auth.getSession();
-        const response = await fetch(
-          `https://${projectId}.supabase.co/functions/v1/server/mt5-token/load?userId=${user.id}`,
-          {
-            headers: {
-              'Authorization': `Bearer ${session?.access_token || publicAnonKey}`
-            }
-          }
-        );
-
-        const data = await response.json();
-
-        if (data.token) {
-          setMetaApiKey(data.token);
-          console.log('[Settings] ✅ Token carregado do backend:', data.token.substring(0, 30) + '...');
-        } else {
-          console.log('[Settings] ℹ️ Nenhum token salvo no backend');
-        }
-      } catch (error) {
-        console.error('[Settings] ❌ Erro ao carregar token:', error);
-      } finally {
-        setIsLoadingToken(false);
-      }
-    };
-
-    loadTokenFromBackend();
+    if (!user?.id) return;
+    void refreshMetaApiKeyStatus();
   }, [user?.id]); // Recarrega se o usuário mudar
 
-  // 💾 Função para salvar o token no backend
+  const metaApiDraftTrimmed = metaApiKeyDraft.trim();
+  const metaApiDraftLooksValid = metaApiDraftTrimmed.startsWith('eyJ') && metaApiDraftTrimmed.length >= 100;
+  const hasSavedMetaApiKey = !!metaApiKeyStatus?.configured;
+  const metaApiKeyFromEnv = metaApiKeyStatus?.source === 'env';
+  const showMetaApiKeyEditor = isEditingMetaApiKey || !hasSavedMetaApiKey;
+  const metaApiSavedAtLabel = metaApiKeyStatus?.updatedAt
+    ? new Date(metaApiKeyStatus.updatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    : null;
+
+  // 💾 Salva a chave no servidor. Depois de salva, o rascunho some da tela.
   const handleSaveMetaApiToken = async () => {
-    if (!metaApiKey.trim()) {
-      alert('❌ Por favor, insira o token MetaAPI');
+    if (!metaApiDraftLooksValid) {
+      setMetaApiKeyMessage({ type: 'error', text: 'A chave precisa começar com "eyJ" e ter pelo menos 100 caracteres.' });
       return;
     }
 
-    setSaveStatus('saving');
-    
+    setIsSavingMetaApiKey(true);
+    setMetaApiKeyMessage(null);
+
     try {
       const response = await fetch(
         `https://${projectId}.supabase.co/functions/v1/server/save-metaapi-token`,
@@ -133,49 +149,45 @@ export function Settings() {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${publicAnonKey}`,
           },
-          body: JSON.stringify({
-            token: metaApiKey.trim()
-          }),
+          body: JSON.stringify({ token: metaApiDraftTrimmed }),
         }
       );
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.details || data.error || 'Erro ao salvar token');
+        throw new Error(data.details || data.error || 'Erro ao salvar a chave');
       }
 
-      setSaveStatus('success');
-      
-      // 🔥 Salvar também no localStorage para uso imediato
+      // Mantém o localStorage que MT5StatusBadge e MT5QuickConnect ainda leem.
       try {
-        localStorage.setItem('metaapi_token', metaApiKey.trim());
-        console.log('[Settings] ✅ Token salvo no localStorage também');
+        localStorage.setItem('metaapi_token', metaApiDraftTrimmed);
       } catch (e) {
         console.warn('[Settings] ⚠️ Não foi possível salvar no localStorage:', e);
       }
-      
-      alert('✅ Token MetaAPI salvo com sucesso! A plataforma agora usará este token.');
-      
-      // Reset status após 2 segundos
-      setTimeout(() => setSaveStatus('idle'), 2000);
-      
+
+      setMetaApiKeyDraft('');
+      setShowMetaApiKeyDraft(false);
+      setIsEditingMetaApiKey(false);
+      setMetaApiKeyMessage({ type: 'ok', text: 'Chave salva no servidor.' });
+      await refreshMetaApiKeyStatus();
     } catch (error: any) {
-      console.error('❌ Erro ao salvar token:', error);
-      setSaveStatus('error');
-      alert(`❌ ${error.message || 'Erro ao salvar token. Tente novamente.'}`);
-      setTimeout(() => setSaveStatus('idle'), 2000);
+      console.error('❌ Erro ao salvar chave MetaAPI:', error);
+      setMetaApiKeyMessage({ type: 'error', text: error.message || 'Erro ao salvar a chave. Tente de novo.' });
+    } finally {
+      setIsSavingMetaApiKey(false);
     }
   };
 
-  // 🗑️ Função para limpar o token do KV store
+  // 🗑️ Remove a chave salva no cache (a ENV, se existir, continua valendo).
   const handleClearMetaApiToken = async () => {
-    if (!confirm('🗑️ Tem certeza que deseja limpar o token do cache? O sistema usará apenas a variável de ambiente METAAPI_TOKEN.')) {
+    if (!confirm('Remover a chave salva no cache? A plataforma passa a usar só a variável METAAPI_TOKEN, se existir.')) {
       return;
     }
 
-    setSaveStatus('saving');
-    
+    setIsSavingMetaApiKey(true);
+    setMetaApiKeyMessage(null);
+
     try {
       const response = await fetch(
         `https://${projectId}.supabase.co/functions/v1/server/clear-metaapi-token`,
@@ -191,29 +203,25 @@ export function Settings() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.details || data.error || 'Erro ao limpar token');
+        throw new Error(data.details || data.error || 'Erro ao remover a chave');
       }
 
-      setSaveStatus('success');
-      setMetaApiKey(''); // Limpar input também
-      
-      // 🔥 Limpar também do localStorage
       try {
         localStorage.removeItem('metaapi_token');
-        console.log('[Settings] ✅ Token removido do localStorage também');
       } catch (e) {
         console.warn('[Settings] ⚠️ Não foi possível remover do localStorage:', e);
       }
-      
-      alert('✅ Token removido do cache! O sistema agora usará a variável de ambiente METAAPI_TOKEN.');
-      
-      setTimeout(() => setSaveStatus('idle'), 2000);
-      
+
+      setMetaApiKeyDraft('');
+      setShowMetaApiKeyDraft(false);
+      setIsEditingMetaApiKey(false);
+      setMetaApiKeyMessage({ type: 'ok', text: 'Chave removida do cache.' });
+      await refreshMetaApiKeyStatus();
     } catch (error: any) {
-      console.error('❌ Erro ao limpar token:', error);
-      setSaveStatus('error');
-      alert(`❌ ${error.message || 'Erro ao limpar token. Tente novamente.'}`);
-      setTimeout(() => setSaveStatus('idle'), 2000);
+      console.error('❌ Erro ao remover chave MetaAPI:', error);
+      setMetaApiKeyMessage({ type: 'error', text: error.message || 'Erro ao remover a chave. Tente de novo.' });
+    } finally {
+      setIsSavingMetaApiKey(false);
     }
   };
 
@@ -241,8 +249,12 @@ export function Settings() {
           </div>
         </div>
 
-        {/* Tabs - Mais compacto */}
-        <div className="flex gap-2 mb-4 overflow-x-auto pb-2">
+        {/* Tabs - Mais compacto. flex-wrap (não overflow-x-auto) de propósito:
+            com 7 abas, overflow-x escondia "Corretoras"/"Sistema" fora da tela
+            sem nenhuma indicação visual de scroll — achado 2026-08-30, dois
+            usuários (Cleber incluso) não acharam a aba Sistema por causa
+            disso. Quebrar linha deixa toda aba sempre visível de cara. */}
+        <div className="flex flex-wrap gap-2 mb-4 pb-2">
           <button
             onClick={() => setActiveTab('general')}
             className={`px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-all ${
@@ -332,6 +344,9 @@ export function Settings() {
                 <VoiceSettings />
               </div>
 
+              {/* Aviso no celular (push real, PWA) */}
+              <PushPositionAlerts />
+
               {/* Notificações */}
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 shadow-lg">
                 <div className="flex items-center gap-3 mb-4">
@@ -403,8 +418,76 @@ export function Settings() {
                       <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
                     </div>
                   </label>
+
+                  <label className="flex items-center justify-between cursor-pointer group">
+                    <div className="flex-1">
+                      <span className="text-slate-300 text-sm font-medium">Som ao abrir posição</span>
+                      <p className="text-xs text-slate-500">Toca um som curto quando a IA abre uma operação nova</p>
+                    </div>
+                    <div className="relative ml-4">
+                      <input
+                        type="checkbox"
+                        checked={positionOpenSound}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setPositionOpenSoundState(next);
+                          setPositionOpenSoundEnabled(next);
+                          if (next) {
+                            // Pede permissão de aviso do sistema (com clique do usuário), pra o som sair mesmo com a janela em segundo plano.
+                            void requestPositionOpenNotificationPermission();
+                            playPositionOpenSound();
+                          }
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-center justify-between cursor-pointer group">
+                    <div className="flex-1">
+                      <span className="text-slate-300 text-sm font-medium">Permitir posições contrárias abertas ao mesmo tempo (hedge)</span>
+                      <p className="text-xs text-slate-500">Desligado (padrão, netting): uma ordem contrária fecha/reduz a posição aberta. Ligado (hedging): as duas ficam abertas, para você soltar a perdedora e deixar a ganhadora correr. Só vale em DEMO.</p>
+                    </div>
+                    <div className="relative ml-4">
+                      <input
+                        type="checkbox"
+                        checked={accountMode === 'HEDGING'}
+                        onChange={(e) => {
+                          const next: AccountMode = e.target.checked ? 'HEDGING' : 'NETTING';
+                          setAccountModeState(next);
+                          setAccountMode(next);
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-center justify-between cursor-pointer group">
+                    <div className="flex-1">
+                      <span className="text-slate-300 text-sm font-medium">Shift deixa a reta 100% reta (Gráfico)</span>
+                      <p className="text-xs text-slate-500">Ao terminar de traçar uma linha segurando o Shift, ela fica perfeitamente horizontal. Desligue se não quiser esse comportamento.</p>
+                    </div>
+                    <div className="relative ml-4">
+                      <input
+                        type="checkbox"
+                        checked={shiftStraighten}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setShiftStraightenState(next);
+                          setShiftStraightenEnabled(next);
+                        }}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                    </div>
+                  </label>
                 </div>
               </div>
+
+              {/* Login por Biometria (Passkey/WebAuthn) */}
+              <PasskeySettings />
 
               {/* Idioma & Região */}
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 shadow-lg">
@@ -670,104 +753,166 @@ export function Settings() {
           {/* TAB: APIs & INTEGRAÇÃO */}
           {activeTab === 'api' && (
             <>
-              {/* MetaApi (MT5) */}
-              <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 shadow-lg">
-                <div className="flex items-center justify-between mb-4">
+              {/* MetaApi (MT5) — chave salva no servidor, edição opcional */}
+              <div className="relative overflow-hidden bg-zinc-950 border border-zinc-800 rounded-xl p-4 shadow-lg">
+                <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/60 to-transparent" />
+
+                <div className="flex items-center justify-between mb-4 gap-3">
                   <div className="flex items-center gap-3">
-                    <Server className="w-5 h-5 text-emerald-400" />
+                    <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center">
+                      <Server className="w-4 h-4 text-emerald-400" />
+                    </div>
                     <div>
                       <h2 className="text-lg font-bold text-white">MetaApi (MT5)</h2>
-                      <p className="text-xs text-slate-400">Prioridade #1 • Conexão principal</p>
+                      <p className="text-xs text-slate-400">Conexão principal da plataforma</p>
                     </div>
                   </div>
-                  <span className="px-2 py-1 bg-emerald-600/20 text-emerald-400 text-xs font-semibold rounded-full">
-                    CONECTADO
+                  <span className={`inline-flex items-center gap-2 px-2.5 py-1 text-xs font-semibold rounded-full ${
+                    metaApiKeyStatus === null
+                      ? (metaApiKeyStatusError ? 'bg-red-600/20 text-red-300' : 'bg-slate-600/20 text-slate-300')
+                      : hasSavedMetaApiKey ? 'bg-emerald-600/20 text-emerald-400' : 'bg-amber-600/20 text-amber-300'
+                  }`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${
+                      metaApiKeyStatus === null
+                        ? (metaApiKeyStatusError ? 'bg-red-400' : 'bg-slate-400 animate-pulse')
+                        : hasSavedMetaApiKey ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                    }`} />
+                    {metaApiKeyStatus === null
+                      ? (metaApiKeyStatusError ? 'Status indisponível' : 'Verificando…')
+                      : hasSavedMetaApiKey ? 'Chave salva' : 'Sem chave'}
                   </span>
                 </div>
-                
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-slate-400 text-xs font-semibold uppercase mb-2">
-                      API Token
-                      {isLoadingToken && (
-                        <span className="ml-2 text-blue-400 text-[10px] animate-pulse">🔄 Carregando...</span>
-                      )}
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="password"
-                        value={metaApiKey}
-                        onChange={(e) => setMetaApiKey(e.target.value)}
-                        placeholder={isLoadingToken ? "Carregando token..." : "••••••••••••••••••••"}
-                        disabled={isLoadingToken}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 pr-20 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 disabled:opacity-50 disabled:cursor-wait"
-                      />
-                      <button className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 hover:bg-zinc-800 rounded-lg transition-colors">
-                        <Copy className="w-4 h-4 text-slate-400" />
-                      </button>
-                    </div>
-                    <p className="text-xs text-blue-400 mt-1">
-                      🔗 Obtenha seu token em: <a href="https://app.metaapi.cloud/token" target="_blank" rel="noopener noreferrer" className="underline hover:text-blue-300">https://app.metaapi.cloud/token</a>
-                    </p>
-                  </div>
 
-                  <div>
-                    <label className="block text-slate-400 text-xs font-semibold uppercase mb-2">Account ID</label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={metaApiAccountId}
-                        onChange={(e) => setMetaApiAccountId(e.target.value)}
-                        placeholder="abc123def456..."
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 pr-20 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
-                      <button 
-                        onClick={handleSaveMetaApiToken}
-                        disabled={saveStatus === 'saving'}
-                        className={`absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-white text-xs font-semibold rounded-lg transition-colors ${
-                          saveStatus === 'saving' ? 'bg-gray-600 cursor-not-allowed' :
-                          saveStatus === 'success' ? 'bg-green-600' :
-                          saveStatus === 'error' ? 'bg-red-600' :
-                          'bg-emerald-600 hover:bg-emerald-500'
-                        }`}
-                      >
-                        {saveStatus === 'saving' ? 'Salvando...' : 
-                         saveStatus === 'success' ? '✓ Salvo' : 
-                         saveStatus === 'error' ? '✗ Erro' : 
-                         'Salvar'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-emerald-900/20 border border-emerald-800 rounded-lg">
-                    <div className="flex items-start gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
-                      <div>
-                        <p className="text-emerald-300 text-sm font-medium">Conexão ativa</p>
-                        <p className="text-xs text-emerald-400/70">Última sincronização: há 2 minutos</p>
+                <AnimatePresence mode="wait" initial={false}>
+                  {!showMetaApiKeyEditor ? (
+                    <motion.div
+                      key="saved"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2 }}
+                      className="space-y-3"
+                    >
+                      <div className="p-3 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Key className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-white">Chave salva no servidor</p>
+                            <p className="text-xs text-slate-400 truncate">
+                              {metaApiKeyFromEnv
+                                ? 'Vem da variável de ambiente METAAPI_TOKEN'
+                                : `Salva em ${metaApiSavedAtLabel ?? 'data desconhecida'}`}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => { setIsEditingMetaApiKey(true); setMetaApiKeyMessage(null); }}
+                          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-slate-200 border border-zinc-700 transition-colors shrink-0"
+                        >
+                          Trocar chave
+                        </button>
                       </div>
-                    </div>
-                  </div>
 
-                  {/* Botão de limpar cache do token */}
-                  <div className="p-3 bg-yellow-900/20 border border-yellow-800/50 rounded-lg">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1">
-                        <p className="text-yellow-300 text-sm font-medium mb-1">⚙️ Gerenciamento de Cache</p>
-                        <p className="text-xs text-yellow-400/70">
-                          Se você está tendo problemas com o token, limpe o cache. O sistema usará apenas a variável de ambiente METAAPI_TOKEN.
+                      {metaApiKeyFromEnv && (
+                        <p className="text-xs text-amber-300/90 bg-amber-900/20 border border-amber-800/50 rounded-lg p-2.5">
+                          A variável METAAPI_TOKEN tem prioridade. Uma chave salva aqui só passa a valer depois que ela sair do ambiente.
                         </p>
+                      )}
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="editor"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2 }}
+                      className="space-y-3"
+                    >
+                      <div>
+                        <label htmlFor="metaapi-token-draft" className="block text-slate-400 text-xs font-semibold uppercase mb-2">
+                          Token da MetaAPI
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="metaapi-token-draft"
+                            type={showMetaApiKeyDraft ? 'text' : 'password'}
+                            value={metaApiKeyDraft}
+                            onChange={(e) => setMetaApiKeyDraft(e.target.value)}
+                            placeholder={hasSavedMetaApiKey ? 'Cole a chave nova para substituir' : 'Cole a chave (começa com eyJ)'}
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 pr-10 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowMetaApiKeyDraft((v) => !v)}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 hover:bg-zinc-800 rounded-lg transition-colors"
+                            aria-label={showMetaApiKeyDraft ? 'Ocultar chave' : 'Mostrar chave'}
+                          >
+                            {showMetaApiKeyDraft
+                              ? <EyeOff className="w-4 h-4 text-slate-400" />
+                              : <Eye className="w-4 h-4 text-slate-400" />}
+                          </button>
+                        </div>
+                        <p className="text-xs text-blue-400 mt-1">
+                          Gere o token em <a href="https://app.metaapi.cloud/token" target="_blank" rel="noopener noreferrer" className="underline hover:text-blue-300">app.metaapi.cloud/token</a>. Depois de salva, a chave não volta a aparecer na tela.
+                        </p>
+                        {metaApiKeyDraft && !metaApiDraftLooksValid && (
+                          <p className="text-xs text-amber-300 mt-1">Precisa começar com "eyJ" e ter pelo menos 100 caracteres.</p>
+                        )}
+                        {metaApiKeyStatus === null && metaApiKeyStatusError && (
+                          <p className="text-xs text-amber-300 mt-1">Não consegui ler o status atual da chave. Você ainda pode salvar uma nova.</p>
+                        )}
                       </div>
-                      <button
-                        onClick={handleClearMetaApiToken}
-                        disabled={saveStatus === 'saving'}
-                        className="px-3 py-1.5 bg-yellow-600/20 hover:bg-yellow-600/30 border border-yellow-600/50 text-yellow-300 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        🗑️ Limpar Cache
-                      </button>
-                    </div>
-                  </div>
-                </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        {hasSavedMetaApiKey && !metaApiKeyFromEnv && (
+                          <button
+                            onClick={handleClearMetaApiToken}
+                            disabled={isSavingMetaApiKey}
+                            className="mr-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-yellow-600/10 hover:bg-yellow-600/20 border border-yellow-600/40 text-yellow-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            Remover do cache
+                          </button>
+                        )}
+                        {hasSavedMetaApiKey && (
+                          <button
+                            onClick={() => { setIsEditingMetaApiKey(false); setMetaApiKeyDraft(''); setShowMetaApiKeyDraft(false); setMetaApiKeyMessage(null); }}
+                            disabled={isSavingMetaApiKey}
+                            className="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-300 hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                          >
+                            Cancelar
+                          </button>
+                        )}
+                        <button
+                          onClick={handleSaveMetaApiToken}
+                          disabled={isSavingMetaApiKey || !metaApiDraftLooksValid}
+                          className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors disabled:bg-zinc-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+                        >
+                          {isSavingMetaApiKey ? 'Salvando…' : 'Salvar chave'}
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <AnimatePresence>
+                  {metaApiKeyMessage && (
+                    <motion.p
+                      key={metaApiKeyMessage.text}
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      className={`mt-3 text-xs rounded-lg p-2.5 border ${
+                        metaApiKeyMessage.type === 'ok'
+                          ? 'text-emerald-300 bg-emerald-900/20 border-emerald-800'
+                          : 'text-red-300 bg-red-900/20 border-red-800'
+                      }`}
+                    >
+                      {metaApiKeyMessage.text}
+                    </motion.p>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Trading Economics */}
@@ -1060,13 +1205,18 @@ export function Settings() {
               <div className="col-span-1 xl:col-span-2">
                 <AlertSystemPanel />
               </div>
+
+              {/* Cérebro Analítico — Modo Sombra (2026-08-30) */}
+              <div className="col-span-1 xl:col-span-2">
+                <DecisionBrainShadowPanel />
+              </div>
             </>
           )}
         </div>
 
         {/* Botões de Ação - Fixos no bottom */}
-        <div className="fixed bottom-20 left-64 right-0 p-4 bg-black/95 border-t border-zinc-800 backdrop-blur-sm z-10">
-          <div className="max-w-7xl mx-auto flex gap-3">
+        <div className="fixed bottom-16 md:bottom-20 left-0 md:left-64 right-0 p-3 md:p-4 bg-black/95 border-t border-zinc-800 backdrop-blur-sm z-10">
+          <div className="max-w-7xl mx-auto flex gap-2 md:gap-3">
             <button 
               onClick={handleSaveSettings}
               className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"

@@ -114,7 +114,7 @@ export function MiniCharts() {
   // Buscar preços iniciais e atualizar a cada 10 segundos
   React.useEffect(() => {
     fetchMT5Prices();
-    const interval = setInterval(fetchMT5Prices, 10000); // 10s
+    const interval = setInterval(fetchMT5Prices, 30000); // 🔴 2026-12-29: 10s -> 30s (cota MetaAPI dedicada, HTTP 429)
     return () => clearInterval(interval);
   }, [fetchMT5Prices]);
 

@@ -10,6 +10,8 @@ export interface FavoriteChartSetup {
   indicatorMASettings: Record<string, unknown>;
   showGridOverlay: boolean;
   showSrOverlay: boolean;
+  /** Desenhos do usuário por ativo (botão Salvar do gráfico no celular). Opcional: setups antigos não têm. */
+  drawingsBySymbol?: Record<string, Array<{ name: string; points: unknown; styles: unknown; extendData: unknown; lock: boolean; visible: boolean }>>;
   savedAt: string;
 }
 
@@ -30,6 +32,9 @@ export function useFavoriteChartSetup() {
   const { user } = useAuth();
   const [favoriteSetup, setFavoriteSetup] = useState<FavoriteChartSetup | null>(null);
   const [loading, setLoading] = useState(false);
+  // true depois que a leitura do Supabase terminou sem erro: o salvamento automático só começa
+  // depois disso, pra nunca sobrescrever o que está no servidor com um gráfico ainda vazio.
+  const [remoteLoaded, setRemoteLoaded] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -51,6 +56,7 @@ export function useFavoriteChartSetup() {
           .eq('user_id', user.id)
           .maybeSingle();
 
+        if (!cancelled && !error) setRemoteLoaded(true);
         if (!cancelled && !error && data?.config) {
           const config = data.config as FavoriteChartSetup;
           setFavoriteSetup(config);
@@ -71,31 +77,41 @@ export function useFavoriteChartSetup() {
   }, [user?.id]);
 
   const saveFavoriteSetup = useCallback(
-    (config: Omit<FavoriteChartSetup, 'savedAt'>) => {
-      if (!user?.id) return;
-      const full: FavoriteChartSetup = { ...config, savedAt: new Date().toISOString() };
+    async (config: Omit<FavoriteChartSetup, 'savedAt'>): Promise<boolean> => {
+      if (!user?.id) return false;
+      // Mantém os desenhos já salvos quando quem chama não manda os seus (ex.: "Salvar como favorita" do desktop).
+      let previousDrawings: FavoriteChartSetup['drawingsBySymbol'];
+      try {
+        const cached = localStorage.getItem(localStorageKey(user.id));
+        previousDrawings = cached ? (JSON.parse(cached) as FavoriteChartSetup).drawingsBySymbol : undefined;
+      } catch (_) {}
+      const full: FavoriteChartSetup = {
+        ...config,
+        drawingsBySymbol: config.drawingsBySymbol ?? previousDrawings,
+        savedAt: new Date().toISOString(),
+      };
 
       setFavoriteSetup(full); // atualização otimista, mesma linha do useChartPreferences
       try {
         localStorage.setItem(localStorageKey(user.id), JSON.stringify(full));
       } catch (_) {}
 
-      supabase
+      const { error } = await supabase
         .from('chart_favorite_setup')
         .upsert(
           { user_id: user.id, config: full, updated_at: new Date().toISOString() },
           { onConflict: 'user_id' }
-        )
-        .then(({ error }) => {
-          if (error) {
-            console.warn('[useFavoriteChartSetup] ⚠️ Falha ao persistir setup favorito (mantendo cache local)', error);
-          }
-        });
+        );
+      if (error) {
+        console.warn('[useFavoriteChartSetup] ⚠️ Falha ao persistir setup favorito (mantendo cache local)', error);
+        return false;
+      }
+      return true;
     },
     [user?.id]
   );
 
-  return { favoriteSetup, saveFavoriteSetup, loading };
+  return { favoriteSetup, saveFavoriteSetup, loading, remoteLoaded };
 }
 
 /** Leitura síncrona do cache local, pra inicializar state (ex: timeframe) antes do 1º render. */

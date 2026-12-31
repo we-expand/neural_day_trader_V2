@@ -5,7 +5,14 @@ export type IndicatorType =
 
 export type OperatorType =
   | 'CROSS_ABOVE' | 'CROSS_BELOW' | 'ABOVE' | 'BELOW'
-  | 'BETWEEN' | 'RISING' | 'FALLING';
+  | 'BETWEEN' | 'RISING' | 'FALLING'
+  /**
+   * Repique após cruzamento (2026-12-11): a série cruzou acima da referência
+   * (ALTA) ou abaixo (BAIXA) há até PULLBACK_CROSS_LOOKBACK candles, houve um
+   * candle de cor contrária e o candle atual é o primeiro a favor depois dele.
+   * Sem estado: a regra só olha candles já fechados até o índice atual.
+   */
+  | 'PULLBACK_ALTA' | 'PULLBACK_BAIXA';
 
 export type BlockKind = 'ENTRY' | 'EXIT' | 'FILTER';
 
@@ -73,6 +80,8 @@ export interface Strategy {
    * (`presetStrategies.ts`) declara este campo explicitamente.
    */
   entrySignal?: 'BUY' | 'SELL';
+  /** "Ambos": os blocos descrevem a COMPRA e a venda é o espelho deles (cruza acima <-> cruza abaixo etc.). */
+  mirrorForSell?: boolean;
   /**
    * Blocos de entrada da perna VENDIDA — espelho direcional de `entryBlocks`.
    * Quando presentes, a estratégia deixa de ser long-only: o motor avalia os
@@ -105,13 +114,13 @@ export interface Strategy {
    *  real do ativo/momento em vez de um número fixo de pontos igual para
    *  EURUSD e para um índice. Ausente/'POINTS' preserva o comportamento
    *  antigo (builder manual). */
-  stopLossMode?: 'POINTS' | 'ATR';
+  stopLossMode?: 'POINTS' | 'ATR' | 'PERCENT';
   atrStopMultiplier?: number;
   /** Modo do take-profit. 'ATR' funciona como o stop; 'TRAILING_ONLY' significa
    *  que a estratégia NUNCA fecha por alvo fixo — só por trailing stop (trailingStop
    *  precisa estar true) ou por regra de saída (exitBlocks). Isso é deliberado
    *  para trend-following: deixar o lucro correr em vez de cortar cedo (ver spec). */
-  takeProfitMode?: 'POINTS' | 'ATR' | 'TRAILING_ONLY';
+  takeProfitMode?: 'POINTS' | 'ATR' | 'TRAILING_ONLY' | 'PERCENT';
   atrTakeProfitMultiplier?: number;
   trailingStop: boolean;
   riskProfile: RiskProfileType;

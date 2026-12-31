@@ -1,0 +1,37 @@
+
+> autonomous-money-ai@0.1.0 start
+> tsx src/index.ts
+
+Modo continuo ligado: ate 20000 ciclos, 10s de intervalo entre eles. Ctrl+C pra parar a qualquer momento.
+
+
+========== CICLO 1/20000 ==========
+[DEBUG] MT5_TRADING_ENABLED=true
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[DEBUG] Session antes de runAgent: {"sessionId":"15d6d602-019b-41bf-85c4-cf8a4f491f28","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":5,"allocatedCapitalUsd":100,"dailyLossLimitPct":5,"direction":"AUTO","activeAssets":["EURUSD","XAUUSD","UKOUSD","BTCUSD","XETUSD","GER40","SPX500","NAS100","UK100"],"maxSimultaneousAssets":4,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":"TREND","strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":4},"status":"RUNNING"}
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[]}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"BTCUSD"})
+     resultado: {"symbol":"BTCUSD","price":77150.01,"bid":77150,"ask":77150.01,"changePercent":-2.564,"spreadPct":0.000012961762792950498,"tickAgeSeconds":1.2,"stale":false,"marketOpen":true,"trend":{"changePct":-0.009,"label":"LATERAL","lookbackMinutes":60,"source":"candle"},"volume":{"ratio":0.78,"elevated":false,"source":"candle_volume"},"extension":null,"supportResistance":{"resistance":78388.3,"support":76362.3,"distanceToResistancePct":1.66,"distanceToSupportPct":0.968,"nearLevel":null,"lookbackMinutes":300},"macd":{"macd":-149.477385,"signal":-189.350399,"histogram":39.873014,"label":"ALTA","crossing":null},"stochastic":{"k":80.94,"d":67.01,"label":"SOBRECOMPRADO","crossing":null},"candlePatterns":{"detected":["ENGOLFO_BAIXA"],"bias":"BAIXA","lookbackMinutes":300}}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"XETUSD"})
+     resultado: {"symbol":"XETUSD","price":2412.71,"bid":2412.71,"ask":2415.35,"changePercent":-2.850021542265109,"spreadPct":0.1094205271250947,"tickAgeSeconds":2.3,"stale":false,"marketOpen":true,"trend":{"changePct":-0.07,"label":"LATERAL","lookbackMinutes":60,"source":"candle"},"volume":{"ratio":0.6,"elevated":false,"source":"candle_volume"},"extension":null,"supportResistance":{"resistance":2455.19,"support":2380.41,"distanceToResistancePct":1.761,"distanceToSupportPct":1.339,"nearLevel":null,"lookbackMinutes":300},"macd":{"macd":-5.481795,"signal":-7.184963,"histogram":1.703168,"label":"ALTA","crossing":null},"stochastic":{"k":85.72,"d":77.05,"label":"SOBRECOMPRADO","crossing":null},"candlePatterns":{"detected":["ESTRELA_CADENTE","HARAMI_ALTA"],"bias":null,"lookbackMinutes":300}}
+  -> chamando ferramenta: get_mt5_quote({"symbol":"DOGUSD"})
+     resultado: {"error":"Simbolo fora da cesta permitida. Cesta: EURUSD, XAUUSD, UKOUSD, BTCUSD, XETUSD, GER40, SPX500, NAS100, UK100."}
+
+Erro no ciclo 1 (sessao 15d6d602-019b-41bf-85c4-cf8a4f491f28): Connection error.
+
+========== CICLO 2/20000 ==========
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[DEBUG] Session antes de runAgent: {"sessionId":"15d6d602-019b-41bf-85c4-cf8a4f491f28","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":5,"allocatedCapitalUsd":100,"dailyLossLimitPct":5,"direction":"AUTO","activeAssets":["EURUSD","XAUUSD","UKOUSD","BTCUSD","XETUSD","GER40","SPX500","NAS100","UK100"],"maxSimultaneousAssets":4,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":"TREND","strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":4},"status":"RUNNING"}
+
+Erro no ciclo 2 (sessao 15d6d602-019b-41bf-85c4-cf8a4f491f28): Connection error.
+
+========== CICLO 3/20000 ==========
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[DEBUG] Session antes de runAgent: {"sessionId":"15d6d602-019b-41bf-85c4-cf8a4f491f28","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":5,"allocatedCapitalUsd":100,"dailyLossLimitPct":5,"direction":"AUTO","activeAssets":["EURUSD","XAUUSD","UKOUSD","BTCUSD","XETUSD","GER40","SPX500","NAS100","UK100"],"maxSimultaneousAssets":4,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":"TREND","strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":4},"status":"RUNNING"}

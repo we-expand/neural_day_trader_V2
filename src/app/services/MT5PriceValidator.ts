@@ -389,7 +389,11 @@ let globalValidator: MT5PriceValidator | null = null;
 // A inicialização deve ser feita manualmente via getMT5Validator()
 
 export function getMT5Validator(token?: string, accountId?: string): MT5PriceValidator {
-  if (!globalValidator && token && accountId) {
+  // 2026-12-22: o token não é mais usado aqui (Fase 1: o backend resolve as credenciais pelo JWT).
+  // Chamada explícita com strings vazias (connect('', '') do MarketDataContext) precisa criar o
+  // validador; antes exigia token && accountId não vazios e a conexão LIVE falhava sempre com
+  // "MT5 Validator não inicializado". Chamada sem argumento continua lançando se nunca foi criado.
+  if (!globalValidator && token !== undefined) {
     globalValidator = new MT5PriceValidator(token, accountId);
     console.log('[MT5 Validator] ✅ Inicializado manualmente');
     

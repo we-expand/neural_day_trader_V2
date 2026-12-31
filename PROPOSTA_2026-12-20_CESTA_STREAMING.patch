@@ -1,0 +1,18 @@
+--- a/streaming-relay/src/index.ts
++++ b/streaming-relay/src/index.ts
+@@ -104,9 +104,15 @@
+ // e os símbolos rebaixados ficavam com tick parado (SPX500/UK100/SOLUSD/XAGUSD desde 07:12 UTC).
+ // O streaming passa a assinar só a cesta que o motor LLM opera (12 ativos, BTCUSD vai direto pela Binance).
+ // Fora dela o app cai pro polling HTTP normal. Sobrescreva com RELAY_STREAM_SYMBOLS=UNIFIED1,UNIFIED2,...
++// 2026-12-20: o motor opera também ADAUSD, BNBUSD, XRPUSD, UNIUSD e TRXUSD (ver assetBasket.ts).
++// Sem elas no stream, cada ciclo mandava essas cinco pra REST (/mt5-prices), que a MetaAPI
++// compartilhada recusava com HTTP 429 (cotação indisponível, ver llm-brain.log). DOGUSD, ATMUSD
++// e AVAUSD ficam de fora: o registro de CFD de cripto (brokerRegistry.ts) só conhece
++// DOGEUSD/ATOMUSD/AVAXUSD, então o relay ignora esses três nomes até isso ser decidido.
+ const ENGINE_STREAM_BASKET = [
+   'BTCUSD', 'SOLUSD', 'XETUSD', 'XAUUSD', 'UKOUSD', 'EURUSD',
+   'UK100', 'US30', 'NAS100', 'XAGUSD', 'US2000', 'SPX500',
++  'ADAUSD', 'BNBUSD', 'XRPUSD', 'UNIUSD', 'TRXUSD',
+ ];
+ const streamBasketOverride = process.env.RELAY_STREAM_SYMBOLS
+   ? process.env.RELAY_STREAM_SYMBOLS.split(',').map((s) => s.trim()).filter(Boolean)

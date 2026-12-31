@@ -19,7 +19,8 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
   const [amount, setAmount] = useState<string>('100');
   const [currency, setCurrency] = useState<'BRL' | 'USD'>('BRL');
   const [loading, setLoading] = useState(false);
-  const { config } = useTradingContext();
+  const { config, isLiveConnected } = useTradingContext();
+  const executionMode: "DEMO" | "LIVE" = isLiveConnected ? "LIVE" : "DEMO"; // 2026-12-02: fonte real (broker_credentials), não o campo legado
 
   const handleDeposit = async () => {
     const numAmount = parseFloat(amount);
@@ -132,7 +133,7 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
              </div>
           </div>
 
-          {config.executionMode === 'DEMO' && (
+          {executionMode === 'DEMO' && (
              <div className="bg-amber-900/10 border border-amber-500/20 rounded-lg p-3 flex gap-3 items-start">
                 <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
                 <div className="space-y-1">

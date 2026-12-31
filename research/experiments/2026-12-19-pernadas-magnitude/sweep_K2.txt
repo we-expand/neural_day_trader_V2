@@ -1,0 +1,28 @@
+
+== BTCUSDT 1h K=2 | avaliacoes 723 (fim de semana 240)
+  melhora q75 vs B0: M1 0.59%  M2 0.48%  M3 0.22%  M4 -0.50%
+  IC sup (99,375% p/ fase 2): M1 2.93e-3  M2 6.85e-3  M3 8.96e-3  M4 1.55e-2
+  calibracao q75: B0 0.729 M1 0.725 M3 0.733 M4 0.725
+  Y semana: mediana 3.97 q75 5.79 | fim de semana: mediana 4.29 q75 6.00
+  criterio fase 2: [{"modelo":"M3","passa":false},{"modelo":"M4","passa":false}]
+
+== ETHUSDT 1h K=2 | avaliacoes 738 (fim de semana 239)
+  melhora q75 vs B0: M1 0.61%  M2 0.91%  M3 0.48%  M4 -0.18%
+  IC sup (99,375% p/ fase 2): M1 1.50e-3  M2 5.33e-3  M3 4.35e-3  M4 1.17e-2
+  calibracao q75: B0 0.726 M1 0.728 M3 0.733 M4 0.726
+  Y semana: mediana 4.02 q75 5.69 | fim de semana: mediana 4.35 q75 6.55
+  criterio fase 2: [{"modelo":"M3","passa":false},{"modelo":"M4","passa":false}]
+
+== BTCUSDT 15m K=2 | avaliacoes 1627 (fim de semana 520)
+  melhora q75 vs B0: M1 0.21%  M2 0.18%  M3 0.20%  M4 -0.34%
+  IC sup (99,375% p/ fase 2): M1 5.26e-3  M2 5.16e-3  M3 5.41e-3  M4 8.38e-3
+  calibracao q75: B0 0.741 M1 0.741 M3 0.742 M4 0.741
+  Y semana: mediana 3.99 q75 5.64 | fim de semana: mediana 3.91 q75 5.69
+  criterio fase 2: [{"modelo":"M3","passa":false},{"modelo":"M4","passa":false}]
+
+== ETHUSDT 15m K=2 | avaliacoes 1549 (fim de semana 480)
+  melhora q75 vs B0: M1 0.26%  M2 0.17%  M3 0.26%  M4 -0.28%
+  IC sup (99,375% p/ fase 2): M1 3.05e-3  M2 4.26e-3  M3 2.65e-3  M4 7.48e-3
+  calibracao q75: B0 0.739 M1 0.739 M3 0.738 M4 0.743
+  Y semana: mediana 3.96 q75 5.62 | fim de semana: mediana 3.91 q75 5.99
+  criterio fase 2: [{"modelo":"M3","passa":false},{"modelo":"M4","passa":false}]

@@ -26,12 +26,13 @@ interface Props {
 }
 
 export const MT5ConfigPanel = ({ isOpen, onClose }: Props) => {
-  const { config, setConfig } = useTradingContext();
+  const { config, setConfig, isLiveConnected } = useTradingContext();
+  const executionMode: "DEMO" | "LIVE" = isLiveConnected ? "LIVE" : "DEMO"; // 2026-12-02: fonte real (broker_credentials), não o campo legado
   const { user } = useAuth();
   if (!isOpen) return null;
 
   // Check if already connected to LIVE
-  const isAlreadyConnected = config.executionMode === 'LIVE' && config.metaApiCredentials?.login;
+  const isAlreadyConnected = executionMode === 'LIVE' && config.metaApiCredentials?.login;
 
   // Initialize state from existing config if available
   const [credentials, setCredentials] = useState<MetaApiCredentials>(
@@ -42,7 +43,7 @@ export const MT5ConfigPanel = ({ isOpen, onClose }: Props) => {
     }
   );
   
-  const [mode, setMode] = useState<'DEMO' | 'LIVE'>(config.executionMode || 'DEMO');
+  const [mode, setMode] = useState<'DEMO' | 'LIVE'>(executionMode || 'DEMO');
   const [demoBalance, setDemoBalance] = useState<number>(config.initialBalance || 100);
   const [metaApiToken, setMetaApiToken] = useState<string>(config.metaApiToken || "");
   const [isSaved, setIsSaved] = useState(false);
@@ -110,7 +111,11 @@ export const MT5ConfigPanel = ({ isOpen, onClose }: Props) => {
     const newConfig = {
       ...config,
       executionMode: mode,
-      metaApiCredentials: mode === 'LIVE' ? credentials : undefined,
+      // 2026-12-28: a senha da corretora nunca vai para o estado salvo no navegador (localStorage).
+      // Ela é usada só na chamada de conexão; o campo fica vazio aqui.
+      metaApiCredentials: mode === 'LIVE'
+        ? { login: credentials.login, server: credentials.server, password: '' }
+        : undefined,
       initialBalance: finalInitialBalance,
       metaApiToken: mode === 'LIVE' ? metaApiToken : undefined
     };
@@ -176,9 +181,8 @@ export const MT5ConfigPanel = ({ isOpen, onClose }: Props) => {
         }
         
         localStorage.setItem(STORAGE_KEY, JSON.stringify(stateToSave));
-        // Also save credentials globally for the Logic Core to pick up immediately if needed
-        (window as any).__META_API_CREDENTIALS__ = credentials;
-        
+        // 2026-12-28: a senha não é mais exposta em window.__META_API_CREDENTIALS__ (ninguém mais lia).
+
         // NOVO: Salvar token MT5 no backend para persistência permanente
         if (mode === 'LIVE' && metaApiToken && user?.id) {
             try {

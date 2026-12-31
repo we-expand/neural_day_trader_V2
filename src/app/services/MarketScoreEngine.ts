@@ -144,7 +144,7 @@ function effectiveWeights(dailyRelevance: number) {
 const PARENT_TF: Record<Timeframe, Timeframe> = {
   '1m': '15m',
   '5m': '1h',
-  '15m': '1h',
+  '15m': '1h', '30m': '1h',
   '1h': '4h',
   '4h': '1d',
   '1d': '1d',
@@ -153,7 +153,7 @@ const PARENT_TF: Record<Timeframe, Timeframe> = {
 const MS_PER_BAR: Record<Timeframe, number> = {
   '1m': 60_000,
   '5m': 300_000,
-  '15m': 900_000,
+  '15m': 900_000, '30m': 1800000,
   '1h': 3_600_000,
   '4h': 14_400_000,
   '1d': 86_400_000,

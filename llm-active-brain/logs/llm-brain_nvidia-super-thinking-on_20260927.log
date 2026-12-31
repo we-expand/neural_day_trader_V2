@@ -1,0 +1,362 @@
+
+> autonomous-money-ai@0.1.0 start
+> tsx src/index.ts
+
+[tracing] OTEL_ENABLED != true -- OpenTelemetry desativado, nenhum trace será exportado.
+[watcher] vigia mecanico ligado (LLM focado por gatilho: true) -- varre a cesta a cada 20s, grava em ledger/watcher_events.jsonl
+Modo continuo ligado: ate 20000 ciclos, 40s de intervalo entre eles. Ctrl+C pra parar a qualquer momento.
+
+
+========== CICLO 1/20000 ==========
+[DEBUG] MT5_TRADING_ENABLED=true
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[mt5Broker] ⚠️ SPX500: tick REAL porem OBSOLETO (156237s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ NAS100: tick REAL porem OBSOLETO (156237s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ GER40: tick REAL porem OBSOLETO (159837s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ UK100: tick REAL porem OBSOLETO (159837s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156418s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[DEBUG] Session antes de runAgent: {"sessionId":"0458e105-49cc-44cd-9227-0ebac30ece43","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":25,"direction":"AUTO","activeAssets":["BTCUSD","SPX500","NAS100","GER40","XETUSD","UK100","SOLUSD"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[watcher] GATILHO BTCUSD STOCH_CRUZOU_PARA_BAIXO (DOWN) @ 84574.01
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156420s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156425s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156427s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.79) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+
+[ciclo 1 / iteracao 1] Modelo: [[
+{
+  "name": "list_open_positions",
+  "parameters": {}
+}
+]
+Nenhuma ferramenta chamada. Encerrando o ciclo. finish_reason=stop prompt_tokens=17562 completion_tokens=129
+
+========== CICLO 2/20000 ==========
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[watcher->LLM] analise focada #1000004: BTCUSD STOCH_CRUZOU_PARA_BAIXO @ 84574.01
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156429s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.79) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[spreadCollector] falha (custo cai na tabela estática até voltar): The operation was aborted due to timeout
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156433s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SPX500: tick REAL porem OBSOLETO (156253s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ NAS100: tick REAL porem OBSOLETO (156253s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ GER40: tick REAL porem OBSOLETO (159853s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ UK100: tick REAL porem OBSOLETO (159853s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 7x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156434s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[DEBUG] Session antes de runAgent: {"sessionId":"0458e105-49cc-44cd-9227-0ebac30ece43","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":25,"direction":"AUTO","activeAssets":["BTCUSD","SPX500","NAS100","GER40","XETUSD","UK100","SOLUSD"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 8x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156434s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 9x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156439s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 10x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156440s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 11x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156441s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.76) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 12x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156443s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.76) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 13x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156448s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.76) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 14x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156449s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.76) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 15x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156451s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.76) 7x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 16x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156455s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 17x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156456s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.8) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 18x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156457s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.8) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+
+[ciclo 1000004 / iteracao 1] Modelo: [[
+
+{
+  "name": "list_open_positions"
+Nenhuma ferramenta chamada. Encerrando o ciclo. finish_reason=length prompt_tokens=17218 completion_tokens=4096
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 19x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156462s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 20x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156466s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 21x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156470s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.77) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 22x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156472s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 23x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156473s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.76) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 24x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156477s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.76) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 25x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156478s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.76) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 26x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156482s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 27x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156487s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 28x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156488s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.75) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 29x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156490s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.75) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+
+[ciclo 2 / iteracao 1] Modelo: [[
+    {
+        "name": "list_open_positions"
+Nenhuma ferramenta chamada. Encerrando o ciclo. finish_reason=length prompt_tokens=17562 completion_tokens=4096
+
+========== CICLO 3/20000 ==========
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 30x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156495s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SPX500 devolveu o MESMO preco (7751.58) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SPX500: tick REAL porem OBSOLETO (156316s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ NAS100 devolveu o MESMO preco (30677.22) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ NAS100: tick REAL porem OBSOLETO (156316s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ GER40 devolveu o MESMO preco (25572.54) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ GER40: tick REAL porem OBSOLETO (159916s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ UK100 devolveu o MESMO preco (10750.51) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ UK100: tick REAL porem OBSOLETO (159916s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.77) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 31x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156497s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[DEBUG] Session antes de runAgent: {"sessionId":"0458e105-49cc-44cd-9227-0ebac30ece43","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":25,"direction":"AUTO","activeAssets":["BTCUSD","SPX500","NAS100","GER40","XETUSD","UK100","SOLUSD"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 32x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156499s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.77) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+
+[ciclo 3 / iteracao 1] Modelo: [[
+    {
+      "name": "list_open_positions",
+      "parameters": {}
+    }
+  ]
+Nenhuma ferramenta chamada. Encerrando o ciclo. finish_reason=stop prompt_tokens=17562 completion_tokens=39
+
+========== CICLO 4/20000 ==========
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 33x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156503s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.77) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SPX500 devolveu o MESMO preco (7751.58) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SPX500: tick REAL porem OBSOLETO (156324s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ NAS100 devolveu o MESMO preco (30677.22) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ NAS100: tick REAL porem OBSOLETO (156324s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ GER40 devolveu o MESMO preco (25572.54) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ GER40: tick REAL porem OBSOLETO (159924s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ UK100 devolveu o MESMO preco (10750.51) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ UK100: tick REAL porem OBSOLETO (159924s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.77) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 34x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156505s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[DEBUG] Session antes de runAgent: {"sessionId":"0458e105-49cc-44cd-9227-0ebac30ece43","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":25,"direction":"AUTO","activeAssets":["BTCUSD","SPX500","NAS100","GER40","XETUSD","UK100","SOLUSD"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 35x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156507s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"9fa197bd-13c6-42e4-92fb-6d5891aa3da0","symbol":"AUDNZD","side":"SHORT","entry_price":1.23717,"quantity":702.4156392000001,"entry_time":"2026-09-24T01:54:43.416+00:00","stop_loss":1.24357,"take_profit":1.2275699999999998,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":0.006399999999999961,"session_id":"0458e105-49cc-44cd-9227-0ebac30ece43","broker_position_id":null,"mfe_usd":0,"current_price":1.24045,"pnl_percentage":-0.2651,"pnl_usd":-1.8623},{"id":"a5250272-a979-454d-96e8-d33feb304a90","symbol":"SOLUSD","side":"LONG","entry_price":122.21,"quantity":121.68,"entry_time":"2026-09-27T16:13:09.972+00:00","stop_loss":121.41153722879686,"take_profit":123.3067564102564,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":0.798462771203134,"session_id":"0458e105-49cc-44cd-9227-0ebac30ece43","broker_position_id":null,"mfe_usd":0,"current_price":121.75,"pnl_percentage":-0.3764,"pnl_usd":-0.458}]}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 36x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156509s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 37x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156514s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.75) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 38x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156517s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+
+[ciclo 4 / iteracao 2] Modelo: [[
+
+{
+"name": "get_mt5_quote",
+"parameters": {"symbol": "SOLUSD"}
+}
+]
+Nenhuma ferramenta chamada. Encerrando o ciclo. finish_reason=stop prompt_tokens=18151 completion_tokens=429
+
+========== CICLO 5/20000 ==========
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[mt5Broker] ⚠️ SPX500 devolveu o MESMO preco (7751.58) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SPX500: tick REAL porem OBSOLETO (156342s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ NAS100 devolveu o MESMO preco (30677.22) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ NAS100: tick REAL porem OBSOLETO (156342s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ GER40 devolveu o MESMO preco (25572.54) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ GER40: tick REAL porem OBSOLETO (159942s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ UK100 devolveu o MESMO preco (10750.51) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ UK100: tick REAL porem OBSOLETO (159942s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 39x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156523s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[DEBUG] Session antes de runAgent: {"sessionId":"0458e105-49cc-44cd-9227-0ebac30ece43","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":25,"direction":"AUTO","activeAssets":["BTCUSD","SPX500","NAS100","GER40","XETUSD","UK100","SOLUSD"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 40x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156523s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 41x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156524s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 42x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156529s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"9fa197bd-13c6-42e4-92fb-6d5891aa3da0","symbol":"AUDNZD","side":"SHORT","entry_price":1.23717,"quantity":702.4156392000001,"entry_time":"2026-09-24T01:54:43.416+00:00","stop_loss":1.24357,"take_profit":1.2275699999999998,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":0.006399999999999961,"session_id":"0458e105-49cc-44cd-9227-0ebac30ece43","broker_position_id":null,"mfe_usd":0,"current_price":1.24045,"pnl_percentage":-0.2651,"pnl_usd":-1.8623},{"id":"a5250272-a979-454d-96e8-d33feb304a90","symbol":"SOLUSD","side":"LONG","entry_price":122.21,"quantity":121.68,"entry_time":"2026-09-27T16:13:09.972+00:00","stop_loss":121.41153722879686,"take_profit":123.3067564102564,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":0.798462771203134,"session_id":"0458e105-49cc-44cd-9227-0ebac30ece43","broker_position_id":null,"mfe_usd":0,"current_price":121.78,"pnl_percentage":-0.3519,"pnl_usd":-0.4281}]}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 43x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156530s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 44x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156535s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 45x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156536s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.75) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 46x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156540s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.75) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 47x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156541s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+  -> chamando ferramenta: get_mt5_quote({"symbol":"SOLUSD"})
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 48x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156545s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 49x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156549s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.73) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+     resultado: {"symbol":"SOLUSD","price":121.73,"bid":121.73,"ask":122.26,"changePercent":0.4207226530275574,"spreadPct":0.4353897970919257,"tickAgeSeconds":5.9,"stale":false,"marketOpen":true,"marketDirection":{"consensus":"ALTA","agreement":"Veredito rapido: dia 0.42% (ALTA), 5m ALTA, 1H ALTA -- maioria ALTA e 1H nao contraria.","votesAlta":2,"votesBaixa":0,"signalsUsed":2},"trend":{"changePct":0.206,"label":"ALTA","lookbackMinutes":60,"source":"candle"},"trendLongTerm":{"changePct":0.338,"label":"ALTA","lookbackMinutes":1440,"source":"candle"},"volume":{"ratio":0.68,"elevated":true,"source":"candle_volume"},"extension":null,"supportResistance":{"resistance":124.09,"support":120.98,"distanceToResistancePct":1.939,"distanceToSupportPct":0.616,"nearLevel":null,"brokeAboveResistance":false,"brokeBelowSupport":false,"closedAboveResistance":false,"closedBelowSupport":false,"lookbackMinutes":300},"macd":{"macd":-0.109991,"signal":-0.223849,"histogram":0.113858,"label":"ALTA","crossing":null,"turning":"VIRANDO_PARA_BAIXO","histogramRecent":[0.13134,0.123959,0.113858]},"stochastic":{"k":61.66,"d":76.3,"label":"NEUTRO","crossing":null,"rawK":36.36,"directionalHint":"NEUTRO = sem exaustao, o Estocastico sozinho NAO favorece nenhum lado."},"stochasticLongTerm":{"k":15.49,"d":16.03,"label":"SOBREVENDIDO","crossing":null,"rawK":24.12,"directionalHint":"SOBREVENDIDO = exaustao da QUEDA, favorece COMPRA (LONG), NUNCA abrir venda (SHORT) por causa disto."},"candlePatterns":{"detected":[],"bias":null,"lookbackMinutes":300,"patternCandleTimestamp":1790526300000},"regime":{"session":"NY","volumeLabel":"BAIXO","volatilityLabel":"NORMAL","nySessionPhase":null,"isWeekend":true,"range":{"pct":0.00846134888688081,"label":"ESTREITO","lookbackMinutes":100}},"movingAverages":{"ema9":121.664325,"sma20":121.46,"sma200":121.9258,"distancePctFromEma9":0.054,"distancePctFromSma20":0.222,"distancePctFromSma200":-0.161,"extended":false},"smcZones":{"nearestZones":[{"type":"fvg_bullish","priceLow":121.55,"priceHigh":121.57,"strength":60,"mitigated":false,"distancePct":-0.13965333114269424},{"type":"fvg_bearish","priceLow":122.28,"priceHigh":122.46,"strength":80,"mitigated":false,"distancePct":0.5257537172430794},{"type":"liquidity_pool_buyside","priceLow":120.98,"priceHigh":121.08,"strength":70,"mitigated":false,"distancePct":-0.5750431282346199},{"type":"fvg_bearish","priceLow":122.46,"priceHigh":122.63,"strength":80,"mitigated":false,"distancePct":0.6695144993017198}],"lastStructureEvent":{"kind":"CHoCH","direction":"bullish"}},"hmmRegime":{"regime":"CONSOLIDACAO_BAIXA_VOL","confidence":0.999999999999995,"direction":null,"sampleSize":60},"aviso":"REGIME HMM: CONSOLIDACAO_BAIXA_VOL (confianca 100%) -- ver principio 1j."}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 50x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156553s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.73) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.73) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 51x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156557s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.73) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 52x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156560s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.73) 7x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 53x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156565s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.73) 8x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 54x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156566s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 55x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156570s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 56x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156575s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.72) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.72) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 57x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156576s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.72) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 58x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156577s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.72) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+
+[ciclo 5 / iteracao 3] Modelo: [[  
+  {  
+    "name": "log_thought",  
+    "parameters": {  
+      "thought": "SOLUSD LONG: price 121.73 vs entry 122.21 (-0.39%). Trend ALTA (short/long term), volume elevated, MACD ALTA but histogram weakening, stochastic short NEUTRO, long term SOBREVENDIDO (favors LONG). Support 120.98, resistance 124.09, range narrow (ESTREITO). HMM regime CONSOLIDACAO_BAIXA_VOL high confidence -> choppy, low vol. Thesis (momentum scalp) losing strength as MACD histogram turns down and price stalled below entry. Consider closing to cut loss early."  
+    }  
+  }  
+]
+Nenhuma ferramenta chamada. Encerrando o ciclo. finish_reason=stop prompt_tokens=20023 completion_tokens=2067
+
+========== CICLO 6/20000 ==========
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 59x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156583s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 60x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156587s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SPX500 devolveu o MESMO preco (7751.58) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SPX500: tick REAL porem OBSOLETO (156407s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ NAS100 devolveu o MESMO preco (30677.22) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ NAS100: tick REAL porem OBSOLETO (156407s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ GER40 devolveu o MESMO preco (25572.54) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ GER40: tick REAL porem OBSOLETO (160007s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ UK100 devolveu o MESMO preco (10750.51) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ UK100: tick REAL porem OBSOLETO (160007s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 61x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156588s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[DEBUG] Session antes de runAgent: {"sessionId":"0458e105-49cc-44cd-9227-0ebac30ece43","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":25,"direction":"AUTO","activeAssets":["BTCUSD","SPX500","NAS100","GER40","XETUSD","UK100","SOLUSD"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 62x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156589s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 63x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156594s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 64x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156595s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.71) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 65x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156599s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.71) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 66x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156602s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 67x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156607s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 68x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156610s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.67) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 69x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156613s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.67) 4x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+
+[ciclo 6 / iteracao 1] Modelo: [
+
+{
+  "name": "list_open_positions"
+Nenhuma ferramenta chamada. Encerrando o ciclo. finish_reason=length prompt_tokens=17562 completion_tokens=4096
+
+========== CICLO 7/20000 ==========
+[DEBUG] resolveMt5Sessions() chamada
+[DEBUG] eligible.length=1
+[DEBUG] Retornando 1 sessões elegíveis
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.67) 5x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 70x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156617s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.67) 6x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SPX500 devolveu o MESMO preco (7751.58) 7x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ SPX500: tick REAL porem OBSOLETO (156439s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ NAS100 devolveu o MESMO preco (30677.22) 7x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ NAS100: tick REAL porem OBSOLETO (156439s de idade, horario do tick 2026-09-25T20:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ GER40 devolveu o MESMO preco (25572.54) 7x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ GER40: tick REAL porem OBSOLETO (160039s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ UK100 devolveu o MESMO preco (10750.51) 7x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ UK100: tick REAL porem OBSOLETO (160039s de idade, horario do tick 2026-09-25T19:59:59.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.67) 7x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 71x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156620s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[DEBUG] Session antes de runAgent: {"sessionId":"0458e105-49cc-44cd-9227-0ebac30ece43","userId":"aeb3ec15-f660-4775-856b-2a04b20f4592","userConfig":{"riskPerTradePct":10,"allocatedCapitalUsd":100,"dailyLossLimitPct":25,"direction":"AUTO","activeAssets":["BTCUSD","SPX500","NAS100","GER40","XETUSD","UK100","SOLUSD"],"maxSimultaneousAssets":5,"cadence":"AGRESSIVA","timeframe":"5m","targetPoints":"POUCOS","marketMode":null,"strategyLabel":"Momentum de Curto Prazo (Scalp)","maxLotsPerTrade":1,"maxOpenPositionsTotal":5},"status":"RUNNING"}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 72x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156622s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.67) 8x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 73x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156625s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.67) 9x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 74x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156630s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.67) 10x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+  -> chamando ferramenta: list_open_positions({})
+     resultado: {"positions":[{"id":"9fa197bd-13c6-42e4-92fb-6d5891aa3da0","symbol":"AUDNZD","side":"SHORT","entry_price":1.23717,"quantity":702.4156392000001,"entry_time":"2026-09-24T01:54:43.416+00:00","stop_loss":1.24357,"take_profit":1.2275699999999998,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":0.006399999999999961,"session_id":"0458e105-49cc-44cd-9227-0ebac30ece43","broker_position_id":null,"mfe_usd":0,"current_price":1.24045,"pnl_percentage":-0.2651,"pnl_usd":-1.8623},{"id":"a5250272-a979-454d-96e8-d33feb304a90","symbol":"SOLUSD","side":"LONG","entry_price":122.21,"quantity":121.68,"entry_time":"2026-09-27T16:13:09.972+00:00","stop_loss":121.41153722879686,"take_profit":123.3067564102564,"pyramid_adds_count":0,"partial_tp_taken":false,"original_stop_distance":0.798462771203134,"session_id":"0458e105-49cc-44cd-9227-0ebac30ece43","broker_position_id":null,"mfe_usd":0,"current_price":121.67,"pnl_percentage":-0.4419,"pnl_usd":-0.5377}]}
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 75x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156634s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 76x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156638s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ SOLUSD devolveu o MESMO preco (121.68) 3x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 77x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156643s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).
+[mt5Broker] ⚠️ AUDNZD devolveu o MESMO preco (1.23992) 78x seguidas -- possivel feed travado (tick obsoleto, nao SIMULATED). Investigar se persistir.
+[mt5Broker] ⚠️ AUDNZD: tick REAL porem OBSOLETO (156647s de idade, horario do tick 2026-09-25T20:56:58.000Z) -- mercado provavelmente fechado ou feed parado. Cotacao devolvida marcada como stale (open_position bloqueia; PnL/fechamento continuam usando o ultimo preco real conhecido).

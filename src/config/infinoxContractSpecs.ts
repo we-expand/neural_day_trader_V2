@@ -292,7 +292,9 @@ export const INFINOX_CONTRACT_SPECS: Record<string, Partial<ContractSpec>> = {
   'US500': { ...INDICES_US, category: 'INDICES', description: 'S&P 500 E-mini' },
   'NAS100': { tickSize: 0.25, tickValue: 5, pointValue: 20, contractSize: 1, currency: 'USD', minLotSize: 0.1, category: 'INDICES', description: 'NASDAQ 100 E-mini' },
   'US30': { tickSize: 1, tickValue: 5, pointValue: 5, contractSize: 1, currency: 'USD', minLotSize: 0.1, category: 'INDICES', description: 'Dow Jones E-mini' },
-  'US2000': { tickSize: 0.1, tickValue: 5, pointValue: 50, contractSize: 1, currency: 'USD', minLotSize: 0.1, category: 'INDICES', description: 'Russell 2000 E-mini' },
+  // 2026-12-17: calibrado pelo MetaTrader da conta real (87026945): 1 pt = US$1 por lote (5 lotes x 0,22 pt = US$1,10).
+  // Antes estava com a ficha do E-mini CME (US$50/pt, lote minimo 0,1), o que inflava PnL e risco em ~50x.
+  'US2000': { tickSize: 0.1, tickValue: 0.1, pointValue: 1, contractSize: 1, currency: 'USD', minLotSize: 0.01, category: 'INDICES', description: 'Russell 2000 (Infinox CFD)' },
   'VIX': { tickSize: 0.05, tickValue: 50, pointValue: 1000, contractSize: 1000, currency: 'USD', minLotSize: 1, category: 'INDICES', description: 'Volatility Index' },
   
   'GER40': { ...INDICES_EU, category: 'INDICES', description: 'DAX 40 (Germany)' },
